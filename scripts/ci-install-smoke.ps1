@@ -7,7 +7,7 @@ $log = Join-Path $root 'smoke-diagnostics'
 New-Item -ItemType Directory -Force $log | Out-Null
 $dir = Join-Path $env:ProgramFiles 'Cree IME'
 $data = Join-Path $env:APPDATA 'CreeIME'
-$installer = Join-Path $root 'smoke-input/Cree-IME-V0.03-Setup.exe'
+$installer = Join-Path $root 'smoke-input/Cree-IME-V0.04-Setup.exe'
 $clsid = '{E2390AC5-899F-4F8C-9D15-B3F780B6A127}'
 $profile = '{A9F405E1-6325-4B2D-87AF-BA2981D4E730}'
 $originalClsid = '{A3F4CDED-B1E9-41EE-9CA6-7B4D0DE6CB0A}'
@@ -64,7 +64,7 @@ try {
   Assert-True (Test-Path -LiteralPath $uninstallKey) 'Cree uninstall entry'
   Invoke-Checked $installer @('/S') 30 2
   Assert-True (Test-Path -LiteralPath $uninstallKey) 'Duplicate install rejected without removing existing entry'
-  foreach ($name in @('CreeIMEServer.exe','CreeIMEDeployer.exe','CreeIMESetup.exe','rime.dll','uninstall.exe','data\wanxiang.schema.yaml','data\custom_phrase.dict.yaml','data\lua','data\dicts')) {
+  foreach ($name in @('CreeIMEServer.exe','CreeIMEDeployer.exe','CreeIMESettings.exe','CreeIMESetup.exe','rime.dll','uninstall.exe','data\wanxiang.schema.yaml','data\custom_phrase.dict.yaml','data\lua','data\dicts')) {
     Assert-True (Test-Path -LiteralPath (Join-Path $dir $name)) "Installed $name"
   }
   foreach ($pair in @(@('System32','Registry64'),@('SysWOW64','Registry32'))) {
@@ -79,6 +79,8 @@ try {
     Assert-True (Test-Path -LiteralPath (Join-Path $data $name) -PathType Leaf) "Deployed $name"
   }
   Assert-True ((Snapshot-Original) -ceq $before) 'Original Weasel registry and DLL snapshot unchanged after install'
+  # Self-test runs installed Rust configuration access without displaying a window.
+  Invoke-Checked (Join-Path $dir 'CreeIMESettings.exe') @('--self-test') 30
   $server = Start-Process -FilePath (Join-Path $dir 'CreeIMEServer.exe') -PassThru
   Start-Sleep -Seconds 8
   Assert-True (!$server.HasExited) 'Cree service remains running for 8 seconds'
@@ -123,6 +125,7 @@ try {
   }
   Assert-True (!(Test-Path -LiteralPath $uninstallKey)) 'Uninstall entry removed'
   Assert-True (!(Test-Path -LiteralPath (Join-Path $dir 'CreeIMESetup.exe'))) 'Installed setup executable removed'
+  Assert-True (!(Test-Path -LiteralPath (Join-Path $dir 'CreeIMESettings.exe'))) 'Settings executable removed'
   foreach ($v in @([Microsoft.Win32.RegistryView]::Registry32,[Microsoft.Win32.RegistryView]::Registry64)) {
     Assert-True ($null -eq (Reg-Value "Software\Classes\CLSID\$clsid\InprocServer32" '' $v)) "COM registration removed $v"
   }

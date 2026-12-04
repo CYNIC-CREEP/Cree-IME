@@ -43,7 +43,13 @@ void WeaselServerApp::SetupMenuHandlers() {
                                     std::wstring(L"/deploy")));
   m_server.AddMenuHandler(
       ID_WEASELTRAY_SETTINGS,
-      std::bind(execute, dir / L"CreeIMEDeployer.exe", std::wstring()));
+      [dir] {
+        // The optional settings window does not own the input server.
+        const auto settings = dir / L"CreeIMESettings.exe";
+        if (std::filesystem::exists(settings) && execute(settings, L""))
+          return true;
+        return execute(dir / L"CreeIMEDeployer.exe", L"");
+      });
   m_server.AddMenuHandler(
       ID_WEASELTRAY_DICT_MANAGEMENT,
       std::bind(execute, dir / L"CreeIMEDeployer.exe", std::wstring(L"/dict")));

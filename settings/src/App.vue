@@ -1,0 +1,18 @@
+<script setup lang="ts">
+import {computed,onMounted,onUnmounted,watch} from 'vue'
+import {X,AlertCircle,CheckCircle2} from 'lucide-vue-next'
+import Sidebar from './components/Sidebar.vue'
+import Home from './pages/Home.vue'
+import Appearance from './pages/Appearance.vue'
+import Phrases from './pages/Phrases.vue'
+import Rules from './pages/Rules.vue'
+import About from './pages/About.vue'
+import {useUI} from './stores/ui'
+import {error,notice,refresh,isNative,busy} from './services/native'
+const ui=useUI(),pages={home:Home,appearance:Appearance,phrases:Phrases,rules:Rules,about:About}
+const media=matchMedia('(prefers-color-scheme: dark)')
+function theme(){document.documentElement.dataset.theme=ui.theme==='system'?(media.matches?'dark':'light'):ui.theme}
+watch(()=>ui.theme,theme,{immediate:true})
+onMounted(()=>{media.addEventListener('change',theme);void refresh()})
+onUnmounted(()=>media.removeEventListener('change',theme))
+</script><template><div class="shell"><Sidebar/><main><div v-if="!isNative" class="preview-label">浏览器预览 · 不修改系统</div><Transition name="fade" mode="out-in"><component :is="pages[ui.page]" :key="ui.page"/></Transition><div v-if="busy" class="toast" role="status">正在处理…</div><div v-else-if="error||notice" class="toast" :class="{danger:error}" role="status"><component :is="error?AlertCircle:CheckCircle2" :size="17"/><span>{{error||notice}}</span><button aria-label="关闭提示" @click="error='';notice=''"><X :size="16"/></button></div></main></div></template>

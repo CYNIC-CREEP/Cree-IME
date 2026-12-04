@@ -1,4 +1,4 @@
-name: Cree IME V0.03 Beta build and tests
+name: Cree IME V0.04 Beta build and tests
 on:
   push:
     branches: [main]
@@ -28,6 +28,8 @@ jobs:
         run: |
           python -m pip install -r requirements-build.txt
           if ($LASTEXITCODE -ne 0) { throw 'pip failed' }
+          python scripts/make_brand_icon.py
+          if ($LASTEXITCODE -ne 0) { throw 'Brand icon generation failed' }
           python scripts/stage_data.py
           if ($LASTEXITCODE -ne 0) { throw 'stage failed' }
           python tests/test_stage.py
@@ -50,6 +52,28 @@ jobs:
               if (!(Test-Path -LiteralPath $path -PathType Leaf) -or (Get-Item -LiteralPath $path).Length -eq 0) { throw "Missing native product: $path" }
             }
           } finally { Pop-Location }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build Vue settings frontend
+        shell: pwsh
+        working-directory: settings
+        run: |
+          npm install --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { throw 'npm install failed' }
+          npm run build
+          if ($LASTEXITCODE -ne 0) { throw 'Vue typecheck/build failed' }
+      - name: Build and test Tauri settings
+        shell: pwsh
+        working-directory: settings/src-tauri
+        run: |
+          rustup default stable-x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { throw 'Rust toolchain setup failed' }
+          cargo test --release --features custom-protocol
+          if ($LASTEXITCODE -ne 0) { throw 'Rust tests failed' }
+          cargo build --release --features custom-protocol
+          if ($LASTEXITCODE -ne 0) { throw 'Tauri build failed' }
+          Copy-Item target/release/cree-ime-settings.exe ../../weasel/output/CreeIMESettings.exe
       - name: Build ordinary Beta installer
         shell: pwsh
         run: |
@@ -58,19 +82,19 @@ jobs:
           New-Item -ItemType Directory -Force weasel/output/archives | Out-Null
           & $nsis weasel/output/install-cree.nsi
           if ($LASTEXITCODE -ne 0) { throw 'NSIS build failed' }
-          $installer = 'weasel/output/archives/Cree-IME-V0.03-Setup.exe'
+          $installer = 'weasel/output/archives/Cree-IME-V0.04-Setup.exe'
           if (!(Test-Path $installer -PathType Leaf)) { throw 'Installer missing' }
           Get-FileHash $installer -Algorithm SHA256
       - name: Install and uninstall on disposable Windows runner
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force smoke-input | Out-Null
-          Copy-Item weasel/output/archives/Cree-IME-V0.03-Setup.exe smoke-input/
+          Copy-Item weasel/output/archives/Cree-IME-V0.04-Setup.exe smoke-input/
           ./scripts/ci-install-smoke.ps1
       - uses: actions/upload-artifact@v4
         with:
-          name: cree-v003-beta-staging-${{ github.sha }}
-          path: weasel/output/archives/Cree-IME-V0.03-Setup.exe
+          name: cree-v004-beta-staging-${{ github.sha }}
+          path: weasel/output/archives/Cree-IME-V0.04-Setup.exe
           if-no-files-found: error
           retention-days: 7
       - name: Collect compile-only artifacts
@@ -80,7 +104,7 @@ jobs:
           $dest = Join-Path $env:RUNNER_TEMP 'cree-compile-only'
           New-Item -ItemType Directory -Force $dest | Out-Null
           New-Item -ItemType Directory -Force "$dest/Win32" | Out-Null
-          Copy-Item weasel/output/weasel*.dll,weasel/output/weasel*.ime,weasel/output/Weasel*.exe,weasel/output/rime.dll,weasel/output/WinSparkle.dll $dest
+          Copy-Item weasel/output/weasel*.dll,weasel/output/weasel*.ime,weasel/output/Weasel*.exe,weasel/output/CreeIMESettings.exe,weasel/output/rime.dll,weasel/output/WinSparkle.dll $dest
           Copy-Item weasel/output/Win32/Weasel*.exe,weasel/output/Win32/rime.dll,weasel/output/Win32/WinSparkle.dll "$dest/Win32"
           Copy-Item weasel/output/cree-data "$dest/cree-data" -Recurse
           Copy-Item weasel/LICENSE.txt "$dest/LICENSE-Weasel.txt"
@@ -114,7 +138,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: cree-v003-beta-staging-${{ github.sha }}
+          name: cree-v004-beta-staging-${{ github.sha }}
           path: smoke-input
       - name: Install verified upstream Weasel 0.17.4 on disposable runner
         shell: pwsh
@@ -141,7 +165,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: cree-v003-coexistence-diagnostics
+          name: cree-v004-coexistence-diagnostics
           path: smoke-diagnostics/
           if-no-files-found: warn
           retention-days: 7
@@ -150,14 +174,14 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force delivery | Out-Null
-          Copy-Item smoke-input/Cree-IME-V0.03-Setup.exe delivery/
+          Copy-Item smoke-input/Cree-IME-V0.04-Setup.exe delivery/
           Copy-Item docs/INSTALL_BETA.md delivery/README.md
-          $hash = (Get-FileHash delivery/Cree-IME-V0.03-Setup.exe -Algorithm SHA256).Hash
-          "$hash  Cree-IME-V0.03-Setup.exe" | Set-Content delivery/SHA256.txt
+          $hash = (Get-FileHash delivery/Cree-IME-V0.04-Setup.exe -Algorithm SHA256).Hash
+          "$hash  Cree-IME-V0.04-Setup.exe" | Set-Content delivery/SHA256.txt
       - uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: Cree IME V0.03
+          name: Cree IME V0.04
           path: delivery/
           if-no-files-found: error
           retention-days: 7

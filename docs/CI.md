@@ -19,3 +19,6 @@ Run 47288926159 again passed native compilation, NSIS packaging, installation, r
 
 ## V0.03 Beta candidate
 The previous VM build e835e44 passed install/uninstall (47290993255) and coexistence with official Weasel 0.17.4 (47293054502). The Beta NSIS script now allows ordinary double-click install and silent install without the VM-only flag, retains platform and duplicate-install checks, and keeps the same native payload and guarded uninstall. Main CI builds the Beta, runs clean install/uninstall including duplicate-install rejection, then tests coexistence on a separate hosted Windows runner. Only successful coexistence uploads final artifact `Cree IME V0.03`; staging and compile-only artifacts are not delivery. New Beta runs are pending. Interactive desktop/Typora, signature, other-user elevation, and model compatibility still require validation. No public release.
+
+## V0.04 候选
+品牌图标独立生成，中文/英文 ICO 不改；Tauri 设置中心作为同一 NSIS 安装包组件，原生 C++ 继续独立运行。新工作流运行 Vue typecheck/build、Rust tests/build、安装后 Rust read_status 自检及原生安装卸载、共存测试。未获得新 CI 结果，不声称通过。交互式 WebView2/桌面、托盘打开、配置实际生效、Typora 仍需人工验收；依赖锁文件尚未生成。升级暂不支持覆盖，先备份、卸载旧 Cree 并安装新版。用户无需本地编译。

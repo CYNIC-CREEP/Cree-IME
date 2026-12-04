@@ -1,11 +1,10 @@
-# Cree IME V0.03 Beta
+# Cree IME V0.04 Beta
 
-Windows 10/11 x64 用户测试版（未签名，非稳定版）。仅在 GitHub Actions 的最终产物 `Cree IME V0.03` 下载本包；不要使用 staging、compile-only 或旧 VM-test 包。
+Windows 10/11 x64，未签名测试版。只使用最终 artifact Cree IME V0.04；不要使用 staging 或 compile-only。
 
-1. 备份现有小狼毫用户配置（通常是 %APPDATA%\Rime）。保留小狼毫作为备用输入法。
-2. 解压，双击 Cree-IME-V0.03-Setup.exe，以当前 Windows 用户正常同账户 UAC 授权。无需命令行或额外开发工具。其他管理员账户代为提权的情形未测试。
-3. 安装完成后使用 Win+Space 选择 Cree IME。若服务未启动，从开始菜单 Cree IME 启动，必要时重新登录。
-4. 测试记事本中文输入、数学与编程快捷词条、候选栏、左右 Shift 以及 Typora。报告异常，不要强制修改系统注册表。
-5. 若需卸载，从 Windows 已安装应用选择 Cree IME V0.03 Beta。默认保留 %APPDATA%\CreeIME 用户数据。重复安装被拦截；不支持原地升级。
-
-安装包和程序未签名；若 Windows 拦截，先核验文件来源及 SHA256，不关闭安全防护。GitHub Windows runner 验证不等同实际交互式输入测试。模型文件未内置；原 Typora 上屏异常未修复，图标切换仍待验证。实际运行结果以对应 CI 日志为准。
+1. 备份 %APPDATA%\CreeIME 与原小狼毫 %APPDATA%\Rime。关闭 Cree 设置界面及正在使用输入法的应用，正常卸载 Cree IME V0.03（不卸载小狼毫）；若有残留系统 DLL，重启后再安装，不强行删除。
+2. 解压并双击 Cree-IME-V0.04-Setup.exe。原有 Cree 用户配置默认保留；暂不支持覆盖升级。
+3. Win+Space 选择 Cree IME。右键托盘“输入法设定”或开始菜单 Cree IME / Settings 打开设置中心。关闭设置窗口不会停止输入法。
+4. 如果 Windows 缺少 WebView2 Runtime，使用 Microsoft 官方 Evergreen Runtime 安装程序，或暂用 Classic Settings。输入本体不依赖 WebView2。原生设置及 GUI 文件同包安装。
+5. 外观中的候选设置先保存并备份原 YAML，再点击应用。备份文件在用户目录。当前只支持默认 Cree 用户目录；使用自定义目录时保留原生设置。应用规则只读；短语是内置目录，不代表可编辑词库。
+6. 卸载前关闭设置窗口。原有用户数据仍保留。Beta 尚未实际验证所有桌面输入及 Typora 场景。

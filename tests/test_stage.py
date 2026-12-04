@@ -42,7 +42,14 @@ class Stage(unittest.TestCase):
    obj=YAML(typ='safe').load(io.StringIO(h))
    for tab in obj.get('import_tables',[]): self.assertTrue((OUT/(tab+'.dict.yaml')).is_file(),tab)
  def test_icons_and_native_changes(self):
-  for dst,src in [('zh.ico','cree_cn.ico'),('en.ico','cree_en.ico'),('weasel.ico','cree_cn.ico')]: self.assertEqual(digest(R/'weasel/resource'/dst),digest(PRESETS/'icons'/src))
+  for dst,src in [('zh.ico','cree_cn.ico'),('en.ico','cree_en.ico')]: self.assertEqual(digest(R/'weasel/resource'/dst),digest(PRESETS/'icons'/src))
+  from PIL import Image
+  brand=R/'weasel/resource/weasel.ico'
+  self.assertNotEqual(digest(brand),digest(PRESETS/'icons/cree_cn.ico'))
+  self.assertNotEqual(digest(brand),digest(PRESETS/'icons/cree_en.ico'))
+  with Image.open(brand) as image:
+   self.assertIn((16,16),image.ico.sizes()); self.assertIn((256,256),image.ico.sizes())
+  self.assertEqual(digest(brand),digest(R/'settings/src-tauri/icons/icon.ico'))
   for name in ['cree_cn.ico','cree_en.ico']: self.assertEqual(digest(OUT/'icons'/name),digest(PRESETS/'icons'/name))
   s=(R/'weasel/WeaselTSF/LanguageBar.cpp').read_text(encoding='utf-8-sig'); self.assertIn('if (*phIcon == NULL)',s); self.assertIn('ascii_mode ? IDI_EN : IDI_ZH',s)
   self.assertIn('return L"Cree IME"',(R/'weasel/include/WeaselUtility.h').read_text(encoding='utf-8-sig'))
@@ -64,7 +71,8 @@ class Stage(unittest.TestCase):
   self.assertIn('CreeIMENamedPipe',(root/'include/WeaselIPC.h').read_text(encoding='utf-8-sig'))
   n=(root/'output/install-cree.nsi').read_text(encoding='utf-8-sig')
   self.assertNotIn('/CREE-TEST',n)
-  self.assertIn('Cree-IME-V0.03-Setup.exe',n)
+  self.assertIn('Cree-IME-V0.04-Setup.exe',n)
+  self.assertIn('File "CreeIMESettings.exe"',n)
   self.assertIn('IfFileExists "$INSTDIR" existing',n)
   self.assertIn('Function un.onInit',n)
   self.assertIn('SetErrorLevel 20',n)

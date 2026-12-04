@@ -4,15 +4,17 @@
 !include "FileFunc.nsh"
 !include "x64.nsh"
 !include "winVer.nsh"
-Name "Cree IME V0.03 Beta"
-OutFile "archives\Cree-IME-V0.03-Setup.exe"
+!include "StrFunc.nsh"
+${UnStrContains}
+Name "Cree IME V0.04 Beta"
+OutFile "archives\Cree-IME-V0.04-Setup.exe"
 InstallDir "$PROGRAMFILES64\Cree IME"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
-VIProductVersion "0.0.3.0"
+VIProductVersion "0.0.4.0"
 VIAddVersionKey "ProductName" "Cree IME"
-VIAddVersionKey "FileVersion" "0.0.3.0"
-VIAddVersionKey "FileDescription" "Cree IME V0.03 Beta installer"
+VIAddVersionKey "FileVersion" "0.0.4.0"
+VIAddVersionKey "FileDescription" "Cree IME V0.04 Beta installer"
 !define MUI_ICON "..\resource\weasel.ico"
 !define PRODUCTKEY "Software\CreeIME\InputMethod"
 !define UNINSTALLKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\CreeIME"
@@ -45,7 +47,7 @@ Function .onInit
   StrCmp $R0 "" 0 existing
   IfFileExists "$INSTDIR" existing
   IfSilent allowed
-  MessageBox MB_OKCANCEL|MB_ICONINFORMATION "Cree IME V0.03 测试版，支持 Windows 10/11 x64。可与小狼毫共存。实际打字及 Typora 兼容性尚待验证。建议先备份重要输入法数据。继续安装？" IDOK allowed
+  MessageBox MB_OKCANCEL|MB_ICONINFORMATION "Cree IME V0.04 测试版，支持 Windows 10/11 x64。可与小狼毫共存。实际打字及 Typora 兼容性尚待验证。建议先备份重要输入法数据。继续安装？" IDOK allowed
   SetErrorLevel 3
   Abort
 incompatible:
@@ -74,6 +76,7 @@ Section "Cree IME"
   File /oname=CreeIMESetup.exe "WeaselSetup.exe"
   File /oname=CreeIMEServer.exe "WeaselServer.exe"
   File /oname=CreeIMEDeployer.exe "WeaselDeployer.exe"
+  File "CreeIMESettings.exe"
   File "rime.dll"
   File "WinSparkle.dll"
   File "start_service.bat"
@@ -84,8 +87,8 @@ Section "Cree IME"
   ; Write a recoverable uninstall entry before registering native components.
   SetRegView 64
   WriteUninstaller "$INSTDIR\uninstall.exe"
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.03 Beta"
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.03"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.04 Beta"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.04"
   WriteRegStr HKLM "${UNINSTALLKEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
   WriteRegStr HKLM "${UNINSTALLKEY}" "InstallLocation" "$INSTDIR"
   WriteRegDWORD HKLM "${UNINSTALLKEY}" "NoModify" 1
@@ -105,7 +108,8 @@ Section "Cree IME"
   SetShellVarContext all
   CreateDirectory "$SMPROGRAMS\Cree IME"
   CreateShortCut "$SMPROGRAMS\Cree IME\Cree IME.lnk" "$INSTDIR\CreeIMEServer.exe"
-  CreateShortCut "$SMPROGRAMS\Cree IME\Settings.lnk" "$INSTDIR\CreeIMEDeployer.exe"
+  CreateShortCut "$SMPROGRAMS\Cree IME\Settings.lnk" "$INSTDIR\CreeIMESettings.exe"
+  CreateShortCut "$SMPROGRAMS\Cree IME\Classic Settings.lnk" "$INSTDIR\CreeIMEDeployer.exe"
   CreateShortCut "$SMPROGRAMS\Cree IME\Deploy.lnk" "$INSTDIR\CreeIMEDeployer.exe" "/deploy"
   CreateShortCut "$SMPROGRAMS\Cree IME\Dictionary.lnk" "$INSTDIR\CreeIMEDeployer.exe" "/dict"
   CreateShortCut "$SMPROGRAMS\Cree IME\Uninstall.lnk" "$INSTDIR\uninstall.exe"
@@ -139,6 +143,15 @@ wrong_path:
 FunctionEnd
 
 Section "Uninstall"
+  ; Do not force-close a settings window that may be saving a file.
+  nsExec::ExecToStack 'tasklist.exe /FI "IMAGENAME eq CreeIMESettings.exe" /FO CSV /NH'
+  Pop $R0
+  Pop $R1
+  ${If} $R0 != 0
+    Goto settings_open
+  ${EndIf}
+  ${UnStrContains} $R2 "CreeIMESettings.exe" $R1
+  StrCmp $R2 "" 0 settings_open
   DetailPrint "Stopping Cree IME service"
   ClearErrors
   ExecWait '"$INSTDIR\CreeIMEServer.exe" /quit' $R0
@@ -166,6 +179,11 @@ Section "Uninstall"
   IfErrors cleanup_failed
   SetErrorLevel 0
   Goto finished
+settings_open:
+  StrCpy $R1 24
+  IfSilent +2
+  MessageBox MB_OK|MB_ICONINFORMATION "请先关闭 Cree IME 设置窗口，再卸载。"
+  Goto report_failed
 stop_failed:
   StrCpy $R1 21
   Goto report_failed

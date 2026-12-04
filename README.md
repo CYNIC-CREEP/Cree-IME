@@ -1,3 +1,18 @@
+# Cree IME V0.04 Beta 候选
+
+V0.03 已通过云端编译、安装卸载及与官方小狼毫共存测试（47294183982），用户已实际安装并看到独立 Cree IME 输入法。V0.04 单独替换系统品牌图标（Cree 字样），保留中文「中」和英文「>_」状态图标；新增内置设置中心（Tauri 2 + Vue 3 + TypeScript + Pinia + Rust），原生输入法继续采用 C++/librime。
+
+设置中心与输入法同一个 NSIS 安装包，托盘“输入法设定”或开始菜单 Settings 打开，原生设置仍可通过 Classic Settings 打开。关闭设置中心不影响输入。真实功能：候选栏横竖排列与候选数量设置（仅默认 Cree 用户目录，保存原文件备份，手动应用部署）、107 条短语搜索复制、应用规则只读、设置界面深浅主题。未实现完整词库编辑、升级迁移、Typora 修复。浏览器预览只读。
+
+V0.04 尚待云端验证。通过 CI 两阶段测试后从最终 artifact Cree IME V0.04 下载；先备份并正常卸载 V0.03（保留用户目录），再双击新版安装器。Windows 10/11 x64；设置界面需要 WebView2 Runtime，输入本体不依赖它。未签名，不是稳定版。见 [安装说明](docs/INSTALL_BETA.md)。
+ 
+## 开发
+Python: pip install -r requirements-build.txt; python scripts/make_brand_icon.py; python scripts/stage_data.py; python tests/test_stage.py.
+GUI: cd settings; npm install; npm run dev（浏览器预览）；npm run build; cd src-tauri; cargo test --release --features custom-protocol; cargo build --release --features custom-protocol（Windows MSVC）。
+云端工作流负责整合二进制与 NSIS，用户无需这些环境。依赖清单已提供，npm/Cargo 锁文件尚未固定，首次 CI 后应补齐。
+ 
+---
+## 历史记录
 # Cree IME V0.03 Beta
 
 基于 Weasel 0.17.4、librime 1.13.1 和 Wanxiang Base 18.2.1 的原生 Windows 输入法。V0.03 VM 候选提交 e835e44 已通过 Windows 编译、安装卸载（47290993255）与官方小狼毫共存（47293054502）测试。本次改为普通双击安装的 Beta 候选，去除 VM 专用参数要求，保留独立注册、固定安装目录、重复安装拦截和卸载路径检查。新安装包必须重新通过云端测试后才能交付。实际桌面输入、Typora、多行公式、焦点图标、语法模型以及非同一管理员账户的安装情形尚未验证。不是稳定版。

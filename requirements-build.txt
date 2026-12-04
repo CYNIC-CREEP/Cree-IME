@@ -1,1 +1,2 @@
 ruamel.yaml==0.18.17
+Pillow==11.3.0
