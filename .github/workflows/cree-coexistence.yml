@@ -1,0 +1,51 @@
+name: Cree IME V0.03 coexistence smoke test
+on:
+  push:
+    branches: [ci/v003-coexistence]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  coexistence:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: cree-v003-VM-test-installer-e835e446f452afbc49ea68e17a0fed607c66a419
+          run-id: 47290993255
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: smoke-input
+      - name: Install verified upstream Weasel 0.17.4 on disposable runner
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows') { throw 'Disposable Windows hosted runner required' }
+          $file = Join-Path $env:RUNNER_TEMP 'weasel-0.17.4.0-installer.exe'
+          Invoke-WebRequest 'https://github.com/rime/weasel/releases/download/0.17.4/weasel-0.17.4.0-installer.exe' -OutFile $file
+          if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ine 'cf509534a8f5f8af9c98ed7cbb8f135439f145a8cbe7e50ede42bb5b5ab45c29') { throw 'Upstream artifact digest mismatch' }
+          $p = Start-Process -FilePath $file -ArgumentList '/S' -PassThru
+          if (!$p.WaitForExit(420000)) { $p.Kill($true); throw 'Original Weasel installation timeout' }
+          if ($p.ExitCode -ne 0) { throw "Original Weasel install returned $($p.ExitCode)" }
+          $deadline = (Get-Date).AddSeconds(30)
+          do {
+            $server = @(Get-Process -Name WeaselServer -ErrorAction SilentlyContinue)
+            if ($server.Count -eq 1) { break }
+            Start-Sleep -Seconds 2
+          } while ((Get-Date) -lt $deadline)
+          if ($server.Count -ne 1) { throw 'Original Weasel server not running' }
+          Write-Host "Original Weasel server PID: $($server[0].Id), path: $($server[0].Path)"
+      - name: Verify Cree installation and removal with original Weasel running
+        shell: pwsh
+        run: ./scripts/ci-coexistence-smoke.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cree-v003-coexistence-diagnostics
+          path: smoke-diagnostics/
+          if-no-files-found: warn
+          retention-days: 7
