@@ -1,0 +1,38 @@
+# Cree IME V0.02
+
+基于 Weasel 0.17.4（用户克隆日志 commit 9cc96e20dc71b80876b12f689bb5863c76c2a7ed）与 Wanxiang Base v18.2.1 的 Windows 原生输入法实验源码。librime 子模块为 1.13.1（1c23358157934bd6e6d6981f0c0164f05393b497）。本版本首次直接修改 C++、资源及 NSIS 安装构建链路，不是独立管理器。
+
+**未编译 Windows DLL/EXE、未注册输入法、未安装到现有系统。不得在生产环境运行本树的任何安装、部署、服务程序。** TSF GUID、IPC、注册表、用户目录等仍沿用小狼毫；隔离尚未完成。安装器源码有额外限制，但不能证明物理机安全。仅未来在全新可丢弃 Windows VM 中验证。
+
+## 目录
+- `weasel/`：实际修改后的 C++ 源码及全部上传子模块；`output/cree-data/` 是本轮实际生成的共享数据，`output/data/` 保留原上游资源。
+- `wanxiang/`：原版官方 Base 发行包；`wanxiang-source/`：原版源码。
+- `presets/`：原始交接配置、107 条词条、图标。
+- `scripts/stage_data.py`：从版本固定的本地 Base 合成共享默认文件，不触碰用户目录；`tests/test_stage.py`：静态集成验证。
+- `legacy-v0.01/`：完整旧管理端源码与 HTML，保留旧版本功能，不参与输入链路，不是新设置中心。
+- `docs/`：测试、已知问题、交接记录、原始文档与文件哈希。
+
+## 首次验证（安全，不安装）
+解压到一个新目录，例如 `D:\Cree-IME-V0.02`，不要覆盖原 Git 仓库。进入包含 README.md 的目录：
+
+```powershell
+python --version
+python -m pip install -r requirements-build.txt
+python scripts/stage_data.py
+python tests/test_stage.py
+```
+
+第二条仅安装 Python 构建依赖；最后两条只访问工程目录。已生成的 `weasel/output/cree-data` 可以直接检查。脚本必须拒绝非本项目或未标记的目标目录；生成内容属于构建产物，不需提交 Git。
+
+## Windows 构建（后续逐步配置，未在本环境执行）
+需要 Visual Studio 2022 C++ 桌面开发、ATL/MFC、Windows SDK、Boost 1.84.0、MSBuild、NSIS、Python 和包含 Lua + octagram 的配套 librime SDK（x86/x64）。官方 0.17.4 CI 使用预编译 SDK；其原生 librime 子模块并不包含这些插件源码。需确认 SDK 版本、插件 API 和二进制校验值，不直接执行不固定版本的 `get-rime.ps1`。上游脚本的下载成功不代表万象 18.2.1 可用。
+
+在工具链与 SDK 验证完成后，使用 `weasel/env.vs2022.bat` 作为 `env.bat` 模板，按实际路径设置 `BOOST_ROOT`，通过 VS Developer Command Prompt 进入 `weasel/`，依次运行 `build.bat boost`、`build.bat weasel`；最后在干净 VM 确认 DLL 与插件后才考虑 `build.bat installer`（预期输出 `output/archives/Cree-IME-V0.02-VM-test.exe`）。不运行 `build.bat all`，本版阻止裸 librime 构建，`xbuild.bat` 暂停使用；原始 build 流程不是已验证结果。NSIS 构建若缺少 SDK、Win32 资源等须补齐，不应绕过检查。
+
+语法模型 `wanxiang-lts-zh-hans.gram` 没有随上传包提供。模型版本、哈希及加载结果必须另行确认后再增加；本版不会自动联网下载，不承诺语法模型效果。
+
+## 版本与许可
+产品展示 V0.02，项目版本映射 0.0.2。上游 C++ 原生 ABI/文件内部版本沿用 0.17.4；NSIS 安装器展示 V0.02、资源版本 0.0.2.0。旧管理器仍为 0.0.1。保留 Weasel GPL 许可证与万象 CC BY 4.0 许可证、第三方声明和原始作者信息。正式发布前仍须逐项核查资源/词库/模型授权与完整源码对应关系；本版没有选定新的总括许可证。
+
+## 云端构建迁移候选（仍为 V0.02）
+参见 [CI 说明](docs/CI.md)。本快照提供 Windows GitHub Actions 首次编译流程；尚未在 GitHub 执行，不产生可安装发行版。原本地构建说明仅供维护者参考，普通用户不需配置 C++ 环境。

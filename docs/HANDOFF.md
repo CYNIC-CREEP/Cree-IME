@@ -1,0 +1,10 @@
+# 交接 V0.02
+
+收到 73,442,438 字节的 `Cree-IME-Source.zip`（3804 个 ZIP 条目，199,324,290 字节解压总量），三个顶层目录 `weasel`, `wanxiang-source`, `wanxiang`，ZIP CRC 无错误；独立 Base ZIP 和原始交接 ZIP 同样通过 CRC。源文件没有 .git；版本身份依据用户原克隆日志和源码内部版本，不能在快照中验证提交签名。独立 Base 与上传 `wanxiang` 的运行时文件逐字节一致；两张示例 JPG 的路径在 Windows tar 包中有编码差异，使用独立官方 ZIP 的正确名称作为 Base，未重命名万象源码快照中的其他乱码路径。
+
+源码改动列表/前后 SHA256：`native-changes.json`、`native-file-hashes.json`。实际生成共享数据 `weasel/output/cree-data/`，包含 120 个受哈希保护文件与 manifest；107 自定义词条全部追加，保留 4 上游示例。尚未做 Windows 编译。原始项目交接包全部存于 `docs/history/original-handoff/`，旧管理器全量存 `legacy-v0.01/`。
+
+下一步：先把完整 ZIP 解压到新的目录，安全执行 Python 构建数据验证；再检查 VS2022/MSBuild、Boost、SDK、NSIS。用户本地原 `D:\Cree-IME` Git 仓库及生产 Rime 继续保留。没有任何生产环境修改。未来可用前后哈希和差异把变更移植到 cree-ime Git 分支，不要删除 .git 或用快照替换整个仓库。
+
+### GitHub CI 迁移候选
+首次 Git 快照添加 Windows 自动构建、固定 SDK 下载和产物验证；修正 build.bat 错误退出码。先私有仓库、只编译不安装。详见 CI.md。待仓库创建、推送和首次 CI；尚未原生编译或发布。

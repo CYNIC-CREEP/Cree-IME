@@ -1,0 +1,20 @@
+node_modules/
+dist/
+target/
+manager/src-tauri/gen/
+*.userdb
+*.userdb/
+*.userdb.*
+*.gram
+*.log
+.env
+.env.*
+! .env.example
+**/build/
+**/installation.yaml
+**/user.yaml
+**/sync/
+**/backups/
+**/private/
+.DS_Store
+Thumbs.db

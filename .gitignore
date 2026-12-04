@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+.venv/
+*.gram
+*.userdb/
+*.userdb.txt
+*.log
+.env
+weasel/output/cree-data/
+weasel/output/cree-stage-*/
+weasel/env.bat
+weasel/weasel.props
+node_modules/
+target/
+dist/

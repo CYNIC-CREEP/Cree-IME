@@ -1,0 +1,4 @@
+import type {InjectionKey} from 'vue';
+export interface Runtime {native:boolean;copy(text:string):Promise<void>;windowAction?(action:'minimize'|'maximize'|'close'):Promise<void>}
+export const runtimeKey:InjectionKey<Runtime>=Symbol('runtime');
+export const browserRuntime:Runtime={native:false,async copy(text){if(navigator.clipboard&&window.isSecureContext){try{await navigator.clipboard.writeText(text);return;}catch{/* file preview fallback */}}const field=document.createElement('textarea');field.value=text;field.style.position='fixed';field.style.opacity='0';const active=document.activeElement as HTMLElement|null;(document.querySelector('dialog[open]')||document.body).append(field);field.focus();field.select();try{if(!document.execCommand('copy'))throw Error('Clipboard unavailable');}finally{field.remove();active?.focus();}}};

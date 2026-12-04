@@ -1,0 +1,127 @@
+# 追加片段，非独立 Rime 字典。保留上游 custom_phrase.dict.yaml 文件头。
+# UTF-8，三列以 Tab 分隔。合并时去重，不覆盖用户数据。
+
+# ===== 编程术语 =====
+Python	python	100
+NumPy	numpy	100
+Pandas	pandas	100
+PyTorch	pytorch	100
+TensorFlow	tensorflow	100
+Matplotlib	matplotlib	100
+Scikit-learn	sklearn	100
+PyCharm	pycharm	100
+GitHub	github	100
+Docker	docker	100
+FastAPI	fastapi	100
+ChatGPT	chatgpt	100
+OpenAI	openai	100
+Claude	claude	100
+Gemini	gemini	100
+LangChain	langchain	100
+LangGraph	langgraph	100
+Hugging Face	huggingface	100
+RAG	rag	100
+LLM	llm	100
+MCP	mcp	100
+Agent	agent	100
+Transformer	transformer	100
+Embedding	embedding	100
+Token	token	100
+API	api	100
+LaTeX	latex	100
+Markdown	markdown	100
+Typora	typora	100
+Tensor	tensor	100
+
+# ===== 代码短语 =====
+import numpy as np	zznp	100
+import pandas as pd	zzpd	100
+import torch	zzpt	100
+import matplotlib.pyplot as plt	zzplt	100
+print()	zzprint	100
+if __name__ == "__main__":	zzmain	100
+
+# ===== 希腊字母 =====
+α	zzalpha	100
+β	zzbeta	100
+γ	zzgamma	100
+δ	zzdelta	100
+ε	zzepsilon	100
+θ	zztheta	100
+λ	zzlambda	100
+μ	zzmu	100
+π	zzpi	100
+ρ	zzrho	100
+σ	zzsigma	100
+φ	zzphi	100
+ψ	zzpsi	100
+ω	zzomega	100
+Δ	zzbigdelta	100
+Σ	zzbigsigma	100
+Ω	zzbigomega	100
+
+# ===== 高等数学 =====
+∞	zzinf	100
+∑	zzsum	100
+∏	zzprod	100
+∫	zzint	100
+∬	zziint	100
+∭	zziiint	100
+∂	zzpartial	100
+∇	zznabla	100
+√	zzsqrt	100
+≈	zzapprox	100
+≠	zzneq	100
+≤	zzleq	100
+≥	zzgeq	100
+±	zzpm	100
+
+# ===== 集合与逻辑 =====
+∀	zzforall	100
+∃	zzexists	100
+∈	zzin	100
+∉	zznotin	100
+∅	zzempty	100
+∪	zzcup	100
+∩	zzcap	100
+⊂	zzsubset	100
+⊆	zzsubseteq	100
+∧	zzand	100
+∨	zzor	100
+¬	zznot	100
+⇒	zzimplies	100
+⇔	zziff	100
+
+# ===== 数集 =====
+ℕ	zznatural	100
+ℤ	zzinteger	100
+ℚ	zzrational	100
+ℝ	zzreal	100
+ℂ	zzcomplex	100
+
+# ===== LaTeX =====
+[[\frac{a}{b}]]	ltfrac	100
+[[\sqrt{x}]]	ltsqrt	100
+[[\sqrt[n]{x}]]	ltnsqrt	100
+[[x^{n}]]	ltpow	100
+[[x_{i}]]	ltsub	100
+[[\sum_{i=1}^{n}]]	ltsum	100
+[[\prod_{i=1}^{n}]]	ltprod	100
+[[\int_{a}^{b} f(x)\,dx]]	ltint	100
+[[\lim_{x\to\infty}]]	ltlim	100
+[[\frac{dy}{dx}]]	ltder	100
+[[\frac{\partial f}{\partial x}]]	ltpartial	100
+[[\nabla f]]	ltgrad	100
+[[\infty]]	ltinf	100
+[[\left( x \right)]]	ltbracket	100
+[[\begin{pmatrix} a & b \\ c & d \end{pmatrix}]]	ltmatrix	100
+
+# ===== 公式环境 =====
+$$	ltinline	100
+$$\n\n$$	ltblock	100
+[[\(\)]]	ltinlineb	100
+[[\[]]\n\n[[\]]]	ltblockb	100
+
+# ===== 符号 =====
+·	zzdot	100
+·	jiangehao	100

@@ -1,0 +1,74 @@
+patch:
+  "style/color_scheme": cree_light
+  "style/color_scheme_dark": cree_dark
+  "style/horizontal": true
+  "style/inline_preedit": true
+  "style/font_face": "Microsoft YaHei UI"
+  "style/label_font_face": "Segoe UI"
+  "style/font_point": 13
+  "style/label_font_point": 10
+  "style/comment_font_point": 10
+  "style/label_format": "%s"
+  "style/layout":
+    margin_x: 10
+    margin_y: 8
+    border_width: 0
+    spacing: 8
+    candidate_spacing: 14
+    hilite_spacing: 6
+    hilite_padding_x: 8
+    hilite_padding_y: 5
+    corner_radius: 14
+    round_corner: 8
+    shadow_radius: 8
+    shadow_offset_x: 0
+    shadow_offset_y: 3
+
+  "preset_color_schemes/cree_light":
+    name: "Cree Light"
+    color_format: argb
+    back_color: 0xFFFFFFFF
+    border_color: 0x00000000
+    shadow_color: 0x26000000
+    text_color: 0xFF222222
+    candidate_text_color: 0xFF222222
+    label_color: 0xFF999999
+    comment_text_color: 0xFF888888
+    hilited_candidate_back_color: 0xFFE8F0FF
+    hilited_candidate_text_color: 0xFF2563EB
+    hilited_label_color: 0xFF2563EB
+    hilited_mark_color: 0x00000000
+
+  "preset_color_schemes/cree_dark":
+    name: "Cree Dark"
+    color_format: argb
+    back_color: 0xFF202124
+    border_color: 0x00000000
+    shadow_color: 0x40000000
+    text_color: 0xFFF1F1F1
+    candidate_text_color: 0xFFF1F1F1
+    label_color: 0xFF999999
+    comment_text_color: 0xFFAAAAAA
+    hilited_candidate_back_color: 0xFF354664
+    hilited_candidate_text_color: 0xFFBDD5FF
+    hilited_label_color: 0xFFBDD5FF
+    hilited_mark_color: 0x00000000
+
+  # 应用初始状态（非强制锁定）
+  "app_options/pycharm64.exe/ascii_mode": true
+  "app_options/code.exe/ascii_mode": true
+  "app_options/datagrip64.exe/ascii_mode": true
+  "app_options/studio64.exe/ascii_mode": true
+  "app_options/idea64.exe/ascii_mode": true
+  "app_options/cursor.exe/ascii_mode": true
+  "app_options/notepad++.exe/ascii_mode": true
+  "app_options/windowsterminal.exe/ascii_mode": true
+  "app_options/powershell.exe/ascii_mode": true
+  "app_options/pwsh.exe/ascii_mode": true
+  "app_options/cmd.exe/ascii_mode": true
+  "app_options/typora.exe/ascii_mode": false
+  "app_options/msedge.exe/ascii_mode": false
+  "app_options/chrome.exe/ascii_mode": false
+  "app_options/wechat.exe/ascii_mode": false
+  "app_options/weixin.exe/ascii_mode": false
+  "app_options/notepad.exe/ascii_mode": false

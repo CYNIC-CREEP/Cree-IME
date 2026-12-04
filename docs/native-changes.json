@@ -1,0 +1,17 @@
+[
+  "include/WeaselUtility.h",
+  "resource/zh.ico",
+  "resource/en.ico",
+  "resource/weasel.ico",
+  "WeaselTSF/LanguageBar.cpp",
+  "WeaselServer/WeaselServerApp.h",
+  "WeaselServer/WeaselServerApp.cpp",
+  "WeaselServer/WeaselServer.cpp",
+  "WeaselServer/WeaselServer.rc",
+  "WeaselTSF/WeaselTSF.rc",
+  "build.bat",
+  "xbuild.bat",
+  "output/install.nsi",
+  "output/install.bat",
+  "WeaselSetup/WeaselSetup.ico"
+]

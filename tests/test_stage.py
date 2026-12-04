@@ -1,0 +1,54 @@
+"""Static integration tests; not a Windows runtime test."""
+import sys, unittest, json, hashlib, re
+from pathlib import Path
+R=Path(__file__).resolve().parents[1]; sys.path.insert(0,str(R/'scripts'))
+from stage_data import read, records, digest, OUT, BASE, PRESETS
+class Stage(unittest.TestCase):
+ def test_manifest(self):
+  manifest=json.loads((OUT/'cree-manifest.json').read_text()); actual={f.relative_to(OUT).as_posix():digest(f) for f in OUT.rglob('*') if f.is_file() and f.name!='cree-manifest.json'}
+  self.assertEqual(actual,manifest['files']); self.assertEqual(manifest['phrase_count'],107)
+ def test_runtime_assets(self):
+  for folder in ('dicts','lua','opencc'):
+   for f in (BASE/folder).rglob('*'):
+    if f.is_file(): self.assertEqual(digest(f),digest(OUT/f.relative_to(BASE)),str(f))
+  self.assertEqual(len(list(OUT.rglob('*.dict.yaml'))),18)
+  self.assertEqual(len(list(OUT.rglob('*.schema.yaml'))),10)
+ def test_phrases(self):
+  rows=records(OUT/'custom_phrase.dict.yaml'); old=records(BASE/'custom_phrase.dict.yaml'); new=records(PRESETS/'custom_phrase.append.txt')
+  self.assertEqual(len(new),107); self.assertEqual(len(rows),len(old)+107)
+  self.assertEqual(rows,old+new); self.assertEqual(len({tuple(x[:2]) for x in rows}),len(rows))
+  self.assertEqual(new,[[x['rime_text'],x['code'],str(x['weight'])] for x in json.loads((PRESETS/'phrases.json').read_text())])
+ def test_all_presets(self):
+  for name,dest in [('default','default.yaml'),('weasel','weasel.yaml'),('wanxiang','wanxiang.schema.yaml')]:
+   obj=read(OUT/dest)
+   for key,val in read(PRESETS/(name+'.custom.yaml'))['patch'].items():
+    node=obj
+    for part in key.split('/'): node=node[part]
+    if key=='style/layout':
+     for k,v in val.items(): self.assertEqual(node[k],v,k)
+    else: self.assertEqual(node,val,key)
+  self.assertEqual(len(read(OUT/'weasel.yaml')['app_options']),17)
+  d=read(OUT/'default.yaml'); self.assertEqual(d['menu']['page_size'],6); self.assertIn('Control+grave',d['switcher']['hotkeys']); self.assertEqual(d['schema_list'][0]['schema'],'wanxiang')
+  self.assertIn('Control+Shift+3',(OUT/'wanxiang.schema.yaml').read_text())
+ def test_dependencies(self):
+  for f in OUT.glob('*.schema.yaml'):
+   obj=read(f)
+   for dep in obj['schema'].get('dependencies',[]): self.assertTrue((OUT/(dep+'.schema.yaml')).is_file(),dep)
+  for f in OUT.glob('*.dict.yaml'):
+   # parse header only (dictionary body is not YAML)
+   import io
+   from ruamel.yaml import YAML
+   h=f.read_text(encoding='utf-8-sig').split('\n...')[0]+'\n...\n'
+   obj=YAML(typ='safe').load(io.StringIO(h))
+   for tab in obj.get('import_tables',[]): self.assertTrue((OUT/(tab+'.dict.yaml')).is_file(),tab)
+ def test_icons_and_native_changes(self):
+  for dst,src in [('zh.ico','cree_cn.ico'),('en.ico','cree_en.ico'),('weasel.ico','cree_cn.ico')]: self.assertEqual(digest(R/'weasel/resource'/dst),digest(PRESETS/'icons'/src))
+  for name in ['cree_cn.ico','cree_en.ico']: self.assertEqual(digest(OUT/'icons'/name),digest(PRESETS/'icons'/name))
+  s=(R/'weasel/WeaselTSF/LanguageBar.cpp').read_text(encoding='utf-8-sig'); self.assertIn('if (*phIcon == NULL)',s); self.assertIn('ascii_mode ? IDI_EN : IDI_ZH',s)
+  self.assertIn('return L"Cree IME"',(R/'weasel/include/WeaselUtility.h').read_text(encoding='utf-8-sig'))
+ def test_installer_guard(self):
+  n=(R/'weasel/output/install.nsi').read_text(encoding='utf-8-sig'); self.assertIn('File /r "cree-data\\*.*"',n); self.assertLess(n.index('/CREE-TEST'),n.index('call_uninstaller:')); self.assertIn('IfSilent cree_block',n); self.assertIn('SetRegView 64',n)
+  b=(R/'weasel/build.bat').read_text(); self.assertNotIn('output\\weaselserver.exe /q',b.lower()); self.assertIn('stage_data.py',b)
+  self.assertNotIn('win_sparkle_init()', (R/'weasel/WeaselServer/WeaselServerApp.cpp').read_text())
+  self.assertNotIn('win_sparkle_check_update_with_ui()', (R/'weasel/WeaselServer/WeaselServerApp.h').read_text())
+if __name__=='__main__': unittest.main(verbosity=2)

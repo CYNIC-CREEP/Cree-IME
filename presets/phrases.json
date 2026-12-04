@@ -1,0 +1,858 @@
+[
+  {
+    "group": "编程术语",
+    "code": "python",
+    "value": "Python",
+    "weight": 100,
+    "rime_text": "Python",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "编程术语",
+    "code": "numpy",
+    "value": "NumPy",
+    "weight": 100,
+    "rime_text": "NumPy",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "编程术语",
+    "code": "pandas",
+    "value": "Pandas",
+    "weight": 100,
+    "rime_text": "Pandas",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "编程术语",
+    "code": "pytorch",
+    "value": "PyTorch",
+    "weight": 100,
+    "rime_text": "PyTorch",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "编程术语",
+    "code": "tensorflow",
+    "value": "TensorFlow",
+    "weight": 100,
+    "rime_text": "TensorFlow",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "编程术语",
+    "code": "matplotlib",
+    "value": "Matplotlib",
+    "weight": 100,
+    "rime_text": "Matplotlib",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "编程术语",
+    "code": "sklearn",
+    "value": "Scikit-learn",
+    "weight": 100,
+    "rime_text": "Scikit-learn",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "编程术语",
+    "code": "pycharm",
+    "value": "PyCharm",
+    "weight": 100,
+    "rime_text": "PyCharm",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "编程术语",
+    "code": "github",
+    "value": "GitHub",
+    "weight": 100,
+    "rime_text": "GitHub",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "编程术语",
+    "code": "docker",
+    "value": "Docker",
+    "weight": 100,
+    "rime_text": "Docker",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "编程术语",
+    "code": "fastapi",
+    "value": "FastAPI",
+    "weight": 100,
+    "rime_text": "FastAPI",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "编程术语",
+    "code": "chatgpt",
+    "value": "ChatGPT",
+    "weight": 100,
+    "rime_text": "ChatGPT",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "编程术语",
+    "code": "openai",
+    "value": "OpenAI",
+    "weight": 100,
+    "rime_text": "OpenAI",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "编程术语",
+    "code": "claude",
+    "value": "Claude",
+    "weight": 100,
+    "rime_text": "Claude",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "编程术语",
+    "code": "gemini",
+    "value": "Gemini",
+    "weight": 100,
+    "rime_text": "Gemini",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "编程术语",
+    "code": "langchain",
+    "value": "LangChain",
+    "weight": 100,
+    "rime_text": "LangChain",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "编程术语",
+    "code": "langgraph",
+    "value": "LangGraph",
+    "weight": 100,
+    "rime_text": "LangGraph",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "编程术语",
+    "code": "huggingface",
+    "value": "Hugging Face",
+    "weight": 100,
+    "rime_text": "Hugging Face",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "编程术语",
+    "code": "rag",
+    "value": "RAG",
+    "weight": 100,
+    "rime_text": "RAG",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "编程术语",
+    "code": "llm",
+    "value": "LLM",
+    "weight": 100,
+    "rime_text": "LLM",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "编程术语",
+    "code": "mcp",
+    "value": "MCP",
+    "weight": 100,
+    "rime_text": "MCP",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "编程术语",
+    "code": "agent",
+    "value": "Agent",
+    "weight": 100,
+    "rime_text": "Agent",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "编程术语",
+    "code": "transformer",
+    "value": "Transformer",
+    "weight": 100,
+    "rime_text": "Transformer",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "编程术语",
+    "code": "embedding",
+    "value": "Embedding",
+    "weight": 100,
+    "rime_text": "Embedding",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "编程术语",
+    "code": "token",
+    "value": "Token",
+    "weight": 100,
+    "rime_text": "Token",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "编程术语",
+    "code": "api",
+    "value": "API",
+    "weight": 100,
+    "rime_text": "API",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "编程术语",
+    "code": "latex",
+    "value": "LaTeX",
+    "weight": 100,
+    "rime_text": "LaTeX",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "编程术语",
+    "code": "markdown",
+    "value": "Markdown",
+    "weight": 100,
+    "rime_text": "Markdown",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "编程术语",
+    "code": "typora",
+    "value": "Typora",
+    "weight": 100,
+    "rime_text": "Typora",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "编程术语",
+    "code": "tensor",
+    "value": "Tensor",
+    "weight": 100,
+    "rime_text": "Tensor",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "代码短语",
+    "code": "zznp",
+    "value": "import numpy as np",
+    "weight": 100,
+    "rime_text": "import numpy as np",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "代码短语",
+    "code": "zzpd",
+    "value": "import pandas as pd",
+    "weight": 100,
+    "rime_text": "import pandas as pd",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "代码短语",
+    "code": "zzpt",
+    "value": "import torch",
+    "weight": 100,
+    "rime_text": "import torch",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "代码短语",
+    "code": "zzplt",
+    "value": "import matplotlib.pyplot as plt",
+    "weight": 100,
+    "rime_text": "import matplotlib.pyplot as plt",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "代码短语",
+    "code": "zzprint",
+    "value": "print()",
+    "weight": 100,
+    "rime_text": "print()",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "代码短语",
+    "code": "zzmain",
+    "value": "if __name__ == \"__main__\":",
+    "weight": 100,
+    "rime_text": "if __name__ == \"__main__\":",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzalpha",
+    "value": "α",
+    "weight": 100,
+    "rime_text": "α",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzbeta",
+    "value": "β",
+    "weight": 100,
+    "rime_text": "β",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzgamma",
+    "value": "γ",
+    "weight": 100,
+    "rime_text": "γ",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzdelta",
+    "value": "δ",
+    "weight": 100,
+    "rime_text": "δ",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzepsilon",
+    "value": "ε",
+    "weight": 100,
+    "rime_text": "ε",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zztheta",
+    "value": "θ",
+    "weight": 100,
+    "rime_text": "θ",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzlambda",
+    "value": "λ",
+    "weight": 100,
+    "rime_text": "λ",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzmu",
+    "value": "μ",
+    "weight": 100,
+    "rime_text": "μ",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzpi",
+    "value": "π",
+    "weight": 100,
+    "rime_text": "π",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzrho",
+    "value": "ρ",
+    "weight": 100,
+    "rime_text": "ρ",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzsigma",
+    "value": "σ",
+    "weight": 100,
+    "rime_text": "σ",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzphi",
+    "value": "φ",
+    "weight": 100,
+    "rime_text": "φ",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzpsi",
+    "value": "ψ",
+    "weight": 100,
+    "rime_text": "ψ",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzomega",
+    "value": "ω",
+    "weight": 100,
+    "rime_text": "ω",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzbigdelta",
+    "value": "Δ",
+    "weight": 100,
+    "rime_text": "Δ",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzbigsigma",
+    "value": "Σ",
+    "weight": 100,
+    "rime_text": "Σ",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzbigomega",
+    "value": "Ω",
+    "weight": 100,
+    "rime_text": "Ω",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "高等数学",
+    "code": "zzinf",
+    "value": "∞",
+    "weight": 100,
+    "rime_text": "∞",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "高等数学",
+    "code": "zzsum",
+    "value": "∑",
+    "weight": 100,
+    "rime_text": "∑",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "高等数学",
+    "code": "zzprod",
+    "value": "∏",
+    "weight": 100,
+    "rime_text": "∏",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "高等数学",
+    "code": "zzint",
+    "value": "∫",
+    "weight": 100,
+    "rime_text": "∫",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "高等数学",
+    "code": "zziint",
+    "value": "∬",
+    "weight": 100,
+    "rime_text": "∬",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "高等数学",
+    "code": "zziiint",
+    "value": "∭",
+    "weight": 100,
+    "rime_text": "∭",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "高等数学",
+    "code": "zzpartial",
+    "value": "∂",
+    "weight": 100,
+    "rime_text": "∂",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "高等数学",
+    "code": "zznabla",
+    "value": "∇",
+    "weight": 100,
+    "rime_text": "∇",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "高等数学",
+    "code": "zzsqrt",
+    "value": "√",
+    "weight": 100,
+    "rime_text": "√",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "高等数学",
+    "code": "zzapprox",
+    "value": "≈",
+    "weight": 100,
+    "rime_text": "≈",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "高等数学",
+    "code": "zzneq",
+    "value": "≠",
+    "weight": 100,
+    "rime_text": "≠",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "高等数学",
+    "code": "zzleq",
+    "value": "≤",
+    "weight": 100,
+    "rime_text": "≤",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "高等数学",
+    "code": "zzgeq",
+    "value": "≥",
+    "weight": 100,
+    "rime_text": "≥",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "高等数学",
+    "code": "zzpm",
+    "value": "±",
+    "weight": 100,
+    "rime_text": "±",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "集合与逻辑",
+    "code": "zzforall",
+    "value": "∀",
+    "weight": 100,
+    "rime_text": "∀",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "集合与逻辑",
+    "code": "zzexists",
+    "value": "∃",
+    "weight": 100,
+    "rime_text": "∃",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "集合与逻辑",
+    "code": "zzin",
+    "value": "∈",
+    "weight": 100,
+    "rime_text": "∈",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "集合与逻辑",
+    "code": "zznotin",
+    "value": "∉",
+    "weight": 100,
+    "rime_text": "∉",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "集合与逻辑",
+    "code": "zzempty",
+    "value": "∅",
+    "weight": 100,
+    "rime_text": "∅",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "集合与逻辑",
+    "code": "zzcup",
+    "value": "∪",
+    "weight": 100,
+    "rime_text": "∪",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "集合与逻辑",
+    "code": "zzcap",
+    "value": "∩",
+    "weight": 100,
+    "rime_text": "∩",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "集合与逻辑",
+    "code": "zzsubset",
+    "value": "⊂",
+    "weight": 100,
+    "rime_text": "⊂",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "集合与逻辑",
+    "code": "zzsubseteq",
+    "value": "⊆",
+    "weight": 100,
+    "rime_text": "⊆",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "集合与逻辑",
+    "code": "zzand",
+    "value": "∧",
+    "weight": 100,
+    "rime_text": "∧",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "集合与逻辑",
+    "code": "zzor",
+    "value": "∨",
+    "weight": 100,
+    "rime_text": "∨",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "集合与逻辑",
+    "code": "zznot",
+    "value": "¬",
+    "weight": 100,
+    "rime_text": "¬",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "集合与逻辑",
+    "code": "zzimplies",
+    "value": "⇒",
+    "weight": 100,
+    "rime_text": "⇒",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "集合与逻辑",
+    "code": "zziff",
+    "value": "⇔",
+    "weight": 100,
+    "rime_text": "⇔",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "数集",
+    "code": "zznatural",
+    "value": "ℕ",
+    "weight": 100,
+    "rime_text": "ℕ",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "数集",
+    "code": "zzinteger",
+    "value": "ℤ",
+    "weight": 100,
+    "rime_text": "ℤ",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "数集",
+    "code": "zzrational",
+    "value": "ℚ",
+    "weight": 100,
+    "rime_text": "ℚ",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "数集",
+    "code": "zzreal",
+    "value": "ℝ",
+    "weight": 100,
+    "rime_text": "ℝ",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "数集",
+    "code": "zzcomplex",
+    "value": "ℂ",
+    "weight": 100,
+    "rime_text": "ℂ",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "LaTeX",
+    "code": "ltfrac",
+    "value": "\\frac{a}{b}",
+    "weight": 100,
+    "rime_text": "[[\\frac{a}{b}]]",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "LaTeX",
+    "code": "ltsqrt",
+    "value": "\\sqrt{x}",
+    "weight": 100,
+    "rime_text": "[[\\sqrt{x}]]",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "LaTeX",
+    "code": "ltnsqrt",
+    "value": "\\sqrt[n]{x}",
+    "weight": 100,
+    "rime_text": "[[\\sqrt[n]{x}]]",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "LaTeX",
+    "code": "ltpow",
+    "value": "x^{n}",
+    "weight": 100,
+    "rime_text": "[[x^{n}]]",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "LaTeX",
+    "code": "ltsub",
+    "value": "x_{i}",
+    "weight": 100,
+    "rime_text": "[[x_{i}]]",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "LaTeX",
+    "code": "ltsum",
+    "value": "\\sum_{i=1}^{n}",
+    "weight": 100,
+    "rime_text": "[[\\sum_{i=1}^{n}]]",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "LaTeX",
+    "code": "ltprod",
+    "value": "\\prod_{i=1}^{n}",
+    "weight": 100,
+    "rime_text": "[[\\prod_{i=1}^{n}]]",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "LaTeX",
+    "code": "ltint",
+    "value": "\\int_{a}^{b} f(x)\\,dx",
+    "weight": 100,
+    "rime_text": "[[\\int_{a}^{b} f(x)\\,dx]]",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "LaTeX",
+    "code": "ltlim",
+    "value": "\\lim_{x\\to\\infty}",
+    "weight": 100,
+    "rime_text": "[[\\lim_{x\\to\\infty}]]",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "LaTeX",
+    "code": "ltder",
+    "value": "\\frac{dy}{dx}",
+    "weight": 100,
+    "rime_text": "[[\\frac{dy}{dx}]]",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "LaTeX",
+    "code": "ltpartial",
+    "value": "\\frac{\\partial f}{\\partial x}",
+    "weight": 100,
+    "rime_text": "[[\\frac{\\partial f}{\\partial x}]]",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "LaTeX",
+    "code": "ltgrad",
+    "value": "\\nabla f",
+    "weight": 100,
+    "rime_text": "[[\\nabla f]]",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "LaTeX",
+    "code": "ltinf",
+    "value": "\\infty",
+    "weight": 100,
+    "rime_text": "[[\\infty]]",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "LaTeX",
+    "code": "ltbracket",
+    "value": "\\left( x \\right)",
+    "weight": 100,
+    "rime_text": "[[\\left( x \\right)]]",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "LaTeX",
+    "code": "ltmatrix",
+    "value": "\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}",
+    "weight": 100,
+    "rime_text": "[[\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}]]",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "公式环境",
+    "code": "ltinline",
+    "value": "$$",
+    "weight": 100,
+    "rime_text": "$$",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "公式环境",
+    "code": "ltblock",
+    "value": "$$\n\n$$",
+    "weight": 100,
+    "rime_text": "$$\\n\\n$$",
+    "status": "多行候选可生成；Typora 实时编辑失败，其他测试环境可用（未逐编码记录）"
+  },
+  {
+    "group": "公式环境",
+    "code": "ltinlineb",
+    "value": "\\(\\)",
+    "weight": 100,
+    "rime_text": "[[\\(\\)]]",
+    "status": "未逐条实测"
+  },
+  {
+    "group": "公式环境",
+    "code": "ltblockb",
+    "value": "\\[\n\n\\]",
+    "weight": 100,
+    "rime_text": "[[\\[]]\\n\\n[[\\]]]",
+    "status": "多行候选可生成；Typora 实时编辑失败，其他测试环境可用（未逐编码记录）"
+  },
+  {
+    "group": "符号",
+    "code": "zzdot",
+    "value": "·",
+    "weight": 100,
+    "rime_text": "·",
+    "status": "最后提出的新增项，未确认已写入本机"
+  },
+  {
+    "group": "符号",
+    "code": "jiangehao",
+    "value": "·",
+    "weight": 100,
+    "rime_text": "·",
+    "status": "最后提出的新增项，未确认已写入本机"
+  }
+]

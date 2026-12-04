@@ -1,0 +1,62 @@
+{
+  "include/WeaselUtility.h": {
+    "upstream_sha256": "38c6500ce558cfea82b3cde248f9594c6912c89cc0944f22eae658dddc5d51d9",
+    "cree_sha256": "233eb20a3536cb1138276f851886251c3253b014d151dc2c855a7ceaae80aeb5"
+  },
+  "resource/zh.ico": {
+    "upstream_sha256": "4c0f7e03389900d9b32b2e70d187e5a678617fbae819ed34c99bb69f1dabf146",
+    "cree_sha256": "6fe1c6c24a11b1747aab0f85438f8fc1f1a50c1a0911bb6d7e651ebd77693923"
+  },
+  "resource/en.ico": {
+    "upstream_sha256": "186918d9f79b120d6cdac6ed5a4c6d88ec216993dfd91ec5932a2bb6db5e59c4",
+    "cree_sha256": "047075be8e7a231c513bb08bc90d047254093d111063c40d6514bc97ae2ff548"
+  },
+  "resource/weasel.ico": {
+    "upstream_sha256": "6e48e0091cc04893e0c382b491cea854ac428ef40872306b942f26f805ab0ee6",
+    "cree_sha256": "6fe1c6c24a11b1747aab0f85438f8fc1f1a50c1a0911bb6d7e651ebd77693923"
+  },
+  "WeaselTSF/LanguageBar.cpp": {
+    "upstream_sha256": "634c7c4cf87403fbd184b581abb035fb82de090ef12e569f23da54a78d5bb63c",
+    "cree_sha256": "926a4aff2477ccc90248f355c6bf668cc6aab525d00c1df2df59e0355b19271b"
+  },
+  "WeaselServer/WeaselServerApp.h": {
+    "upstream_sha256": "752d278e19c1ac90e80906d0a0a857cd39f31536c40f1cb8b1e4bd3fab0c3009",
+    "cree_sha256": "df3f0e0f0e6fa17b11e830a325379cdbf2506630b52d7d9e6b894427f8900e0f"
+  },
+  "WeaselServer/WeaselServerApp.cpp": {
+    "upstream_sha256": "b82ae06d448fe025147de03cec64ecc4aec6e0be210ccc6c3656e0d319d835c2",
+    "cree_sha256": "2ca81658695ac1df4cf96915298ae22e7192cda32bace85e64957fa698a47af8"
+  },
+  "WeaselServer/WeaselServer.cpp": {
+    "upstream_sha256": "22d63b97ac2659ef69ee8c8b43ae3f760b79a9a53100e27f41b10378b02cf206",
+    "cree_sha256": "4ce6425d6bff655eafc112dc8ca7e53087322309adf3e21a8e2d22cf8cad19af"
+  },
+  "WeaselServer/WeaselServer.rc": {
+    "upstream_sha256": "fbb5c67f3112bd4e3f4dc30e3396a9f144d05444c3c0c36026ac351b51711d5e",
+    "cree_sha256": "b0059f34064a07ed2736991729ede41d6ce1b01928c8b4655235166b1b42f847"
+  },
+  "WeaselTSF/WeaselTSF.rc": {
+    "upstream_sha256": "cb36d934d15c655c6671f5d79c28e1cbfc49411b7897603259fd9c0772d319f1",
+    "cree_sha256": "ef9050da84c3b7e9bb95d0b9b952c8f8f0a45f7359d3f9abde5d56c119e28e7e"
+  },
+  "build.bat": {
+    "upstream_sha256": "d0d09244c0062f0dc7870491897ca08d5ba940bbdbfa8e0e4a7d911feda82aab",
+    "cree_sha256": "4d9237563997233dcea662e7e5806754d4113e34a7cadad68ecb226d8d2c2b9d"
+  },
+  "xbuild.bat": {
+    "upstream_sha256": "74aa325037daa947ec94fa3720479e6fbc829f8f1e3d556c00c82cd6fdeb230e",
+    "cree_sha256": "da03fed6008bbda0c17bec61948d6cafa1d13b0afce2661300c0760e7245279e"
+  },
+  "output/install.nsi": {
+    "upstream_sha256": "9f08bc83b5ca96e62d503beea7f74de0cda48638de9ae947aa2ba8b49f079fd9",
+    "cree_sha256": "cb9fc9ae9e7fe60f35b81b6dfd80734aeec4b1c80b5c1d14682f6dc5c33ab179"
+  },
+  "output/install.bat": {
+    "upstream_sha256": "3d3464469ef4e43e39d2d730693fc5007fd6bc31708322e1033ffefea357575b",
+    "cree_sha256": "babaae2f6c5cd28ab77358bdccc1f201e42bd8512e65e7961a82c074db44a08e"
+  },
+  "WeaselSetup/WeaselSetup.ico": {
+    "upstream_sha256": "b935d581733f16b0041c71e03558d393fb307e460052b1acb9a63c6323fb2181",
+    "cree_sha256": "6fe1c6c24a11b1747aab0f85438f8fc1f1a50c1a0911bb6d7e651ebd77693923"
+  }
+}
