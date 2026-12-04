@@ -115,19 +115,37 @@ failed:
 done:
 SectionEnd
 
+Function un.onInit
+  ; Validate the caller-supplied path against the fixed product path and ARP.
+  ; Do not normalize an unrelated path into an authorized uninstall.
+  SetRegView 64
+  StrCmp $INSTDIR "$PROGRAMFILES64\Cree IME" 0 wrong_path
+  ClearErrors
+  ReadRegStr $R0 HKLM "${UNINSTALLKEY}" "InstallLocation"
+  IfErrors wrong_path
+  StrCmp $R0 $INSTDIR 0 wrong_path
+  IfFileExists "$INSTDIR\CreeIMESetup.exe" 0 wrong_path
+  Return
+wrong_path:
+  IfSilent +2
+  MessageBox MB_OK|MB_ICONSTOP "Invalid Cree IME uninstall location. No files were removed."
+  SetErrorLevel 20
+  Quit
+FunctionEnd
+
 Section "Uninstall"
-  ; Refuse to recursively delete outside the fixed application directory.
-  StrCmp $INSTDIR "$PROGRAMFILES64\Cree IME" 0 unfailed
+  DetailPrint "Stopping Cree IME service"
   ClearErrors
   ExecWait '"$INSTDIR\CreeIMEServer.exe" /quit' $R0
-  IfErrors unfailed
+  IfErrors stop_failed
+  StrCmp $R0 "0" 0 stop_failed
+  DetailPrint "Unregistering Cree IME native components"
   ClearErrors
   ExecWait '"$INSTDIR\CreeIMESetup.exe" /u' $R0
-  IfErrors unfailed
-  StrCmp $R0 "0" 0 unfailed
+  IfErrors native_failed
+  StrCmp $R0 "0" 0 native_failed
   SetRegView 64
   DeleteRegValue HKLM "${RUNKEY}" "CreeIMEServer"
-  DeleteRegKey HKLM "${UNINSTALLKEY}"
   SetRegView 32
   DeleteRegKey HKLM "${PRODUCTKEY}"
   SetRegView 64
@@ -137,11 +155,24 @@ Section "Uninstall"
   SetOutPath "$TEMP"
   RMDir /r /REBOOTOK "$INSTDIR"
   ; Preserve %APPDATA%\CreeIME and HKCU preferences.
-  Goto undetected
-unfailed:
-  SetErrorLevel 1
+  SetRegView 64
+  ClearErrors
+  DeleteRegKey HKLM "${UNINSTALLKEY}"
+  IfErrors cleanup_failed
+  SetErrorLevel 0
+  Goto finished
+stop_failed:
+  StrCpy $R1 21
+  Goto report_failed
+native_failed:
+  StrCpy $R1 22
+  Goto report_failed
+cleanup_failed:
+  StrCpy $R1 23
+report_failed:
   IfSilent +2
-  MessageBox MB_OK|MB_ICONSTOP "Unregistration failed. Application files retained for recovery."
-  Abort
-undetected:
+  MessageBox MB_OK|MB_ICONSTOP "Cree IME uninstall failed (stage $R1)."
+  SetErrorLevel $R1
+  Quit
+finished:
 SectionEnd

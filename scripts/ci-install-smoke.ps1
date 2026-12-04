@@ -85,12 +85,32 @@ try {
   Assert-True ($server.WaitForExit(30000)) 'Cree service stops via own IPC'
   $marker = Join-Path $data 'ci-user-data-preservation.txt'
   Set-Content -LiteralPath $marker -Value 'preserve user data'
-  # NSIS /_?= must be last and unquoted; it runs the uninstaller in place.
-  # Copy it first so the actual exit code is available and the installed file can be removed.
+  # NSIS documents _?= (WITHOUT a leading slash), last, with an unquoted path.
+  # Use raw ProcessStartInfo.Arguments so spaces in Program Files are preserved.
   $unCopy = Join-Path $env:RUNNER_TEMP 'cree-uninstall-smoke.exe'
   Copy-Item -LiteralPath (Join-Path $dir 'uninstall.exe') -Destination $unCopy
+  function Invoke-Uninstaller([string]$target,[int]$expected) {
+    $psi = [System.Diagnostics.ProcessStartInfo]::new()
+    $psi.FileName = $unCopy
+    $psi.Arguments = "/S _?=$target"
+    $psi.UseShellExecute = $false
+    Write-Host "Uninstaller raw arguments: $($psi.Arguments)"
+    $p = [System.Diagnostics.Process]::Start($psi)
+    try {
+      if (!$p.WaitForExit(120000)) { $p.Kill($true); throw 'Uninstaller timeout' }
+      if ($p.ExitCode -ne $expected) { throw "Actual uninstaller exit code $($p.ExitCode), expected $expected" }
+      Write-Host "PASS: actual uninstaller exit code $expected"
+    } finally { $p.Dispose() }
+  }
   try {
-    Invoke-Checked $unCopy @('/S',("/_?=$dir")) 120
+    $wrong = Join-Path $env:RUNNER_TEMP 'cree-invalid-uninstall-location'
+    New-Item -ItemType Directory -Force $wrong | Out-Null
+    $sentinel = Join-Path $wrong 'do-not-delete.txt'
+    Set-Content -LiteralPath $sentinel -Value 'unrelated directory'
+    Invoke-Uninstaller $wrong 20
+    Assert-True (Test-Path -LiteralPath $sentinel) 'Invalid uninstall path was rejected without deleting its contents'
+    Assert-True (Test-Path -LiteralPath $uninstallKey) 'Invalid uninstall path did not remove product entry'
+    Invoke-Uninstaller $dir 0
   } finally {
     foreach ($v in @([Microsoft.Win32.RegistryView]::Registry32,[Microsoft.Win32.RegistryView]::Registry64)) {
       Write-Host "Post-uninstall $v COM path: $(Reg-Value "Software\Classes\CLSID\$clsid\InprocServer32" '' $v)"
@@ -101,6 +121,7 @@ try {
     }
   }
   Assert-True (!(Test-Path -LiteralPath $uninstallKey)) 'Uninstall entry removed'
+  Assert-True (!(Test-Path -LiteralPath (Join-Path $dir 'CreeIMESetup.exe'))) 'Installed setup executable removed'
   foreach ($v in @([Microsoft.Win32.RegistryView]::Registry32,[Microsoft.Win32.RegistryView]::Registry64)) {
     Assert-True ($null -eq (Reg-Value "Software\Classes\CLSID\$clsid\InprocServer32" '' $v)) "COM registration removed $v"
   }
