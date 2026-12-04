@@ -78,7 +78,7 @@ struct RequestHandler {
   virtual void FocusOut(DWORD param, DWORD session_id) {}
   virtual void UpdateInputPosition(RECT const& rc, DWORD session_id) {}
   virtual void StartMaintenance() {}
-  virtual void EndMaintenance() {}
+  virtual void EndMaintenance(DWORD result = 0) {}
   virtual void SetOption(DWORD session_id, const std::string& opt, bool val) {}
   virtual void UpdateColorTheme(BOOL darkMode) {}
 };
@@ -117,7 +117,7 @@ class Client {
   // 進入維護模式
   void StartMaintenance();
   // 退出維護模式
-  void EndMaintenance();
+  void EndMaintenance(DWORD result = 0);
   // 测试连接
   bool Echo();
   // 请求服务处理按键消息

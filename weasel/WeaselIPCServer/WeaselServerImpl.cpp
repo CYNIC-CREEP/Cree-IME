@@ -304,7 +304,7 @@ DWORD ServerImpl::OnEndMaintenance(WEASEL_IPC_COMMAND uMsg,
                                    DWORD wParam,
                                    DWORD lParam) {
   if (m_pRequestHandler)
-    m_pRequestHandler->EndMaintenance();
+    m_pRequestHandler->EndMaintenance(wParam);
   return 0;
 }
 

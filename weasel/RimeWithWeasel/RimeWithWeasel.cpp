@@ -526,12 +526,15 @@ void RimeWithWeaselHandler::StartMaintenance() {
   _UpdateUI(0);
 }
 
-void RimeWithWeaselHandler::EndMaintenance() {
+void RimeWithWeaselHandler::EndMaintenance(DWORD result) {
   if (m_disabled) {
     Initialize();
     _UpdateUI(0);
   }
   m_session_status_map.clear();
+  // 0 = unspecified (sync/dictionary/automatic recovery); 1 = deploy OK; 2 = failure.
+  if ((result == 1 || result == 2) && _DeploymentResult)
+    _DeploymentResult(m_disabled ? 2 : result);
 }
 
 void RimeWithWeaselHandler::SetOption(WeaselSessionId ipc_id,
@@ -729,12 +732,12 @@ bool RimeWithWeaselHandler::_ShowMessage(Context& ctx, Status& status) {
       if (GetThreadUILanguage() == MAKELANGID(LANG_ENGLISH, SUBLANG_ENGLISH_US))
         tips = L"Deploying RIME";
       else
-        tips = L"正在部署 RIME";
+        tips = L"正在修改配置中";
     else if (m_message_value == "success")
       if (GetThreadUILanguage() == MAKELANGID(LANG_ENGLISH, SUBLANG_ENGLISH_US))
         tips = L"Deployed";
       else
-        tips = L"部署完成";
+        tips = L"配置已更新";
     else if (m_message_value == "failure") {
       if (GetThreadUILanguage() ==
           MAKELANGID(LANG_CHINESE, SUBLANG_CHINESE_TRADITIONAL))

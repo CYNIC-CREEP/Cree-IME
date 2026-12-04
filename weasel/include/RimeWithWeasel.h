@@ -56,13 +56,14 @@ class RimeWithWeaselHandler : public weasel::RequestHandler {
   virtual void FocusOut(DWORD param, WeaselSessionId ipc_id);
   virtual void UpdateInputPosition(RECT const& rc, WeaselSessionId ipc_id);
   virtual void StartMaintenance();
-  virtual void EndMaintenance();
+  virtual void EndMaintenance(DWORD result = 0);
   virtual void SetOption(WeaselSessionId ipc_id,
                          const std::string& opt,
                          bool val);
   virtual void UpdateColorTheme(BOOL darkMode);
 
   void OnUpdateUI(std::function<void()> const& cb);
+  void OnDeploymentResult(std::function<void(DWORD)> const& cb) { _DeploymentResult = cb; }
 
  private:
   void _Setup();
@@ -105,6 +106,7 @@ class RimeWithWeaselHandler : public weasel::RequestHandler {
   std::map<std::string, bool> m_show_notifications;
   std::map<std::string, bool> m_show_notifications_base;
   std::function<void()> _UpdateUICallback;
+  std::function<void(DWORD)> _DeploymentResult;
 
   static void OnNotify(void* context_object,
                        uintptr_t session_id,

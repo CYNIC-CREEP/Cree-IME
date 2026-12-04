@@ -21,6 +21,12 @@ int WeaselServerApp::Run() {
 
   m_handler->Initialize();
   m_handler->OnUpdateUI([this]() { tray_icon.Refresh(); });
+  m_handler->OnDeploymentResult([this](DWORD result) {
+    const bool en = GetThreadUILanguage() == MAKELANGID(LANG_ENGLISH, SUBLANG_ENGLISH_US);
+    const wchar_t* text = result == 1 ? (en ? L"Configuration updated" : L"配置已更新")
+                                      : (en ? L"Configuration update failed" : L"配置更新失败");
+    tray_icon.ShowBalloon(text, get_weasel_ime_name().c_str(), result == 1 ? NIIF_NONE : NIIF_ERROR);
+  });
 
   tray_icon.Create(m_server.GetHWnd());
   tray_icon.Refresh();

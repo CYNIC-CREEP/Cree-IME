@@ -4,7 +4,7 @@ use std::{collections::BTreeMap,fs,path::{Path,PathBuf},io::Write,process::Comma
 use crate::platform;
 static WRITE_LOCK: Mutex<()> = Mutex::new(());
 #[derive(Serialize)]
-pub struct Status { installed:bool,horizontal:bool,page_size:u32,rules:BTreeMap<String,bool>,user_dir:String }
+pub struct Status { installed:bool,horizontal:bool,page_size:u32,font_point:u32,corner_radius:u32,font_face:String,rules:BTreeMap<String,bool>,user_dir:String }
 fn err(e:impl std::fmt::Display)->String{e.to_string()}
 fn yaml(path:&Path)->Result<Value,String>{
     let text=fs::read_to_string(path).map_err(err)?;
@@ -38,13 +38,17 @@ pub fn read_status()->Result<Status,String>{
         for (k,v) in p {
           if let Some(key)=k.as_str(){
             if let Some(name)=key.strip_prefix("app_options/").and_then(|x|x.strip_suffix("/ascii_mode")){
-              if let Some(b)=v.as_bool(){rules.insert(name.to_owned(),b);}
+              if let Some(b)=v.as_bool(){rules.insert(name.to_owned(),b);}else if v.is_null(){rules.remove(name);}
             }
           }
         }
       }
     }
-    Ok(Status{installed:true,horizontal,page_size,rules,user_dir:user.to_string_lossy().into_owned()})
+    let p=user.join("weasel.custom.yaml");
+    let font_point=patch_value(&p,"style/font_point")?.and_then(|v|v.as_u64()).or_else(||w["style"]["font_point"].as_u64()).unwrap_or(13).clamp(8,36) as u32;
+    let corner_radius=patch_value(&p,"style/layout/corner_radius")?.and_then(|v|v.as_u64()).or_else(||w["style"]["layout"]["corner_radius"].as_u64()).unwrap_or(14).clamp(0,30) as u32;
+    let font_face=patch_value(&p,"style/font_face")?.and_then(|v|v.as_str().map(str::to_owned)).or_else(||w["style"]["font_face"].as_str().map(str::to_owned)).unwrap_or_else(||"Microsoft YaHei UI".into());
+    Ok(Status{installed:true,horizontal,page_size,font_point,corner_radius,font_face,rules,user_dir:user.to_string_lossy().into_owned()})
 }
 fn safe_patch(user:&Path,file:&str,key:&str,value:Value)->Result<(),String>{
     let _lock=WRITE_LOCK.lock().map_err(err)?;
@@ -82,13 +86,25 @@ fn safe_patch(user:&Path,file:&str,key:&str,value:Value)->Result<(),String>{
 pub fn set_horizontal(value:bool)->Result<(),String>{let(_,u)=platform::paths()?;safe_patch(&u,"weasel.custom.yaml","style/horizontal",Value::Bool(value))}
 #[tauri::command]
 pub fn set_page_size(value:u32)->Result<(),String>{if !(1..=9).contains(&value){return Err("候选数量必须为 1–9".into())}let(_,u)=platform::paths()?;safe_patch(&u,"default.custom.yaml","menu/page_size",serde_yaml::to_value(value).map_err(err)?)}
+#[tauri::command]
+pub fn set_candidate_style(key:String,value:Value)->Result<(),String>{
+    let path=match key.as_str(){
+        "font_point" if value.as_u64().is_some_and(|v|(8..=36).contains(&v))=>"style/font_point",
+        "corner_radius" if value.as_u64().is_some_and(|v|v<=30)=>"style/layout/corner_radius",
+        "font_face" if value.as_str().is_some_and(|v|["Microsoft YaHei UI","Microsoft YaHei","SimSun","Segoe UI"].contains(&v))=>"style/font_face",
+        _=>return Err("不支持的候选栏设置".into())
+    };
+    let (_,u)=platform::paths()?;safe_patch(&u,"weasel.custom.yaml",path,value)
+}
 fn deployer(root:PathBuf)->PathBuf{root.join("CreeIMEDeployer.exe")}
 #[tauri::command]
 pub async fn deploy()->Result<(),String>{
     tauri::async_runtime::spawn_blocking(||{
-        let(root,_)=platform::paths()?;
+        let _lock=WRITE_LOCK.lock().map_err(err)?;
+        let(root,user)=platform::paths()?;
         let status=Command::new(deployer(root)).arg("/deploy").status().map_err(err)?;
-        if status.success(){Ok(())}else{Err(format!("部署失败：{status}"))}
+        if !status.success(){return Err(format!("部署失败：{status}"))}
+        verify_deployed(&user)
     }).await.map_err(err)?
 }
 #[tauri::command]
@@ -104,18 +120,59 @@ mod tests {
  #[test] fn refuses_invalid_patch(){let dir=tempfile::tempdir().unwrap();let p=dir.path().join("default.custom.yaml");fs::write(&p,"patch: false").unwrap();assert!(safe_patch(dir.path(),"default.custom.yaml","menu/page_size",Value::Bool(true)).is_err());assert_eq!(fs::read_to_string(p).unwrap(),"patch: false");}
 }
 
+fn app_name(name:&str)->Result<String,String>{
+    let name=name.trim().to_lowercase();
+    if name.len()>128 || name.len()<=4 || !name.ends_with(".exe") || !name.chars().all(|c|c.is_alphanumeric()||"._- +()".contains(c)) || name.contains(".."){return Err("请输入有效的 .exe 进程名".into())}
+    Ok(name)
+}
 #[tauri::command]
 pub fn set_app_rule(name:String,english:bool)->Result<(),String>{
-    let name=name.trim().to_lowercase();
-    if name.len()>128 || !name.ends_with(".exe") || !name.chars().all(|c|c.is_ascii_alphanumeric()||"._- ".contains(c)) || name.contains(".."){return Err("请输入有效的 .exe 进程名".into())}
+    let name=app_name(&name)?;
     let (_,u)=platform::paths()?;
     safe_patch(&u,"weasel.custom.yaml",&format!("app_options/{name}/ascii_mode"),Value::Bool(english))
+}
+#[tauri::command]
+pub fn remove_app_rule(name:String)->Result<(),String>{
+    let name=app_name(&name)?;
+    let (_,u)=platform::paths()?;
+    // Rime null patch disables only ascii_mode; retain unrelated app options.
+    safe_patch(&u,"weasel.custom.yaml",&format!("app_options/{name}/ascii_mode"),Value::Null)
+}
+#[derive(Serialize)]
+pub struct RunningApp {name:String,path:String}
+#[tauri::command]
+pub async fn running_apps()->Result<Vec<RunningApp>,String>{
+    #[cfg(windows)] {
+        tauri::async_runtime::spawn_blocking(||{
+            let system=sysinfo::System::new_all();
+            let mut items=BTreeMap::new();
+            for p in system.processes().values(){
+                if let Some(exe)=p.exe(){
+                    if let Some(n)=exe.file_name().and_then(|x|x.to_str()){
+                        if let Ok(name)=app_name(n){
+                            items.entry(name.clone()).or_insert(RunningApp{name,path:exe.to_string_lossy().into_owned()});
+                        }
+                    }
+                }
+            }
+            Ok(items.into_values().collect())
+        }).await.map_err(err)?
+    }
+    #[cfg(not(windows))] {Err("此平台尚未支持应用选择".into())}
+}
+#[tauri::command]
+pub async fn choose_exe()->Result<Option<String>,String>{
+    #[cfg(windows)] {
+        let result=rfd::AsyncFileDialog::new().add_filter("Windows 应用", &["exe"]).pick_file().await;
+        result.map(|f|f.path().file_name().and_then(|n|n.to_str()).ok_or("文件名无效".to_string()).and_then(app_name)).transpose()
+    }
+    #[cfg(not(windows))] {Err("此平台尚未支持应用选择".into())}
 }
 
 // The actual Rime dictionary is the source of truth, not a separate UI database.
 // Preserve header, all untouched rows, and raw Rime escapes.
 #[derive(Serialize)]
-pub struct PhraseRow {pub code:String,pub rime_text:String,pub weight:String}
+pub struct PhraseRow {pub code:String,pub rime_text:String,pub weight:String,pub group:Option<String>}
 fn check_regular(path:&Path, directory:bool)->Result<(),String>{
     let meta=fs::symlink_metadata(path).map_err(err)?;
     if meta.file_type().is_symlink() || (directory && !meta.is_dir()) || (!directory && !meta.is_file()){return Err("不修改链接或非普通文件".into())}
@@ -132,42 +189,49 @@ fn phrase_source(root:&Path,user:&Path)->Result<String,String>{
     Ok(text)
 }
 fn phrase_rows(text:&str)->Vec<PhraseRow>{
-    let mut body=false;let mut rows=Vec::new();
+    let mut body=false;let mut rows=Vec::new();let mut group=None;
     for l in text.lines(){
         if !body {if l.trim()=="..."{body=true;}continue}
-        if l.trim().is_empty()||l.starts_with('#'){continue}
+        if let Some(g)=l.strip_prefix("# cree-category: "){group=Some(g.to_owned());continue}
+        if l.trim().is_empty()||l.starts_with('#'){group=None;continue}
         let a:Vec<_>=l.split('\t').collect();
-        if a.len()==3{rows.push(PhraseRow{rime_text:a[0].into(),code:a[1].into(),weight:a[2].into()});}
+        if a.len()==3{rows.push(PhraseRow{rime_text:a[0].into(),code:a[1].into(),weight:a[2].into(),group:group.take()});}else{group=None;}
     }rows
 }
 #[tauri::command]
 pub fn read_phrases()->Result<Vec<PhraseRow>,String>{let(r,u)=platform::paths()?;Ok(phrase_rows(&phrase_source(&r,&u)?))}
-fn edit_dictionary(text:&str,old_code:&str,old_text:&str,code:&str,value:&str,weight:u32)->Result<String,String>{
-    if code.is_empty()||code.len()>80||!code.chars().all(|c|c.is_ascii_lowercase()||c.is_ascii_digit()||c=='\''||c==' '){return Err("编码仅支持小写字母、数字、空格及单引号".into())}
-    if value.trim().is_empty()||value.len()>16384||value.contains(['\t','\r','\n','\0'])||value.starts_with('#')||weight>100000{return Err("请使用单行 Rime 原始内容；换行用 \\n，制表符用 \\t".into())}
-    let rows=phrase_rows(text);
+fn edit_dictionary(text:&str,old_code:&str,old_text:&str,code:&str,value:&str,weight:u32,group:&str,remove:bool)->Result<String,String>{
     let editing=!old_code.is_empty();
+    if remove&&!editing{return Err("缺少原词条".into())}
+    if !remove {
+        if code.trim().is_empty()||code.len()>80||!code.chars().all(|c|c.is_ascii_lowercase()||c.is_ascii_digit()||c=='\''||c==' '){return Err("编码仅支持小写字母、数字、空格及单引号".into())}
+        if value.trim().is_empty()||value.len()>16384||value.contains(['\t','\r','\n','\0'])||value.starts_with('#')||weight>100000{return Err("请使用单行 Rime 原始内容；换行用 \\n，制表符用 \\t".into())}
+        if group.trim().is_empty()||group.trim()=="全部"||group.len()>100||group.chars().any(char::is_control){return Err("分类名称无效".into())}
+    }
+    let rows=phrase_rows(text);
     if editing&&rows.iter().filter(|r|r.code==old_code&&r.rime_text==old_text).count()!=1{return Err("原词条不存在或重复，请刷新".into())}
-    if rows.iter().any(|r|r.code==code&&r.rime_text==value&&!(editing&&r.code==old_code&&r.rime_text==old_text)){return Err("词条已存在".into())}
-    let new=format!("{value}\t{code}\t{weight}");
-    let mut out=String::new();let mut body=false;
+    if !remove&&rows.iter().any(|r|r.code==code&&r.rime_text==value&&!(editing&&r.code==old_code&&r.rime_text==old_text)){return Err("词条已存在".into())}
+    let new=format!("# cree-category: {}\n{value}\t{code}\t{weight}\n",group.trim());
+    let mut out=String::new();let mut body=false;let mut pending="";
     for line in text.split_inclusive('\n'){
         let l=line.trim_end_matches(['\r','\n']);
-        if !body&&l.trim()=="..."{body=true;}
+        if !body&&l.trim()=="..."{body=true;out.push_str(line);continue}
+        if body&&l.starts_with("# cree-category: "){out.push_str(pending);pending=line;continue}
         let a:Vec<_>=l.split('\t').collect();
         if body&&editing&&a.len()==3&&a[0]==old_text&&a[1]==old_code{
-            out.push_str(&new);if line.ends_with('\n'){out.push('\n');}
-        }else{out.push_str(line);}
+            if !remove{out.push_str(&new);}
+        }else{out.push_str(pending);out.push_str(line);}
+        pending="";
     }
-    if !editing{if !out.ends_with('\n'){out.push('\n');}out.push_str(&new);out.push('\n');}
+    out.push_str(pending);
+    if !editing{if !out.ends_with('\n'){out.push('\n');}out.push_str(&new);}
     Ok(out)
 }
-#[tauri::command]
-pub fn save_phrase(old_code:String,old_text:String,code:String,value:String,weight:u32)->Result<(),String>{
+fn write_phrase_change(old_code:&str,old_text:&str,code:&str,value:&str,weight:u32,group:&str,remove:bool)->Result<(),String>{
     let _lock=WRITE_LOCK.lock().map_err(err)?;
     let (r,u)=platform::paths()?;
     let source=phrase_source(&r,&u)?;
-    let output=edit_dictionary(&source,&old_code,&old_text,&code,&value,weight)?;
+    let output=edit_dictionary(&source,old_code,old_text,code,value,weight,group,remove)?;
     let path=u.join("custom_phrase.dict.yaml");
     let mut backup=tempfile::Builder::new().prefix("custom_phrase.dict.").suffix(".bak").tempfile_in(&u).map_err(err)?;
     backup.write_all(source.as_bytes()).map_err(err)?;backup.as_file().sync_all().map_err(err)?;backup.keep().map_err(err)?;
@@ -175,11 +239,21 @@ pub fn save_phrase(old_code:String,old_text:String,code:String,value:String,weig
     tmp.write_all(output.as_bytes()).map_err(err)?;tmp.as_file().sync_all().map_err(err)?;tmp.persist(&path).map_err(err)?;
     Ok(())
 }
+#[tauri::command]
+pub fn save_phrase(old_code:String,old_text:String,code:String,value:String,weight:u32,group:String)->Result<(),String>{
+    write_phrase_change(&old_code,&old_text,&code,&value,weight,&group,false)
+}
+#[tauri::command]
+pub fn remove_phrase(code:String,value:String)->Result<(),String>{
+    write_phrase_change(&code,&value,"","",0,"",true)
+}
 #[cfg(test)]
 mod phrase_tests {
     use super::*;
-    #[test]fn preserves_other_rows(){let a="---\nname: custom_phrase\n...\n甲\tjia\t100\n乙\tyi\t100\n";let b=edit_dictionary(a,"jia","甲","jia","新",99).unwrap();assert!(b.contains("乙\tyi\t100"));assert!(b.contains("新\tjia\t99"));assert!(!b.contains("甲\tjia"));assert!(edit_dictionary(&b,"","","yi","乙",100).is_err());}
-    #[test]fn rejects_injection(){assert!(edit_dictionary("...\n","","","abc","x\ny",100).is_err());}
+    #[test]fn preserves_other_rows(){let a="---\nname: custom_phrase\n...\n甲\tjia\t100\n乙\tyi\t100\n";let b=edit_dictionary(a,"jia","甲","jia","新",99,"代码",false).unwrap();assert!(b.contains("乙\tyi\t100"));assert!(b.contains("新\tjia\t99"));assert!(!b.contains("甲\tjia"));assert!(edit_dictionary(&b,"","","yi","乙",100,"代码",false).is_err());}
+    #[test]fn category_and_delete(){let a="...\n# cree-category: 数学\n甲\tjia\t100\n乙\tyi\t100\n";let b=edit_dictionary(a,"jia","甲","","",0,"",true).unwrap();assert_eq!(phrase_rows(&b).len(),1);assert!(!b.contains("数学"));assert_eq!(phrase_rows(a)[0].group.as_deref(),Some("数学"));}
+    #[test]fn valid_process_names(){assert_eq!(app_name("Notepad++.EXE").unwrap(),"notepad++.exe");assert!(app_name("C:\\bad.exe").is_err());}
+    #[test]fn rejects_injection(){assert!(edit_dictionary("...\n","","","abc","x\ny",100,"代码",false).is_err());}
 }
 
 #[tauri::command]
@@ -199,4 +273,66 @@ pub async fn maintenance(action:String)->Result<(),String>{
           _=>Err("未知维护操作".into())
         }
     }).await.map_err(err)?
+}
+
+fn verify_deployed(user:&Path)->Result<(),String>{
+    for name in ["weasel","default"]{
+        let custom=user.join(format!("{name}.custom.yaml"));
+        if !custom.exists(){continue}
+        let doc=yaml(&custom)?;
+        let Some(patch)=doc.get("patch").and_then(Value::as_mapping) else {continue};
+        let actual=yaml(&user.join("build").join(format!("{name}.yaml")))?;
+        for (k,v) in patch{
+            let Some(key)=k.as_str() else {continue};
+            let tracked=match name{
+                "weasel"=>matches!(key,"style/horizontal"|"style/font_point"|"style/font_face"|"style/layout/corner_radius") || (key.starts_with("app_options/")&&key.ends_with("/ascii_mode")),
+                _=>key=="menu/page_size"
+            };
+            if !tracked{continue}
+            let mut cur=&actual;
+            for part in key.split('/'){cur=cur.get(part).unwrap_or(&Value::Null);}
+            // Rime serializes booleans either as YAML bool or textual bool.
+            let equal=cur==v || (v.as_bool().is_some()&&cur.as_str()==v.as_bool().map(|x|if x{"true"}else{"false"})) ||
+                (v.as_u64().is_some()&&cur.as_str().and_then(|x|x.parse::<u64>().ok())==v.as_u64());
+            if !equal{return Err(format!("部署后配置未匹配：{key}"))}
+        }
+    }
+    Ok(())
+}
+pub fn ci_config_test()->Result<(),String>{
+    if std::env::var("GITHUB_ACTIONS").ok().as_deref()!=Some("true") || std::env::var("RUNNER_ENVIRONMENT").ok().as_deref()!=Some("github-hosted"){return Err("仅限云端测试".into())}
+    let(root,user)=platform::paths()?;
+    let deploy_once=||->Result<(),String>{
+      let p=Command::new(deployer(root.clone())).arg("/deploy").status().map_err(err)?;
+      if !p.success(){return Err(format!("deploy exit {p}"))}
+      verify_deployed(&user)
+    };
+    verify_grave(&user)?;
+    set_app_rule("notepad++.exe".into(),false)?;
+    set_app_rule("cree-ci-check.exe".into(),true)?;
+    set_page_size(8)?;
+    set_candidate_style("font_point".into(),serde_yaml::to_value(16).map_err(err)?)?;
+    save_phrase("".into(),"".into(),"zzcreecitest".into(),"Cree CI".into(),100,"测试".into())?;
+    deploy_once()?;
+    if !read_phrases()?.iter().any(|p|p.code=="zzcreecitest"&&p.group.as_deref()==Some("测试")){return Err("短语分类读取失败".into())}
+    remove_phrase("zzcreecitest".into(),"Cree CI".into())?;
+    remove_app_rule("notepad++.exe".into())?;
+    remove_app_rule("cree-ci-check.exe".into())?;
+    deploy_once()?;
+    if read_status()?.rules.contains_key("notepad++.exe")||read_status()?.rules.contains_key("cree-ci-check.exe"){return Err("规则删除未生效".into())}
+    if read_phrases()?.iter().any(|p|p.code=="zzcreecitest"){return Err("短语删除未生效".into())}
+    Ok(())
+}
+
+fn verify_grave(user:&Path)->Result<(),String>{
+    let schema=yaml(&user.join("build/wanxiang.schema.yaml"))?;
+    let expected=["\x60","\x60\x60\x60","·"];
+    let actual=schema["punctuator"]["half_shape"]["\x60"].as_sequence().ok_or("反引号配置缺失")?;
+    if actual.iter().map(Value::as_str).collect::<Vec<_>>()!=expected.iter().map(|x|Some(*x)).collect::<Vec<_>>(){return Err("反引号候选不匹配".into())}
+    Ok(())
+}
+pub fn ci_verify_upgrade()->Result<(),String>{
+    let (_,user)=platform::paths()?;
+    verify_grave(&user)?;
+    verify_deployed(&user)
 }

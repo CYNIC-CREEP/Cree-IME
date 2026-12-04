@@ -169,7 +169,7 @@ STRINGTABLE
 BEGIN
     IDS_STR_SYSTEM_VERSION_WARNING_CAPTION "系统版本过低"
     IDS_STR_SYSTEM_VERSION_WARNING "仅支持Windows 8.1或更高版本系统"
-    IDS_STR_UNDER_MAINTENANCE "维护中"
+    IDS_STR_UNDER_MAINTENANCE "正在修改配置中"
 END
 
 #endif    // Chinese (Simplified, China) resources
@@ -249,7 +249,7 @@ STRINGTABLE
 BEGIN
     IDS_STR_SYSTEM_VERSION_WARNING_CAPTION "系統版本過低"
     IDS_STR_SYSTEM_VERSION_WARNING "僅支持Windows 8.1或更高版本系統"
-    IDS_STR_UNDER_MAINTENANCE "維護中"
+    IDS_STR_UNDER_MAINTENANCE "正在修改設定中"
 END
 
 #endif    // Chinese (Traditional, Taiwan) resources
@@ -330,7 +330,7 @@ BEGIN
     IDS_STR_SYSTEM_VERSION_WARNING_CAPTION "The system version is too low"
     IDS_STR_SYSTEM_VERSION_WARNING 
                             "Only supports Windows 8.1 or higher systems"
-    IDS_STR_UNDER_MAINTENANCE "Under maintenance"
+    IDS_STR_UNDER_MAINTENANCE "Updating configuration"
 END
 
 #endif    // English (United States) resources

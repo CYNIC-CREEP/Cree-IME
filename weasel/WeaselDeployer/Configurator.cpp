@@ -146,7 +146,7 @@ int Configurator::UpdateWorkspace(bool report_errors) {
     const bool configured = rime->deploy_config_file("weasel.yaml", "config_version");
     if (!deployed || !configured) {
       CloseHandle(hMutex);
-      if (client.Connect()) client.EndMaintenance();
+      if (client.Connect()) client.EndMaintenance(2);
       return 1;
     }
   }
@@ -155,7 +155,7 @@ int Configurator::UpdateWorkspace(bool report_errors) {
 
   if (client.Connect()) {
     LOG(INFO) << "Resuming service.";
-    client.EndMaintenance();
+    client.EndMaintenance(1);
   }
   return 0;
 }

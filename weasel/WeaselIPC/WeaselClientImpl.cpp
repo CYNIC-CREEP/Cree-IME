@@ -161,8 +161,8 @@ void ClientImpl::StartMaintenance() {
   session_id = 0;
 }
 
-void ClientImpl::EndMaintenance() {
-  _SendMessage(WEASEL_IPC_END_MAINTENANCE, 0, 0);
+void ClientImpl::EndMaintenance(DWORD result) {
+  _SendMessage(WEASEL_IPC_END_MAINTENANCE, result, 0);
   session_id = 0;
 }
 
@@ -268,8 +268,8 @@ void Client::StartMaintenance() {
   m_pImpl->StartMaintenance();
 }
 
-void Client::EndMaintenance() {
-  m_pImpl->EndMaintenance();
+void Client::EndMaintenance(DWORD result) {
+  m_pImpl->EndMaintenance(result);
 }
 
 void Client::TrayCommand(UINT menuId) {

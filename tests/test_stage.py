@@ -30,6 +30,13 @@ class Stage(unittest.TestCase):
   self.assertEqual(len(read(OUT/'weasel.yaml')['app_options']),17)
   d=read(OUT/'default.yaml'); self.assertEqual(d['menu']['page_size'],6); self.assertIn('Control+grave',d['switcher']['hotkeys']); self.assertEqual(d['schema_list'][0]['schema'],'wanxiang')
   self.assertIn('Control+Shift+3',(OUT/'wanxiang.schema.yaml').read_text(encoding='utf-8-sig'))
+ def test_grave_symbol(self):
+  original=read(BASE/'wanxiang_symbols.yaml')
+  staged=read(OUT/'wanxiang_symbols.yaml')
+  self.assertEqual(staged['symbol_table']['half_shape']['`'],['`','```','·'])
+  original['symbol_table']['half_shape']['`'].append('·')
+  self.assertEqual(original,staged)
+  self.assertEqual(read(OUT/'wanxiang.schema.yaml')['recognizer']['patterns']['wanxiang_reverse'],read(BASE/'wanxiang.schema.yaml')['recognizer']['patterns']['wanxiang_reverse'])
  def test_dependencies(self):
   for f in OUT.glob('*.schema.yaml'):
    obj=read(f)
@@ -71,7 +78,7 @@ class Stage(unittest.TestCase):
   self.assertIn('CreeIMENamedPipe',(root/'include/WeaselIPC.h').read_text(encoding='utf-8-sig'))
   n=(root/'output/install-cree.nsi').read_text(encoding='utf-8-sig')
   self.assertNotIn('/CREE-TEST',n)
-  self.assertIn('Cree-IME-V0.05-Setup.exe',n)
+  self.assertIn('Cree-IME-V0.06-Setup.exe',n)
   self.assertIn('File "CreeIMESettings.exe"',n)
   self.assertIn('IfFileExists "$INSTDIR" existing',n)
   self.assertIn('Function un.onInit',n)

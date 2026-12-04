@@ -1,6 +1,6 @@
 [package]
 name = "cree-ime-settings"
-version = "0.0.5"
+version = "0.0.6"
 edition = "2021"
 
 [features]
@@ -18,3 +18,6 @@ arboard = { version = "3", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.52"
+
+sysinfo = "0.33"
+rfd = { version = "0.15", default-features = false }
