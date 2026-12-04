@@ -61,6 +61,12 @@ jobs:
           $installer = 'weasel/output/archives/Cree-IME-V0.03-VM-test.exe'
           if (!(Test-Path $installer -PathType Leaf)) { throw 'Installer missing' }
           Get-FileHash $installer -Algorithm SHA256
+      - name: Install and uninstall on disposable Windows runner
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force smoke-input | Out-Null
+          Copy-Item weasel/output/archives/Cree-IME-V0.03-VM-test.exe smoke-input/
+          ./scripts/ci-install-smoke.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: cree-v003-VM-test-installer-${{ github.sha }}
@@ -95,5 +101,6 @@ jobs:
           path: |
             weasel/msbuild*.log
             ci-diagnostics/
+            smoke-diagnostics/
           if-no-files-found: warn
           retention-days: 7

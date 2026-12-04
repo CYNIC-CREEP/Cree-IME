@@ -233,10 +233,11 @@ int uninstall_ime_file(const std::wstring& ext,
   GetSystemDirectoryW(path, _countof(path));
   std::wstring imePath(path);
   imePath += L"\\creeime" + ext;
-  retval += func(imePath, false, false, false, false, silent);
-  delete_file(imePath);
+  const int nativeResult = func(imePath, false, false, false, false, silent);
+  retval += nativeResult;
+  if (nativeResult == 0 && !delete_file(imePath))
+    ++retval;
   if (is_wow64()) {
-    retval += func(imePath, false, true, false, false, silent);
     PVOID OldValue = NULL;
     if (Wow64DisableWow64FsRedirection(&OldValue) == FALSE) {
       MSG_NOT_SILENT_BY_IDS(silent, IDS_STR_ERRCANCELFSREDIRECT,
@@ -244,6 +245,10 @@ int uninstall_ime_file(const std::wstring& ext,
       return 1;
     }
 
+    // Select the native system directory and regsvr32 before unregistering
+    // the second architecture. Do not retry the deleted WOW64 DLL.
+    const int wowResult = func(imePath, false, true, false, false, silent);
+    retval += wowResult;
     if (is_arm64_machine()) {
       WCHAR sysarm32[MAX_PATH];
       if (get_wow_arm32_system_dir(sysarm32, _countof(sysarm32)) > 0) {
@@ -261,7 +266,8 @@ int uninstall_ime_file(const std::wstring& ext,
       delete_file(imePathARM64);
     }
 
-    delete_file(imePath);
+    if (wowResult == 0 && !delete_file(imePath))
+      ++retval;
     if (Wow64RevertWow64FsRedirection(OldValue) == FALSE) {
       MSG_NOT_SILENT_BY_IDS(silent, IDS_STR_ERRRECOVERFSREDIRECT,
                             IDS_STR_UNINSTALL_FAILED, MB_ICONERROR | MB_OK);
@@ -661,6 +667,8 @@ int uninstall(bool silent) {
   if (GetFileAttributesW((std::wstring(legacyPath) + L"\\creeime.ime").c_str()) != INVALID_FILE_ATTRIBUTES)
     retval += uninstall_ime_file(L".ime", silent, &register_ime);
   retval += uninstall_ime_file(L".dll", silent, &register_text_service);
+  if (retval)
+    return 1;  // Keep product registry information for recovery.
 
   // 清除注册信息
   RegDeleteKey(HKEY_LOCAL_MACHINE, WEASEL_REG_KEY);

@@ -10,3 +10,6 @@ Build diagnostics: `cree-build-diagnostics-*`; successful compile-only outputs: 
 
 ## V0.03 installation candidate
 Native IDs, named pipe, locks, system DLL filenames and application data/log directories changed to Cree-specific names. Original shared-identity installer is disabled. CI builds an x64 NSIS candidate requiring /CREE-TEST, not a production release. It retains user data on uninstall and does not upgrade prior builds. Real installation, coexistence, plugin compatibility and input tests remain outstanding. Do not run on a physical PC yet.
+
+### Installation smoke test follow-up
+Run 47287515393 verified installation, 32/64-bit COM registration, TSF profile, deployment, unchanged original-Weasel snapshot on a clean runner, and service start/stop. It failed because the uninstall entry remained. Corrected the WOW64 unregistration order and added actual uninstaller exit-code diagnostics. Main workflow now tests installation/uninstallation before publishing the VM-test installer artifact. This remains a gated, unsigned VM-only candidate; interactive typing, original-Weasel coexistence and Typora are not verified.
