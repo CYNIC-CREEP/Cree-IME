@@ -1,0 +1,32 @@
+name: Cree IME V0.03 installation smoke test
+on:
+  push:
+    branches: [ci/v003-install-smoke]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  install-smoke:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: cree-v003-VM-test-installer-f022a90b7b8fed16ca1f5d8a16a73ca37628d221
+          run-id: 47285477380
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: smoke-input
+      - name: Install, check registration and deployment, start service, uninstall
+        shell: pwsh
+        run: ./scripts/ci-install-smoke.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cree-v003-install-smoke-diagnostics
+          path: smoke-diagnostics/
+          if-no-files-found: warn
+          retention-days: 7

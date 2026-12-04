@@ -1,0 +1,109 @@
+# Disposable GitHub-hosted runner only. Never run on a user's Windows installation.
+$ErrorActionPreference = 'Stop'
+if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Requires a disposable GitHub-hosted Windows runner' }
+if (![Environment]::Is64BitProcess) { throw '64-bit PowerShell required' }
+$root = Split-Path -Parent $PSScriptRoot
+$log = Join-Path $root 'smoke-diagnostics'
+New-Item -ItemType Directory -Force $log | Out-Null
+$dir = Join-Path $env:ProgramFiles 'Cree IME'
+$data = Join-Path $env:APPDATA 'CreeIME'
+$installer = Join-Path $root 'smoke-input/Cree-IME-V0.03-VM-test.exe'
+$clsid = '{E2390AC5-899F-4F8C-9D15-B3F780B6A127}'
+$profile = '{A9F405E1-6325-4B2D-87AF-BA2981D4E730}'
+$originalClsid = '{A3F4CDED-B1E9-41EE-9CA6-7B4D0DE6CB0A}'
+$uninstallKey = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\CreeIME'
+function Assert-True([bool]$ok,[string]$message) {
+  if (!$ok) { throw $message }
+  Write-Host "PASS: $message"
+}
+function Invoke-Checked([string]$path,[string[]]$arguments,[int]$seconds,[int]$expected=0) {
+  $p = Start-Process -FilePath $path -ArgumentList $arguments -PassThru
+  if (!$p.WaitForExit($seconds*1000)) {
+    & taskkill.exe /PID $p.Id /T /F | Out-Host
+    throw "Timeout: $path"
+  }
+  if ($p.ExitCode -ne $expected) { throw "$path returned $($p.ExitCode); expected $expected" }
+  Write-Host "PASS: $path exit code $expected"
+}
+function Reg-Value([string]$key,[string]$name,[Microsoft.Win32.RegistryView]$view) {
+  $base = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::LocalMachine,$view)
+  try {
+    $k = $base.OpenSubKey($key)
+    if (!$k) { return $null }
+    try { return $k.GetValue($name) } finally { $k.Dispose() }
+  } finally { $base.Dispose() }
+}
+function Snapshot-Original {
+  $a = [ordered]@{}
+  foreach ($v in @([Microsoft.Win32.RegistryView]::Registry32,[Microsoft.Win32.RegistryView]::Registry64)) {
+    foreach ($k in @('Software\Rime\Weasel',"Software\Classes\CLSID\$originalClsid\InprocServer32")) {
+      $base = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::LocalMachine,$v)
+      try {
+        $h = $base.OpenSubKey($k)
+        if ($h) {
+          try { $a["$v/$k"] = @($h.GetValueNames() | Sort-Object | ForEach-Object { "$_=$($h.GetValue($_))" }) } finally { $h.Dispose() }
+        } else { $a["$v/$k"] = $null }
+      } finally { $base.Dispose() }
+    }
+  }
+  foreach ($p in @("$env:WINDIR\System32\weasel.dll","$env:WINDIR\SysWOW64\weasel.dll","$env:WINDIR\System32\weasel.ime","$env:WINDIR\SysWOW64\weasel.ime")) {
+    $a[$p] = if (Test-Path -LiteralPath $p) { (Get-FileHash -LiteralPath $p).Hash } else { $null }
+  }
+  $a | ConvertTo-Json -Depth 5 -Compress
+}
+Start-Transcript -Path (Join-Path $log 'smoke.log')
+try {
+  Assert-True (Test-Path -LiteralPath $installer -PathType Leaf) 'Installer artifact exists'
+  Get-FileHash -LiteralPath $installer -Algorithm SHA256 | Out-Host
+  Assert-True (!(Test-Path -LiteralPath $dir)) 'Clean Cree installation directory'
+  Assert-True (!(Test-Path -LiteralPath $data)) 'Clean Cree user directory'
+  $before = Snapshot-Original
+  $before | Set-Content (Join-Path $log 'original-before.json')
+  Invoke-Checked $installer @('/S') 30 2
+  Assert-True (!(Test-Path -LiteralPath $dir)) 'Installer without explicit VM-test flag did not install'
+  Invoke-Checked $installer @('/S','/CREE-TEST') 420
+  Assert-True (Test-Path -LiteralPath $uninstallKey) 'Cree uninstall entry'
+  foreach ($name in @('CreeIMEServer.exe','CreeIMEDeployer.exe','CreeIMESetup.exe','rime.dll','uninstall.exe','data\wanxiang.schema.yaml','data\custom_phrase.dict.yaml','data\lua','data\dicts')) {
+    Assert-True (Test-Path -LiteralPath (Join-Path $dir $name)) "Installed $name"
+  }
+  foreach ($pair in @(@('System32','Registry64'),@('SysWOW64','Registry32'))) {
+    $dll = Join-Path $env:WINDIR ($pair[0]+'\creeime.dll')
+    Assert-True (Test-Path -LiteralPath $dll -PathType Leaf) "Installed $dll"
+    $value = Reg-Value "Software\Classes\CLSID\$clsid\InprocServer32" '' ([Microsoft.Win32.RegistryView]$pair[1])
+    Assert-True ($null -ne $value -and [IO.Path]::GetFileName([string]$value) -ieq 'creeime.dll') "COM registration $($pair[1])"
+  }
+  $tip = "HKLM:\SOFTWARE\Microsoft\CTF\TIP\$clsid\LanguageProfile\0x00000804\$profile"
+  Assert-True (Test-Path -LiteralPath $tip) 'Simplified Chinese TSF language profile'
+  foreach ($name in @('build\wanxiang.schema.yaml','build\weasel.yaml')) {
+    Assert-True (Test-Path -LiteralPath (Join-Path $data $name) -PathType Leaf) "Deployed $name"
+  }
+  Assert-True ((Snapshot-Original) -ceq $before) 'Original Weasel registry and DLL snapshot unchanged after install'
+  $server = Start-Process -FilePath (Join-Path $dir 'CreeIMEServer.exe') -PassThru
+  Start-Sleep -Seconds 8
+  Assert-True (!$server.HasExited) 'Cree service remains running for 8 seconds'
+  Invoke-Checked (Join-Path $dir 'CreeIMEServer.exe') @('/quit') 30
+  Assert-True ($server.WaitForExit(30000)) 'Cree service stops via own IPC'
+  $marker = Join-Path $data 'ci-user-data-preservation.txt'
+  Set-Content -LiteralPath $marker -Value 'preserve user data'
+  # NSIS normally launches a temporary uninstall copy; wait for its actual cleanup.
+  $un = Start-Process -FilePath (Join-Path $dir 'uninstall.exe') -ArgumentList '/S' -PassThru
+  if (!$un.WaitForExit(120000)) { throw 'Uninstaller launcher timeout' }
+  $deadline = (Get-Date).AddSeconds(120)
+  while ((Test-Path -LiteralPath $uninstallKey) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 2 }
+  Assert-True (!(Test-Path -LiteralPath $uninstallKey)) 'Uninstall entry removed'
+  foreach ($v in @([Microsoft.Win32.RegistryView]::Registry32,[Microsoft.Win32.RegistryView]::Registry64)) {
+    Assert-True ($null -eq (Reg-Value "Software\Classes\CLSID\$clsid\InprocServer32" '' $v)) "COM registration removed $v"
+  }
+  Assert-True (!(Test-Path -LiteralPath $tip)) 'Cree TSF profile removed'
+  Assert-True (Test-Path -LiteralPath $marker) 'User data preserved on uninstall'
+  Assert-True ((Snapshot-Original) -ceq $before) 'Original Weasel registry and DLL snapshot unchanged after uninstall'
+  Write-Host 'Installation smoke test passed. Not an interactive typing or real coexistence test.'
+} finally {
+  Snapshot-Original | Set-Content (Join-Path $log 'original-final.json')
+  foreach ($p in @($data,(Join-Path $env:TEMP 'rime'),(Join-Path $env:LOCALAPPDATA 'Temp'))) {
+    if (Test-Path -LiteralPath $p) {
+      Get-ChildItem -LiteralPath $p -File -Filter '*.log' -ErrorAction SilentlyContinue | Select-Object -First 15 | Copy-Item -Destination $log -ErrorAction SilentlyContinue
+    }
+  }
+  Stop-Transcript
+}
