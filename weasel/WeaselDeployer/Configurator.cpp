@@ -113,7 +113,7 @@ int Configurator::Run(bool installing) {
   return 0;
 }
 
-int Configurator::UpdateWorkspace(bool report_errors) {
+int Configurator::UpdateWorkspace(bool report_errors, bool config_only) {
   HANDLE hMutex = CreateMutex(NULL, TRUE, L"CreeIMEDeployerMutex");
   if (!hMutex) {
     LOG(ERROR) << "Error creating CreeIMEDeployerMutex.";
@@ -141,7 +141,7 @@ int Configurator::UpdateWorkspace(bool report_errors) {
   {
     RimeApi* rime = rime_get_api();
     // initialize default config, preset schemas
-    const bool deployed = rime->deploy();
+    const bool deployed = config_only || rime->deploy();
     // initialize weasel config
     const bool configured = rime->deploy_config_file("weasel.yaml", "config_version");
     if (!deployed || !configured) {

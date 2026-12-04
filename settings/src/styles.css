@@ -48,3 +48,5 @@ aside .collapse{flex-shrink:0}
 
 /* V0.10 application icons */
 .app-icon{width:22px;height:22px;object-fit:contain;flex:none}.rule-app{display:flex;align-items:center;gap:10px;min-width:0}.rule-app>span{overflow-wrap:anywhere}.rule-app>svg{flex:none;color:var(--muted)}
+
+.rule-name-edit{display:flex;gap:8px;align-items:center}.rule-name-edit input{flex:1;min-width:0}

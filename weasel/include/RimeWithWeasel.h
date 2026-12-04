@@ -28,6 +28,7 @@ struct SessionStatus {
   weasel::UIStyle style;
   RimeStatus status;
   bool __synced;
+  int pending_ascii = -1;
   RimeSessionId session_id;
 };
 typedef std::map<DWORD, SessionStatus> SessionStatusMap;

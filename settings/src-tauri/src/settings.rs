@@ -91,6 +91,7 @@ pub(crate) fn safe_patch(user:&Path,file:&str,key:&str,value:Value)->Result<(),S
     let m=doc.as_mapping_mut().ok_or("配置不是 YAML 对象")?;
     let p=m.entry(Value::String("patch".into())).or_insert(Value::Mapping(Mapping::new()));
     let pm=p.as_mapping_mut().ok_or("patch 不是 YAML 对象")?;
+    if pm.get(Value::String(key.into()))==Some(&value){return Ok(())}
     pm.insert(Value::String(key.into()),value);
     let contents=serde_yaml::to_string(&doc).map_err(err)?;
     // Save original bytes in a uniquely named backup before atomic replacement.
@@ -102,6 +103,13 @@ pub(crate) fn safe_patch(user:&Path,file:&str,key:&str,value:Value)->Result<(),S
     }
     let mut tmp=tempfile::NamedTempFile::new_in(user).map_err(err)?;
     tmp.write_all(contents.as_bytes()).map_err(err)?;
+    if let Ok(old)=fs::metadata(&path).and_then(|m|m.modified()){
+        let now=std::time::SystemTime::now();
+        let sec=|t:std::time::SystemTime|t.duration_since(std::time::UNIX_EPOCH).ok().map(|d|d.as_secs());
+        if sec(old)>=sec(now){
+            tmp.as_file().set_modified(old+std::time::Duration::from_secs(1)).map_err(err)?;
+        }
+    }
     tmp.as_file().sync_all().map_err(err)?;
     tmp.persist(&path).map_err(err)?;
     Ok(())
@@ -135,15 +143,88 @@ pub fn set_input_option(key:String,value:Value)->Result<(),String>{
     let(_,u)=platform::paths()?;safe_patch(&u,file,&path,value)
 }
 fn deployer(root:PathBuf)->PathBuf{root.join("CreeIMEDeployer.exe")}
-#[tauri::command]
-pub async fn deploy()->Result<(),String>{
-    tauri::async_runtime::spawn_blocking(||{
-        let _lock=WRITE_LOCK.lock().map_err(err)?;
-        let(root,user)=platform::paths()?;
-        let status=Command::new(deployer(root)).arg("/deploy").status().map_err(err)?;
+// A fast deployment is permitted only after a verified full deployment of the
+// same input sources and compiled workspace. Unknown/changed inputs fall back.
+fn deploy_fingerprint(root:&Path,user:&Path)->Result<String,String>{
+    use sha2::{Digest,Sha256};
+    use std::io::Read;
+    fn walk(dir:&Path,prefix:&str,user_side:bool,hash:&mut Sha256,depth:usize)->Result<(),String>{
+        if depth>20{return Err("目录层级过深".into())}
+        let mut entries=fs::read_dir(dir).map_err(err)?.collect::<Result<Vec<_>,_>>().map_err(err)?;
+        entries.sort_by_key(|e|e.file_name());
+        for e in entries{
+            let name=e.file_name().into_string().map_err(|_|"非 Unicode 文件名")?;
+            let rel=format!("{prefix}{name}");
+            let path=e.path();
+            let meta=fs::symlink_metadata(&path).map_err(err)?;
+            if user_side {
+                if name.ends_with(".bak")||name.ends_with(".userdb")||name.ends_with(".userdb.txt")||name.ends_with(".part")||name.ends_with(".lock")||name.starts_with(".tmp")||name=="cree-deploy-fingerprint-v011"||name=="user.yaml"||name=="installation.yaml"||name=="trash"||name=="sync"||rel=="weasel.custom.yaml"||rel=="build/weasel.yaml" {continue}
+            }
+            // The fast path cannot safely follow user-supplied links.
+            if meta.file_type().is_symlink(){return Err("含链接，使用完整部署".into())}
+            #[cfg(windows)] {use std::os::windows::fs::MetadataExt;if meta.file_attributes()&0x400!=0{return Err("含重解析点，使用完整部署".into())}}
+            if meta.is_dir(){walk(&path,&format!("{rel}/"),user_side,hash,depth+1)?;continue}
+            if !meta.is_file(){return Err("非普通文件".into())}
+            hash.update((rel.len() as u64).to_le_bytes());hash.update(rel.as_bytes());
+            hash.update(meta.len().to_le_bytes());
+            // Compiled binary outputs and the fixed grammar model are large.
+            // Include their metadata; fully hash source text and other resources.
+            if (user_side&&rel.starts_with("build/")&&name.ends_with(".bin"))||name.ends_with(".gram"){
+                let modified=meta.modified().map_err(err)?.duration_since(std::time::UNIX_EPOCH).map_err(err)?;
+                hash.update(modified.as_nanos().to_le_bytes());
+            }else{
+                let mut file=fs::File::open(path).map_err(err)?;let mut buffer=[0u8;65536];
+                loop{let n=file.read(&mut buffer).map_err(err)?;if n==0{break}hash.update(&buffer[..n]);}
+            }
+        }
+        Ok(())
+    }
+    let mut h=Sha256::new();h.update(b"cree-v011-deploy-v1");
+    walk(&root.join("data"),"shared/",false,&mut h,0)?;
+    walk(user,"",true,&mut h,0)?;
+    Ok(format!("{:x}",h.finalize()))
+}
+fn run_deploy(full:bool)->Result<String,String>{
+    let _lock=WRITE_LOCK.lock().map_err(err)?;
+    let(root,user)=platform::paths()?;
+    let timer=std::time::Instant::now();
+    let cache=user.join("cree-deploy-fingerprint-v011");
+    let before=deploy_fingerprint(&root,&user).ok();
+    let fast=!full && before.is_some() && fs::read_to_string(&cache).ok().as_ref()==before.as_ref();
+    // Invalidate before any deployment, including failures.
+    let _=fs::remove_file(&cache);
+    let run=|arg:&str|->Result<(),String>{
+        let status=Command::new(deployer(root.clone())).arg(arg).status().map_err(err)?;
         if !status.success(){return Err(format!("部署失败：{status}"))}
         verify_deployed(&user)
-    }).await.map_err(err)?
+    };
+    let used_fast=if fast && run("/deploy-weasel").is_ok(){true}else{run("/deploy")?;false};
+    if std::env::var("GITHUB_ACTIONS").ok().as_deref()==Some("true"){
+        if let Some(dir)=std::env::var_os("RUNNER_TEMP"){
+            use std::io::Write as _;
+            if let Ok(mut log)=fs::OpenOptions::new().create(true).append(true).open(PathBuf::from(dir).join("cree-deploy-timing.txt")){
+                let _=writeln!(log,"fast={used_fast} elapsed_ms={}",timer.elapsed().as_millis());
+            }
+        }
+    }
+    if let Ok(after)=deploy_fingerprint(&root,&user){
+        // For fast deployments only retain the baseline if unrelated files
+        // stayed unchanged. Never overwrite arbitrary existing links.
+        if !used_fast||before.as_ref()==Some(&after){
+            if let Ok(mut temp)=tempfile::NamedTempFile::new_in(&user){
+                if temp.write_all(after.as_bytes()).is_ok(){let _=temp.persist_noclobber(&cache);}
+            }
+        }
+    }
+    Ok(format!("{} · {:.1} 秒",if used_fast{"配置已更新"}else{"完整部署完成"},timer.elapsed().as_secs_f64()))
+}
+#[tauri::command]
+pub async fn deploy()->Result<String,String>{
+    tauri::async_runtime::spawn_blocking(||run_deploy(false)).await.map_err(err)?
+}
+#[tauri::command]
+pub async fn deploy_full()->Result<String,String>{
+    tauri::async_runtime::spawn_blocking(||run_deploy(true)).await.map_err(err)?
 }
 #[tauri::command]
 pub fn open_user_dir()->Result<(),String>{let(_,u)=platform::paths()?;platform::open_folder(&u)}
@@ -380,6 +461,12 @@ pub fn ci_config_test()->Result<(),String>{
     deploy_once()?;
     if read_status()?.rules.contains_key("notepad++.exe")||read_status()?.rules.contains_key("cree-ci-check.exe"){return Err("规则删除未生效".into())}
     if read_phrases()?.iter().any(|p|p.code=="zzcreecitest"){return Err("短语删除未生效".into())}
+    run_deploy(true)?;
+    set_candidate_style("font_point".into(),serde_yaml::to_value(17).map_err(err)?)?;
+    let report=run_deploy(false)?;
+    if !report.starts_with("配置已更新"){return Err(format!("快速部署未命中：{report}"))}
+    set_candidate_style("font_point".into(),serde_yaml::to_value(16).map_err(err)?)?;
+    run_deploy(false)?;
     Ok(())
 }
 
@@ -394,4 +481,11 @@ pub fn ci_verify_upgrade()->Result<(),String>{
     let (_,user)=platform::paths()?;
     verify_grave(&user)?;
     verify_deployed(&user)
+}
+
+pub fn ci_disable_english()->Result<(),String>{
+ if std::env::var("GITHUB_ACTIONS").ok().as_deref()!=Some("true")||std::env::var("RUNNER_ENVIRONMENT").ok().as_deref()!=Some("github-hosted"){return Err("仅限云端测试".into())}
+ set_input_option("english_completion".into(),Value::Bool(false))?;
+ run_deploy(false)?;
+ Ok(())
 }

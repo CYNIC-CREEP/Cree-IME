@@ -80,6 +80,8 @@ static int Run(LPTSTR lpCmdLine) {
     return 0;
   }
 
+  if (!wcscmp(L"/deploy-weasel", lpCmdLine))
+    return configurator.UpdateWorkspace(false, true);
   bool deployment_scheduled = !wcscmp(L"/deploy", lpCmdLine);
   if (deployment_scheduled) {
     return configurator.UpdateWorkspace();

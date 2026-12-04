@@ -7,7 +7,7 @@ $log = Join-Path $root 'smoke-diagnostics'
 New-Item -ItemType Directory -Force $log | Out-Null
 $dir = Join-Path $env:ProgramFiles 'Cree IME'
 $data = Join-Path $env:APPDATA 'CreeIME'
-$installer = Join-Path $root 'smoke-input/Cree-IME-V0.10-Setup.exe'
+$installer = Join-Path $root 'smoke-input/Cree-IME-V0.11-Setup.exe'
 $clsid = '{E2390AC5-899F-4F8C-9D15-B3F780B6A127}'
 $profile = '{A9F405E1-6325-4B2D-87AF-BA2981D4E730}'
 $originalClsid = '{A3F4CDED-B1E9-41EE-9CA6-7B4D0DE6CB0A}'
@@ -87,7 +87,7 @@ try {
   # Self-test runs installed Rust configuration access without displaying a window.
   Invoke-Checked (Join-Path $dir 'CreeIMESettings.exe') @('--self-test') 30
   try {
-    Invoke-Checked (Join-Path $dir 'CreeIMESettings.exe') @('--ci-config-test') 420
+    Invoke-Checked (Join-Path $dir 'CreeIMESettings.exe') @('--ci-config-test') 900
   } catch {
     $detail=Join-Path $env:RUNNER_TEMP 'cree-config-test-error.txt'
     if(Test-Path -LiteralPath $detail){Get-Content -LiteralPath $detail | Out-Host;Copy-Item -LiteralPath $detail -Destination $log}
@@ -120,6 +120,13 @@ try {
   Assert-True ($opened.Count -gt 0) 'Octagram opened the expected official grammar filename'
   Assert-True ($loaded.Count -gt 0) 'Octagram opened and read the grammar trie'
   $gramLogs | Copy-Item -Destination $log -ErrorAction SilentlyContinue
+  Invoke-Checked (Join-Path $dir 'CreeIMESettings.exe') @('--ci-english-off') 300
+  $server = Start-Process -FilePath (Join-Path $dir 'CreeIMEServer.exe') -PassThru
+  Start-Sleep -Seconds 8
+  Assert-True (!$server.HasExited) 'Cree service starts with completion disabled'
+  Invoke-Checked (Join-Path $env:RUNNER_TEMP 'cree-native-regression.exe') @('--ipc-off') 90
+  Invoke-Checked (Join-Path $dir 'CreeIMEServer.exe') @('/quit') 30
+  Assert-True ($server.WaitForExit(30000)) 'Cree service stops after disabled test'
   $marker = Join-Path $data 'ci-user-data-preservation.txt'
   Set-Content -LiteralPath $marker -Value 'preserve user data'
   # NSIS documents _?= (WITHOUT a leading slash), last, with an unquoted path.
@@ -177,5 +184,7 @@ try {
       Get-ChildItem -LiteralPath $p -File -Filter '*.log' -ErrorAction SilentlyContinue | Select-Object -First 15 | Copy-Item -Destination $log -ErrorAction SilentlyContinue
     }
   }
+  $timing=Join-Path $env:RUNNER_TEMP 'cree-deploy-timing.txt'
+  if(Test-Path -LiteralPath $timing){Get-Content -LiteralPath $timing | Out-Host;Copy-Item -LiteralPath $timing -Destination $log}
   Stop-Transcript
 }

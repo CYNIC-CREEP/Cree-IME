@@ -17,7 +17,7 @@ const entries=[
  {title:'输入统计',code:'/tj · /rtj · /ztj · /ytj',tip:'分别查询生涯、日、周、月统计。',group:'工具'},
  {title:'中英文标点切换',code:'Ctrl + Shift + 3',tip:'独立切换中英文标点。',group:'快捷键'},
  {title:'候选翻页',code:'- / =',tip:'上一页 / 下一页。',group:'快捷键'},
- {title:'英文单词补全',code:'Ctrl + Shift + E',tip:'输入设置开启英文补全并部署后，空闲时切换独立英文候选模式。普通英文直通不受影响。',group:'快捷键'},
+ {title:'英文单词补全',code:'Shift',tip:'输入设置开启英文补全并应用后，正常切换英文即可出现单词候选，再按 Shift 返回中文。关闭开关恢复英文直通。',group:'快捷键'},
  {title:'右 Shift 临时英文',code:'右 Shift',tip:'拼音尚未上屏时短按，临时英文编辑；结束组合后恢复中文。空闲时为普通切换。',group:'快捷键'},
  {title:'专业词库',code:'ciyuanyusuan',tip:'专业术语可直接通过普通拼音查询，例如词元预算。个人词库支持带声调拼音 TSV。',group:'工具'},
  {title:'候选上屏',code:'Space',tip:'选中候选后按空格上屏。',group:'快捷键'},
