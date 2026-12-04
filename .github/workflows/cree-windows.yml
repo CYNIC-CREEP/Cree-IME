@@ -1,4 +1,4 @@
-name: Cree IME Windows build (experimental)
+name: Cree IME V0.03 Beta build and tests
 on:
   push:
     branches: [main]
@@ -50,7 +50,7 @@ jobs:
               if (!(Test-Path -LiteralPath $path -PathType Leaf) -or (Get-Item -LiteralPath $path).Length -eq 0) { throw "Missing native product: $path" }
             }
           } finally { Pop-Location }
-      - name: Build isolated VM-test installer
+      - name: Build ordinary Beta installer
         shell: pwsh
         run: |
           $nsis = Join-Path ${env:ProgramFiles(x86)} 'NSIS/Bin/makensis.exe'
@@ -58,19 +58,19 @@ jobs:
           New-Item -ItemType Directory -Force weasel/output/archives | Out-Null
           & $nsis weasel/output/install-cree.nsi
           if ($LASTEXITCODE -ne 0) { throw 'NSIS build failed' }
-          $installer = 'weasel/output/archives/Cree-IME-V0.03-VM-test.exe'
+          $installer = 'weasel/output/archives/Cree-IME-V0.03-Setup.exe'
           if (!(Test-Path $installer -PathType Leaf)) { throw 'Installer missing' }
           Get-FileHash $installer -Algorithm SHA256
       - name: Install and uninstall on disposable Windows runner
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force smoke-input | Out-Null
-          Copy-Item weasel/output/archives/Cree-IME-V0.03-VM-test.exe smoke-input/
+          Copy-Item weasel/output/archives/Cree-IME-V0.03-Setup.exe smoke-input/
           ./scripts/ci-install-smoke.ps1
       - uses: actions/upload-artifact@v4
         with:
-          name: cree-v003-VM-test-installer-${{ github.sha }}
-          path: weasel/output/archives/Cree-IME-V0.03-VM-test.exe
+          name: cree-v003-beta-staging-${{ github.sha }}
+          path: weasel/output/archives/Cree-IME-V0.03-Setup.exe
           if-no-files-found: error
           retention-days: 7
       - name: Collect compile-only artifacts
@@ -103,4 +103,61 @@ jobs:
             ci-diagnostics/
             smoke-diagnostics/
           if-no-files-found: warn
+          retention-days: 7
+  coexistence:
+    needs: native
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: cree-v003-beta-staging-${{ github.sha }}
+          path: smoke-input
+      - name: Install verified upstream Weasel 0.17.4 on disposable runner
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows') { throw 'Disposable Windows hosted runner required' }
+          $file = Join-Path $env:RUNNER_TEMP 'weasel-0.17.4.0-installer.exe'
+          Invoke-WebRequest 'https://github.com/rime/weasel/releases/download/0.17.4/weasel-0.17.4.0-installer.exe' -OutFile $file
+          if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ine 'cf509534a8f5f8af9c98ed7cbb8f135439f145a8cbe7e50ede42bb5b5ab45c29') { throw 'Upstream artifact digest mismatch' }
+          $p = Start-Process -FilePath $file -ArgumentList '/S' -PassThru
+          if (!$p.WaitForExit(420000)) { $p.Kill($true); throw 'Original Weasel installation timeout' }
+          if ($p.ExitCode -ne 0) { throw "Original Weasel install returned $($p.ExitCode)" }
+          $deadline = (Get-Date).AddSeconds(30)
+          do {
+            $server = @(Get-Process -Name WeaselServer -ErrorAction SilentlyContinue)
+            if ($server.Count -eq 1) { break }
+            Start-Sleep -Seconds 2
+          } while ((Get-Date) -lt $deadline)
+          if ($server.Count -ne 1) { throw 'Original Weasel server not running' }
+          Write-Host "Original Weasel server PID: $($server[0].Id), path: $($server[0].Path)"
+      - name: Verify Cree installation and removal with original Weasel running
+        shell: pwsh
+        run: ./scripts/ci-coexistence-smoke.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cree-v003-coexistence-diagnostics
+          path: smoke-diagnostics/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Prepare verified Beta delivery
+        if: success()
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force delivery | Out-Null
+          Copy-Item smoke-input/Cree-IME-V0.03-Setup.exe delivery/
+          Copy-Item docs/INSTALL_BETA.md delivery/README.md
+          $hash = (Get-FileHash delivery/Cree-IME-V0.03-Setup.exe -Algorithm SHA256).Hash
+          "$hash  Cree-IME-V0.03-Setup.exe" | Set-Content delivery/SHA256.txt
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: Cree IME V0.03
+          path: delivery/
+          if-no-files-found: error
           retention-days: 7

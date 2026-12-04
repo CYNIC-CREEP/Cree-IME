@@ -7,7 +7,7 @@ $log = Join-Path $root 'smoke-diagnostics'
 New-Item -ItemType Directory -Force $log | Out-Null
 $dir = Join-Path $env:ProgramFiles 'Cree IME'
 $data = Join-Path $env:APPDATA 'CreeIME'
-$installer = Join-Path $root 'smoke-input/Cree-IME-V0.03-VM-test.exe'
+$installer = Join-Path $root 'smoke-input/Cree-IME-V0.03-Setup.exe'
 $clsid = '{E2390AC5-899F-4F8C-9D15-B3F780B6A127}'
 $profile = '{A9F405E1-6325-4B2D-87AF-BA2981D4E730}'
 $originalClsid = '{A3F4CDED-B1E9-41EE-9CA6-7B4D0DE6CB0A}'
@@ -59,10 +59,11 @@ try {
   Assert-True (!(Test-Path -LiteralPath $data)) 'Clean Cree user directory'
   $before = Snapshot-Original
   $before | Set-Content (Join-Path $log 'original-before.json')
-  Invoke-Checked $installer @('/S') 30 2
-  Assert-True (!(Test-Path -LiteralPath $dir)) 'Installer without explicit VM-test flag did not install'
-  Invoke-Checked $installer @('/S','/CREE-TEST') 420
+  # Install the actual beta package without any experimental flag.
+  Invoke-Checked $installer @('/S') 420
   Assert-True (Test-Path -LiteralPath $uninstallKey) 'Cree uninstall entry'
+  Invoke-Checked $installer @('/S') 30 2
+  Assert-True (Test-Path -LiteralPath $uninstallKey) 'Duplicate install rejected without removing existing entry'
   foreach ($name in @('CreeIMEServer.exe','CreeIMEDeployer.exe','CreeIMESetup.exe','rime.dll','uninstall.exe','data\wanxiang.schema.yaml','data\custom_phrase.dict.yaml','data\lua','data\dicts')) {
     Assert-True (Test-Path -LiteralPath (Join-Path $dir $name)) "Installed $name"
   }

@@ -1,3 +1,13 @@
+# Cree IME V0.03 Beta
+
+基于 Weasel 0.17.4、librime 1.13.1 和 Wanxiang Base 18.2.1 的原生 Windows 输入法。V0.03 VM 候选提交 e835e44 已通过 Windows 编译、安装卸载（47290993255）与官方小狼毫共存（47293054502）测试。本次改为普通双击安装的 Beta 候选，去除 VM 专用参数要求，保留独立注册、固定安装目录、重复安装拦截和卸载路径检查。新安装包必须重新通过云端测试后才能交付。实际桌面输入、Typora、多行公式、焦点图标、语法模型以及非同一管理员账户的安装情形尚未验证。不是稳定版。
+
+普通用户无需本地编译；从成功的 GitHub Actions 下载名为 `Cree IME V0.03` 的最终产物，解压后双击 `Cree-IME-V0.03-Setup.exe`。参见 [安装说明](docs/INSTALL_BETA.md)。不下载 staging 或 compile-only 产物。源码保留原有词库、107 词条、17 规则和主题。仓库保持私有，软件未签名。
+
+---
+
+## 历史 V0.02 记录（不作为当前安装说明）
+
 # Cree IME V0.02
 
 基于 Weasel 0.17.4（用户克隆日志 commit 9cc96e20dc71b80876b12f689bb5863c76c2a7ed）与 Wanxiang Base v18.2.1 的 Windows 原生输入法实验源码。librime 子模块为 1.13.1（1c23358157934bd6e6d6981f0c0164f05393b497）。本版本首次直接修改 C++、资源及 NSIS 安装构建链路，不是独立管理器。

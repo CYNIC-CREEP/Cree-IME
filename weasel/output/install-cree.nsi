@@ -1,18 +1,18 @@
-Unicode true
+﻿Unicode true
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
 !include "FileFunc.nsh"
 !include "x64.nsh"
 !include "winVer.nsh"
-Name "Cree IME V0.03 installation candidate"
-OutFile "archives\Cree-IME-V0.03-VM-test.exe"
+Name "Cree IME V0.03 Beta"
+OutFile "archives\Cree-IME-V0.03-Setup.exe"
 InstallDir "$PROGRAMFILES64\Cree IME"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
 VIProductVersion "0.0.3.0"
 VIAddVersionKey "ProductName" "Cree IME"
 VIAddVersionKey "FileVersion" "0.0.3.0"
-VIAddVersionKey "FileDescription" "Cree IME isolated installation candidate"
+VIAddVersionKey "FileDescription" "Cree IME V0.03 Beta installer"
 !define MUI_ICON "..\resource\weasel.ico"
 !define PRODUCTKEY "Software\CreeIME\InputMethod"
 !define UNINSTALLKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\CreeIME"
@@ -25,33 +25,38 @@ VIAddVersionKey "FileDescription" "Cree IME isolated installation candidate"
 !insertmacro MUI_LANGUAGE "SimpChinese"
 
 Function .onInit
-  ; Explicit VM-only gate until coexistence, runtime and rollback are tested.
-  ${GetParameters} $R0
-  ClearErrors
-  ${GetOptions} $R0 "/CREE-TEST" $R1
-  IfErrors blocked
+  ; Beta: ordinary double-click installation, with the same isolation checks.
   ${IfNot} ${IsNativeAMD64}
-    Goto blocked
+    Goto incompatible
   ${EndIf}
   ${IfNot} ${AtLeastWin10}
-    Goto blocked
+    Goto incompatible
   ${EndIf}
   StrCpy $INSTDIR "$PROGRAMFILES64\Cree IME"
   SetRegView 32
   ReadRegStr $R0 HKLM "${PRODUCTKEY}" "WeaselRoot"
-  StrCmp $R0 "" 0 blocked
+  StrCmp $R0 "" 0 existing
   ReadRegStr $R0 HKLM "${UNINSTALLKEY}" "UninstallString"
-  StrCmp $R0 "" 0 blocked
+  StrCmp $R0 "" 0 existing
   SetRegView 64
+  ReadRegStr $R0 HKLM "${PRODUCTKEY}" "WeaselRoot"
+  StrCmp $R0 "" 0 existing
   ReadRegStr $R0 HKLM "${UNINSTALLKEY}" "UninstallString"
-  StrCmp $R0 "" 0 blocked
-  IfFileExists "$INSTDIR" blocked
+  StrCmp $R0 "" 0 existing
+  IfFileExists "$INSTDIR" existing
   IfSilent allowed
-  MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "Experimental build. Use only in a disposable Windows VM." IDOK allowed
-blocked:
+  MessageBox MB_OKCANCEL|MB_ICONINFORMATION "Cree IME V0.03 测试版，支持 Windows 10/11 x64。可与小狼毫共存。实际打字及 Typora 兼容性尚待验证。建议先备份重要输入法数据。继续安装？" IDOK allowed
+  SetErrorLevel 3
+  Abort
+incompatible:
   SetErrorLevel 2
   IfSilent +2
-  MessageBox MB_OK|MB_ICONSTOP "Blocked: this candidate requires a clean Cree IME installation, Windows x64 and /CREE-TEST."
+  MessageBox MB_OK|MB_ICONSTOP "此版本仅支持 Windows 10/11 x64。"
+  Abort
+existing:
+  SetErrorLevel 2
+  IfSilent +2
+  MessageBox MB_OK|MB_ICONSTOP "检测到已有 Cree IME 安装或残留目录。请先正常卸载旧版；不会覆盖现有安装。"
   Abort
 allowed:
 FunctionEnd
@@ -79,7 +84,7 @@ Section "Cree IME"
   ; Write a recoverable uninstall entry before registering native components.
   SetRegView 64
   WriteUninstaller "$INSTDIR\uninstall.exe"
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.03 VM test"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.03 Beta"
   WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.03"
   WriteRegStr HKLM "${UNINSTALLKEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
   WriteRegStr HKLM "${UNINSTALLKEY}" "InstallLocation" "$INSTDIR"
@@ -110,7 +115,7 @@ Section "Cree IME"
 failed:
   SetErrorLevel 1
   IfSilent +2
-  MessageBox MB_OK|MB_ICONSTOP "Registration or deployment failed. Use the Cree IME uninstall entry to clean up this candidate."
+  MessageBox MB_OK|MB_ICONSTOP "注册或部署失败。请通过系统应用列表中的 Cree IME 卸载项进行清理。"
   Abort
 done:
 SectionEnd
