@@ -2,7 +2,7 @@
 import {Monitor,Sun,Moon,RefreshCw,Star} from 'lucide-vue-next'
 import {useUI,type Theme} from '../stores/ui'
 import {act,busy,status,isNative,error} from '../services/native'
-import {computed,ref,onMounted} from 'vue'
+import {computed,ref,onMounted,onBeforeUnmount,nextTick} from 'vue'
 import {invoke} from '@tauri-apps/api/core'
 import CreeSelect from '../components/CreeSelect.vue'
 const ui=useUI()
@@ -12,6 +12,11 @@ const favorite=ref<string[]>([])
 try{const saved=JSON.parse(localStorage.getItem('cree-font-favorites')??'[]');if(Array.isArray(saved))favorite.value=saved.filter(x=>typeof x==='string')}catch{}
 const sample=ref<'light'|'dark'>('light')
 const detailed=ref(false)
+const fit=ref<HTMLElement|null>(null),intrinsic=ref<HTMLElement|null>(null),scale=ref(1),previewHeight=ref(60)
+let observer:ResizeObserver|undefined
+function measure(){if(!fit.value||!intrinsic.value)return;const w=intrinsic.value.offsetWidth,h=intrinsic.value.offsetHeight;if(!w||!h)return;scale.value=Math.min(1,Math.max(0.01,(fit.value.clientWidth-24)/w));previewHeight.value=Math.ceil(h*scale.value)+24}
+onMounted(async()=>{await nextTick();observer=new ResizeObserver(measure);if(fit.value)observer.observe(fit.value);if(intrinsic.value)observer.observe(intrinsic.value);measure()})
+onBeforeUnmount(()=>observer?.disconnect())
 const disabled=computed(()=>!isNative||busy.value||!status.value)
 onMounted(async()=>{if(!isNative)return;try{fonts.value=[...new Set([...fonts.value,...await invoke<string[]>('system_fonts')])]}catch(e){error.value=String(e)}})
 const fontOptions=computed(()=>[...new Set([...favorite.value,...fonts.value,status.value?.font_face??'',status.value?.label_font_face??'',status.value?.comment_font_face??''].filter(Boolean))].map(x=>({label:x,value:x})))
@@ -21,7 +26,7 @@ const sliders=[{key:'font_point',label:'候选字号',min:8,max:36,def:13},{key:
 </script><template><section class="page"><div class="page-heading"><h1>外观</h1><button class="primary" :disabled="disabled" @click="act('deploy')"><RefreshCw :size="15"/>应用</button></div>
 <h2 class="section-label">设置界面</h2><div class="panel"><div class="setting"><span>主题</span><div class="segment"><button v-for="t in themes" :key="t.id" :class="{selected:ui.theme===t.id}" @click="ui.setTheme(t.id as Theme)"><component :is="t.icon" :size="16"/>{{t.label}}</button></div></div></div>
 <h2 class="section-label">候选栏</h2><div class="panel preview-panel"><div class="setting"><span>预览</span><div class="segment"><button :class="{selected:sample==='light'}" @click="sample='light'">浅色</button><button :class="{selected:sample==='dark'}" @click="sample='dark'">深色</button></div></div>
-<div class="candidate-stage" :data-preview="sample"><div class="candidate" :class="{vertical:status&&!status.horizontal}" :style="{fontFamily:status?.font_face,fontSize:(status?.font_point??13)+'pt',borderRadius:(status?.corner_radius??14)+'px',gap:(status?.candidate_spacing??14)+'px',padding:(status?.margin_y??8)+'px '+(status?.margin_x??10)+'px',boxShadow:'0 3px '+(status?.shadow_radius??8)+'px #0003'}"><span v-for="(word,i) in ['你好','拟好','你号','泥好','尼好','你毫','你豪','你好呀','你好吗'].slice(0,status?.page_size??6)" :key="i" :class="{chosen:i===0}" :style="{borderRadius:(status?.round_corner??8)+'px'}"><small :style="{fontFamily:status?.label_font_face,fontSize:(status?.label_font_point??10)+'pt'}">{{i+1}}</small>{{word}}</span></div><small :style="{fontFamily:status?.comment_font_face,fontSize:(status?.comment_font_point??10)+'pt'}">ni hao</small></div>
+<div class="candidate-stage" :data-preview="sample"><div ref="fit" class="candidate-fit" :style="{height:previewHeight+'px'}"><div ref="intrinsic" class="candidate-intrinsic" :style="{transform:'translateX(-50%) scale('+scale+')'}"><div class="candidate" :class="{vertical:status&&!status.horizontal}" :style="{fontFamily:status?.font_face,fontSize:(status?.font_point??13)+'pt',borderRadius:(status?.corner_radius??14)+'px',gap:(status?.candidate_spacing??14)+'px',padding:(status?.margin_y??8)+'px '+(status?.margin_x??10)+'px',boxShadow:'0 3px '+(status?.shadow_radius??8)+'px #0003'}"><span v-for="(word,i) in ['你好','拟好','你号','泥好','尼好','你毫','你豪','你好呀','你好吗'].slice(0,status?.page_size??6)" :key="i" :class="{chosen:i===0}" :style="{borderRadius:(status?.round_corner??8)+'px'}"><small :style="{fontFamily:status?.label_font_face,fontSize:(status?.label_font_point??10)+'pt'}">{{i+1}}</small>{{word}}</span></div></div></div><small class="candidate-code" :style="{fontFamily:status?.comment_font_face,fontSize:(status?.comment_font_point??10)+'pt'}">ni hao</small></div>
 <div class="setting"><span>候选排列</span><div class="segment"><button :disabled="disabled" :class="{selected:status?.horizontal}" @click="act('set_horizontal',{value:true},'已保存，请应用部署')">横排</button><button :disabled="disabled" :class="{selected:status&&!status.horizontal}" @click="act('set_horizontal',{value:false},'已保存，请应用部署')">竖排</button></div></div>
 <div class="setting"><span>候选数量</span><CreeSelect :model-value="status?.page_size??6" :options="Array.from({length:9},(_,i)=>({label:String(i+1),value:i+1}))" :disabled="disabled" label="候选数量" @update:model-value="act('set_page_size',{value:Number($event)},'已保存，请应用部署')"/></div>
 <div class="setting"><span>候选字体</span><div class="row-actions"><CreeSelect :model-value="status?.font_face??'Microsoft YaHei UI'" :options="fontOptions" :disabled="disabled" searchable label="候选字体" @update:model-value="save('font_face',String($event))"/><button class="icon-button" title="收藏字体" :class="{selected:favorite.includes(status?.font_face??'')}" @click="star"><Star :size="17"/></button></div></div>

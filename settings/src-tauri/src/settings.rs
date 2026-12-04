@@ -345,6 +345,7 @@ pub fn ci_config_test()->Result<(),String>{
       verify_deployed(&user)
     };
     verify_grave(&user)?;
+    crate::lexicon::ci_preview_test()?;
     crate::lexicon::ci_add_word()?;
     crate::lexicon::set_learning(true)?;
     set_app_rule("notepad++.exe".into(),false)?;

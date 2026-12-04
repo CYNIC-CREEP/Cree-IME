@@ -9,8 +9,8 @@ function Run([string]$exe,[int]$want=0){
   if(!$p.WaitForExit(420000)){$p.Kill($true);throw "Installer timeout: $exe"}
   if($p.ExitCode -ne $want){throw "$exe exit $($p.ExitCode), expected $want"}
 }
-Run (Join-Path $root 'upgrade-old/Cree-IME-V0.07-Setup.exe')
-if((Get-ItemProperty $key).DisplayVersion -ne 'V0.07'){throw 'Wrong old version'}
+Run (Join-Path $root 'upgrade-old/Cree-IME-V0.08-Setup.exe')
+if((Get-ItemProperty $key).DisplayVersion -ne 'V0.08'){throw 'Wrong old version'}
 $marker=Join-Path $data 'upgrade-test-marker.txt'
 Set-Content -LiteralPath $marker 'preserve original user data'
 $custom=Join-Path $data 'weasel.custom.yaml'
@@ -27,13 +27,14 @@ name: cree_personal
 version: "1"
 sort: by_weight
 ...
+你好	nǐ hǎo	100
 '@ | Set-Content -LiteralPath $personal -Encoding utf8
 $personalHash=(Get-FileHash -LiteralPath $personal).Hash
 $oldServer=Start-Process -FilePath (Join-Path $dir 'CreeIMEServer.exe') -PassThru
 Start-Sleep -Seconds 3
 if($oldServer.HasExited){throw 'Old service exited'}
-Run (Join-Path $root 'upgrade-new/Cree-IME-V0.08-Setup.exe')
-if((Get-ItemProperty $key).DisplayVersion -ne 'V0.08'){throw 'Upgrade version mismatch'}
+Run (Join-Path $root 'upgrade-new/Cree-IME-V0.09-Setup.exe')
+if((Get-ItemProperty $key).DisplayVersion -ne 'V0.09'){throw 'Upgrade version mismatch'}
 if((Get-Content -LiteralPath $marker -Raw).Trim() -ne 'preserve original user data'){throw 'User data not preserved'}
 if((Get-FileHash -LiteralPath $custom).Hash -ne $customHash){throw 'User configuration changed during upgrade'}
 if((Get-FileHash -LiteralPath $personal).Hash -ne $personalHash){throw 'Personal dictionary changed during upgrade'}
@@ -45,5 +46,5 @@ $desktop=[Environment]::GetFolderPath('CommonDesktopDirectory')
 if(!(Test-Path (Join-Path $desktop 'Cree IME.lnk'))){throw 'Desktop shortcut missing'}
 $check=Start-Process -FilePath (Join-Path $dir 'CreeIMESettings.exe') -ArgumentList '--ci-verify-upgrade' -PassThru
 if(!$check.WaitForExit(30000) -or $check.ExitCode -ne 0){throw 'Upgraded deployed settings or grave key mapping mismatch'}
-Run (Join-Path $root 'upgrade-new/Cree-IME-V0.08-Setup.exe') 2
-Write-Host 'PASS: V0.07 to V0.08 upgrade, data and backup marker preserved, duplicate install refused'
+Run (Join-Path $root 'upgrade-new/Cree-IME-V0.09-Setup.exe') 2
+Write-Host 'PASS: V0.08 to V0.09 upgrade, data and backup marker preserved, duplicate install refused'

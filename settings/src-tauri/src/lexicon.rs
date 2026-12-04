@@ -131,28 +131,67 @@ pub fn model_info()->Result<ModelInfo,String>{
  let(_,u)=platform::paths()?;let p=u.join(MODEL);let bytes=if p.exists(){plain(&p,false)?;fs::metadata(&p).map_err(err)?.len()}else{0};
  Ok(ModelInfo{present:p.exists(),bytes,expected_bytes:MODEL_SIZE,sha256:MODEL_SHA.into()})
 }
-fn check_model(p:&Path)->Result<(),String>{
+fn check_model(p:&Path)->Result<(),String>{check_model_with(p,||Ok(()))}
+fn check_model_with(p:&Path,mut check:impl FnMut()->Result<(),String>)->Result<(),String>{
  plain(p,false)?;if fs::metadata(p).map_err(err)?.len()!=MODEL_SIZE{return Err("模型大小与已固定的官方版本不符".into())}
  let mut h=Sha256::new();let mut f=fs::File::open(p).map_err(err)?;let mut buf=vec![0;1024*1024];
- loop{let n=f.read(&mut buf).map_err(err)?;if n==0{break}h.update(&buf[..n]);}
+ loop{check()?;let n=f.read(&mut buf).map_err(err)?;if n==0{break}h.update(&buf[..n]);}
+ check()?;
  if format!("{:x}",h.finalize())!=MODEL_SHA{return Err("SHA256 不匹配：上游可能已更新，暂不安装".into())}Ok(())
 }
-fn finish_model(t:tempfile::NamedTempFile,user:&Path)->Result<(),String>{
- check_model(t.path())?;t.as_file().sync_all().map_err(err)?;
- t.persist_noclobber(user.join(MODEL)).map_err(err)?;Ok(())
+// Transfers own their progress and cancellation state, not the configuration lock.
+#[derive(Serialize,Clone,Copy)]
+pub struct ModelProgress{phase:&'static str,bytes:u64,total:u64,cancel_requested:bool}
+static TRANSFER:std::sync::Mutex<ModelProgress>=std::sync::Mutex::new(ModelProgress{phase:"idle",bytes:0,total:MODEL_SIZE,cancel_requested:false});
+fn active_phase(p:&str)->bool{matches!(p,"downloading"|"verifying"|"installing"|"importing")}
+#[tauri::command]
+pub fn model_progress()->ModelProgress{*TRANSFER.lock().unwrap_or_else(|e|e.into_inner())}
+pub fn model_active()->bool{active_phase(model_progress().phase)}
+struct TransferGuard{finished:std::cell::Cell<bool>}
+impl TransferGuard{
+ fn begin(phase:&'static str)->Result<Self,String>{
+   let mut p=TRANSFER.lock().map_err(err)?;
+   if active_phase(p.phase){return Err("已有模型任务正在运行".into())}
+   *p=ModelProgress{phase,bytes:0,total:MODEL_SIZE,cancel_requested:false};Ok(Self{finished:std::cell::Cell::new(false)})
+ }
+ fn update(&self,phase:&'static str,bytes:u64)->Result<(),String>{
+   let mut p=TRANSFER.lock().map_err(err)?;
+   if p.cancel_requested{return Err("下载已取消".into())}
+   p.phase=phase;p.bytes=bytes.min(MODEL_SIZE);Ok(())
+ }
+ fn check(&self)->Result<(),String>{if model_progress().cancel_requested{Err("下载已取消".into())}else{Ok(())}}
+ fn finish(&self){let mut p=TRANSFER.lock().unwrap_or_else(|e|e.into_inner());self.finished.set(true);p.phase="complete";p.bytes=MODEL_SIZE;}
+}
+impl Drop for TransferGuard{
+ fn drop(&mut self){if self.finished.get(){return}let mut p=TRANSFER.lock().unwrap_or_else(|e|e.into_inner());if active_phase(p.phase){p.phase=if p.cancel_requested{"cancelled"}else{"failed"};}}
+}
+#[tauri::command]
+pub fn cancel_model()->Result<(),String>{
+ let mut p=TRANSFER.lock().map_err(err)?;
+ if matches!(p.phase,"downloading"|"verifying"){p.cancel_requested=true;Ok(())}else{Err("当前阶段不可取消".into())}
+}
+fn install_verified(path:tempfile::TempPath,user:&Path,guard:&TransferGuard)->Result<(),String>{
+ let _lock=WRITE_LOCK.lock().map_err(err)?;
+ guard.update("installing",MODEL_SIZE)?;
+ plain(user,true)?;
+ fs::OpenOptions::new().write(true).open(&path).map_err(err)?.sync_all().map_err(err)?;
+ path.persist_noclobber(user.join(MODEL)).map_err(err)?;
+ guard.finish();Ok(())
 }
 #[tauri::command]
 pub async fn import_model()->Result<bool,String>{
  #[cfg(windows)] {
    let Some(f)=rfd::AsyncFileDialog::new().add_filter("万象 LTS 模型",&["gram"]).pick_file().await else{return Ok(false)};
+   let guard=TransferGuard::begin("importing")?;
    let path=f.path().to_path_buf();
    tauri::async_runtime::spawn_blocking(move||{
-     let _lock=WRITE_LOCK.lock().map_err(err)?;let(_,u)=platform::paths()?;plain(&u,true)?;
+     let(_,u)=platform::paths()?;plain(&u,true)?;
      if u.join(MODEL).exists(){return Err("已有语法模型，不自动覆盖".into())}
      check_model(&path)?;
      let mut t=tempfile::NamedTempFile::new_in(&u).map_err(err)?;
      std::io::copy(&mut fs::File::open(path).map_err(err)?.take(MODEL_SIZE+1),t.as_file_mut()).map_err(err)?;
-     finish_model(t,&u)?;Ok(true)
+     check_model(t.path())?;
+     install_verified(t.into_temp_path(),&u,&guard)?;Ok(true)
    }).await.map_err(err)?
  }
  #[cfg(not(windows))] {Err("此平台暂不支持".into())}
@@ -160,23 +199,79 @@ pub async fn import_model()->Result<bool,String>{
 #[tauri::command]
 pub async fn download_model()->Result<(),String>{
  #[cfg(windows)] {
-   tauri::async_runtime::spawn_blocking(||{
-     use std::os::windows::process::CommandExt;
-     let _lock=WRITE_LOCK.lock().map_err(err)?;let(_,u)=platform::paths()?;plain(&u,true)?;
+   let guard=TransferGuard::begin("downloading")?;
+   tauri::async_runtime::spawn_blocking(move||{
+     use std::{os::windows::process::CommandExt,process::Stdio,time::Duration};
+     let(_,u)=platform::paths()?;plain(&u,true)?;
      if u.join(MODEL).exists(){return Err("已有语法模型，不自动覆盖".into())}
-     let t=tempfile::NamedTempFile::new_in(&u).map_err(err)?;
-     // Use a separate path owned by this temporary file. curl is from System32,
-     // not PATH; URL is fixed, HTTPS only, and full hash is checked before install.
-     let path=t.into_temp_path();
+     let path=tempfile::NamedTempFile::new_in(&u).map_err(err)?.into_temp_path();
      let sys=PathBuf::from(std::env::var_os("SystemRoot").ok_or("SystemRoot 不存在")?).join("System32/curl.exe");
-     let p=Command::new(sys).creation_flags(0x08000000).args(["-q","-fL","--proto","=https","--proto-redir","=https","--connect-timeout","20","--max-time","1200","--max-filesize","382250028","-o"]).arg(path.as_os_str()).arg(MODEL_URL).status().map_err(err)?;
-     if !p.success(){return Err(format!("下载失败：{p}"))}
-     check_model(&path)?;
-     fs::OpenOptions::new().write(true).open(&path).map_err(err)?.sync_all().map_err(err)?;
-     path.persist_noclobber(u.join(MODEL)).map_err(err)?;Ok(())
+     guard.check()?;
+     let mut child=Command::new(sys).creation_flags(0x08000000).args(["-q","-fL","--proto","=https","--proto-redir","=https","--connect-timeout","20","--max-time","1200","--speed-limit","1","--speed-time","30","--max-filesize","382250028","-o"]).arg(path.as_os_str()).arg(MODEL_URL).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(err)?;
+     let transfer=(||->Result<(),String>{
+       loop{
+         let bytes=fs::metadata(&path).map_err(err)?.len();
+         guard.update("downloading",bytes)?;
+         if bytes>MODEL_SIZE{return Err("模型文件超出限制".into())}
+         if let Some(status)=child.try_wait().map_err(err)?{
+           if !status.success(){return Err(format!("下载失败：{status}"))}break;
+         }
+         std::thread::sleep(Duration::from_millis(150));
+       }Ok(())
+     })();
+     if let Err(e)=transfer{let _=child.kill();let _=child.wait();return Err(e)}
+     guard.update("verifying",MODEL_SIZE)?;
+     check_model_with(&path,||guard.check())?;
+     install_verified(path,&u,&guard)
    }).await.map_err(err)?
  }
  #[cfg(not(windows))] {Err("此平台暂不支持".into())}
+}
+// The manifest is the allowlist; never accept arbitrary paths from the WebView.
+fn valid_dict_name(name:&str)->bool{
+ !name.is_empty() && name.ends_with(".dict.yaml") && !name.contains(['\\',':','\0']) &&
+ name.split('/').all(|p|!p.is_empty()&&p!="."&&p!=".."&&p.chars().all(|c|c.is_ascii_alphanumeric()||matches!(c,'_'|'-'|'.')))
+}
+fn dictionary_path(name:&str)->Result<(PathBuf,bool),String>{
+ if !valid_dict_name(name){return Err("无效词库路径".into())}
+ let(root,user)=platform::paths()?;
+ let m:serde_json::Value=serde_json::from_str(&fs::read_to_string(root.join("data/cree-manifest.json")).map_err(err)?).map_err(err)?;
+ if !m["files"].as_object().is_some_and(|x|x.contains_key(name)){return Err("词库不在安装清单内".into())}
+ if name==PERSONAL && user.join(PERSONAL).exists(){plain(&user,true)?;let p=user.join(PERSONAL);plain(&p,false)?;return Ok((p,true))}
+ plain(&root,true)?;let mut p=root.join("data");plain(&p,true)?;
+ let mut parts=name.split('/').peekable();
+ while let Some(part)=parts.next(){p.push(part);plain(&p,parts.peek().is_some())?;}
+ Ok((p,false))
+}
+#[derive(Serialize)]
+pub struct DictionaryPreview{file:String,bytes:u64,personal:bool,header:String,rows:Vec<Vec<String>>,limited:bool}
+fn sample_dictionary(path:&Path,name:String,personal:bool)->Result<DictionaryPreview,String>{
+ let bytes=fs::metadata(path).map_err(err)?.len();
+ let mut raw=Vec::new();fs::File::open(path).map_err(err)?.take(65537).read_to_end(&mut raw).map_err(err)?;
+ let mut limited=raw.len()>65536;if limited{raw.truncate(65536);if let Some(i)=raw.iter().rposition(|c|*c==b'\n'){raw.truncate(i+1)}else{raw.clear()}}
+ let content=String::from_utf8(raw).map_err(err)?;
+ let mut header=Vec::new();let mut rows=Vec::new();let mut in_data=false;
+ for line in content.trim_start_matches('\u{feff}').lines(){
+   if !in_data{if header.len()<40{header.push(line.chars().take(400).collect::<String>());}if line.trim()=="..."{in_data=true;}continue}
+   if line.trim().is_empty()||line.starts_with('#'){continue}
+   if rows.len()>=100{limited=true;break}
+   rows.push(line.split('\t').take(6).map(|v|v.chars().take(400).collect::<String>()).collect());
+ }
+ Ok(DictionaryPreview{file:name,bytes,personal,header:header.join("\n"),rows,limited})
+}
+#[tauri::command]
+pub async fn preview_dictionary(name:String)->Result<DictionaryPreview,String>{
+ tauri::async_runtime::spawn_blocking(move||{let(p,personal)=dictionary_path(&name)?;sample_dictionary(&p,name,personal)}).await.map_err(err)?
+}
+#[tauri::command]
+pub fn open_dictionary(name:String)->Result<(),String>{
+ #[cfg(windows)] {let(p,_)=dictionary_path(&name)?;let exe=PathBuf::from(std::env::var_os("SystemRoot").ok_or("SystemRoot 不存在")?).join("System32/notepad.exe");Command::new(exe).arg(p).spawn().map(|_|()).map_err(err)}
+ #[cfg(not(windows))] {let _=name;Err("此平台暂不支持".into())}
+}
+pub fn ci_preview_test()->Result<(),String>{
+ let(p,personal)=dictionary_path("cree_professional.dict.yaml")?;
+ let sample=sample_dictionary(&p,"cree_professional.dict.yaml".into(),personal)?;
+ if sample.rows.is_empty()||sample.rows.len()>100||dictionary_path("../default.dict.yaml").is_ok(){return Err("词库预览校验失败".into())}Ok(())
 }
 #[tauri::command]
 pub fn open_model_source()->Result<(),String>{
@@ -223,6 +318,9 @@ mod tests{
  #[test]fn import_validation(){let s=BTreeSet::from(["nǐ".into(),"hǎo".into()]);
  let(r,d)=parse("你好\tnǐ hǎo\t100\n你好\tnǐ hǎo\t200",&s).unwrap();assert_eq!((r.len(),d,r[0].weight),(1,1,100));
  assert!(parse("你好\tni hao\t100",&s).is_err());assert!(parse("你好\tnǐ\t100",&s).is_err());assert!(parse("---\nname: bad",&s).is_err());}
+ #[test]fn transfer_cancel_and_exclusion(){let g=TransferGuard::begin("downloading").unwrap();assert!(TransferGuard::begin("importing").is_err());{let lock=WRITE_LOCK.lock().unwrap();drop(lock);}g.update("downloading",123).unwrap();assert_eq!(model_progress().bytes,123);cancel_model().unwrap();assert!(g.update("verifying",MODEL_SIZE).is_err());drop(g);assert_eq!(model_progress().phase,"cancelled");let finished=TransferGuard::begin("downloading").unwrap();finished.finish();let next=TransferGuard::begin("downloading").unwrap();drop(finished);assert_eq!(model_progress().phase,"downloading");drop(next);}
+ #[test]fn dict_path_validation(){for n in ["../x.dict.yaml","/x.dict.yaml","dicts/../x.dict.yaml","C:/x.dict.yaml","dicts\\x.dict.yaml","x.dict.yaml:foo"]{assert!(!valid_dict_name(n));}assert!(valid_dict_name("dicts/zi.dict.yaml"));}
+ #[test]fn bounded_preview(){let mut t=tempfile::NamedTempFile::new().unwrap();write!(t,"---\nname: demo\n...\n").unwrap();for _ in 0..120{writeln!(t,"你好\tnǐ hǎo\t100").unwrap();}let p=sample_dictionary(t.path(),"demo.dict.yaml".into(),false).unwrap();assert_eq!(p.rows.len(),100);assert!(p.limited);assert_eq!(p.rows[0][0],"你好");}
  #[test]fn model_rejects_wrong_size(){let f=tempfile::NamedTempFile::new().unwrap();assert!(check_model(f.path()).is_err());}
 }
 

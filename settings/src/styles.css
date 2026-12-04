@@ -18,3 +18,30 @@ main{padding:36px clamp(20px,5vw,60px) 72px}.page{max-width:790px}.page h1{font-
 @media(max-width:680px){main{padding:26px 16px 66px}.panel{padding-inline:15px}.setting{min-height:60px;gap:10px;flex-wrap:wrap}.select-trigger{max-width:200px}.help-tip .tip-content{left:auto;right:-40px}.page-heading{gap:8px}.segment button{padding:8px}.range-control{width:45%}}
 
 .select-menu.upward{top:auto;bottom:calc(100% + 6px);transform-origin:bottom right}
+
+/* V0.09: wheel/keyboard scrolling without intrusive sidebar/page bars. */
+html,body,.shell{max-width:100%;overflow:hidden}
+aside{min-height:0;gap:22px}aside nav{flex:1;min-width:0;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;padding:3px 2px}
+aside nav::-webkit-scrollbar,main::-webkit-scrollbar{display:none}
+main{overflow-y:auto;overflow-x:hidden;scrollbar-width:none}
+aside nav button{flex-shrink:0;min-width:0;width:100%}aside nav button:hover{transform:none}aside nav button span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+aside .collapse{flex-shrink:0}
+.page,.panel,.setting,.phrase-row,.phrase-value,.row-actions,.field-label{min-width:0}
+.phrase-value,.process-list,.dict-sample,.dict-header{overflow-x:hidden;overflow-wrap:anywhere}
+.select-menu{width:max-content;max-width:min(300px,70vw);min-width:0}
+.select-options{overflow-x:hidden;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.select-options button{min-width:0;max-width:100%;flex-shrink:0;width:100%}
+.select-options button:hover{transform:none}.select-options button span{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.select-options:not(.font-options){scrollbar-width:none}.select-options:not(.font-options)::-webkit-scrollbar{display:none}
+.font-options::-webkit-scrollbar{width:6px;height:0}.font-options::-webkit-scrollbar-thumb{background:var(--line);border-radius:99px}
+.candidate-stage{overflow:hidden}.candidate-fit{position:relative;width:100%;min-width:0}.candidate-intrinsic{position:absolute;left:50%;top:12px;width:max-content;transform-origin:top center}
+.candidate-stage .candidate{display:flex;width:max-content;max-width:none;flex-wrap:nowrap;margin:0;white-space:nowrap}
+.candidate-stage .candidate span{white-space:nowrap;flex-shrink:0;align-items:center;line-height:1.4}.candidate-stage .candidate.vertical{flex-direction:column;align-items:stretch}.candidate-code{display:block;white-space:nowrap;margin-top:5px;line-height:1.5}
+.file-list{gap:4px}.dict-file{display:flex;align-items:center;gap:12px;text-align:left;width:100%;padding:10px 8px;min-width:0;border-radius:16px}
+.dict-file>span{flex:1;min-width:0}.dict-file strong,.dict-file small{display:block;overflow-wrap:anywhere}.dict-file strong{font-weight:500}.dict-file svg{flex:none;color:var(--muted)}.dict-file:hover{transform:none}
+.transfer-panel{padding:16px 0;display:grid;gap:12px}.transfer-meta{display:flex;align-items:center;justify-content:space-between;gap:10px}.transfer-panel progress{display:block;width:100%;height:8px;appearance:none;border:0;border-radius:999px;overflow:hidden;background:var(--line)}.transfer-panel progress::-webkit-progress-bar{background:var(--line);border-radius:999px}.transfer-panel progress::-webkit-progress-value{background:var(--accent);border-radius:999px;transition:width .2s}.transfer-panel progress::-moz-progress-bar{background:var(--accent)}
+.dict-dialog{width:min(620px,calc(100vw - 32px));max-height:calc(100vh - 40px);border:1px solid var(--line);border-radius:24px;padding:24px;background:var(--paper);color:var(--ink);box-shadow:0 16px 60px #0003;margin:auto;overflow-x:hidden;overflow-y:auto}
+.dict-dialog::backdrop{background:#10182055}.dialog-heading,.dialog-meta{display:flex;align-items:center;justify-content:space-between;gap:12px}.dialog-heading h2{font-size:20px;font-weight:650;margin:0}.dialog-heading>div{min-width:0;overflow-wrap:anywhere}.dialog-meta{margin:12px 0}.dict-header{white-space:pre-wrap;font-size:12px;background:var(--bg);padding:12px;border-radius:12px;max-height:160px;overflow-y:auto}
+.dict-sample{max-height:46vh;overflow-y:auto;margin:8px 0 12px}.dict-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) minmax(0,.45fr);gap:8px;padding:9px 0;border-bottom:1px solid var(--line);font-size:13px}.dict-row span{min-width:0;overflow-wrap:anywhere}.dict-row span:nth-child(n+2){color:var(--muted)}
+
+.sidebar-task{display:flex;align-items:center;justify-content:center;gap:8px;flex:none;padding:8px;border-radius:999px;background:var(--selected);color:var(--accent);font-size:12px}.sidebar-task:hover{transform:none}
