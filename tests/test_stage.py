@@ -51,4 +51,20 @@ class Stage(unittest.TestCase):
   b=(R/'weasel/build.bat').read_text(encoding='utf-8-sig'); self.assertNotIn('output\\weaselserver.exe /q',b.lower()); self.assertIn('stage_data.py',b)
   self.assertNotIn('win_sparkle_init()', (R/'weasel/WeaselServer/WeaselServerApp.cpp').read_text(encoding='utf-8-sig'))
   self.assertNotIn('win_sparkle_check_update_with_ui()', (R/'weasel/WeaselServer/WeaselServerApp.h').read_text(encoding='utf-8-sig'))
+ def test_cree_identity(self):
+  root=R/'weasel'
+  a=(root/'WeaselTSF/Globals.cpp').read_text(encoding='utf-8-sig').lower()
+  b=(root/'WeaselSetup/imesetup.cpp').read_text(encoding='utf-8-sig').lower()
+  for x in ('e2390ac5','a9f405e1'):
+   self.assertIn(x,a); self.assertIn(x,b)
+  for x in ('a3f4cded','3d02cab6'):
+   self.assertNotIn(x,a); self.assertNotIn(x,b)
+  self.assertIn(r'\\creeime.dll',b)
+  self.assertIn(r'Software\\CreeIME\\InputMethod',(root/'include/WeaselConstants.h').read_text(encoding='utf-8-sig'))
+  self.assertIn('CreeIMENamedPipe',(root/'include/WeaselIPC.h').read_text(encoding='utf-8-sig'))
+  n=(root/'output/install-cree.nsi').read_text(encoding='utf-8-sig')
+  self.assertIn('/CREE-TEST',n)
+  self.assertIn('File /r "cree-data\\*.*"',n)
+  self.assertNotIn(r'Software\Rime',n)
+  self.assertNotIn(r'RMDir /r "$APPDATA',n)
 if __name__=='__main__': unittest.main(verbosity=2)

@@ -8,34 +8,34 @@
 #include <WeaselUtility.h>
 #include "InstallOptionsDlg.h"
 
-// {A3F4CDED-B1E9-41EE-9CA6-7B4D0DE6CB0A}
+// {E2390AC5-899F-4F8C-9D15-B3F780B6A127}
 static const GUID c_clsidTextService = {
-    0xa3f4cded,
-    0xb1e9,
-    0x41ee,
-    {0x9c, 0xa6, 0x7b, 0x4d, 0xd, 0xe6, 0xcb, 0xa}};
+    0xe2390ac5,
+    0x899f,
+    0x4f8c,
+    {0x9d, 0x15, 0xb3, 0xf7, 0x80, 0xb6, 0xa1, 0x27}};
 
-// {3D02CAB6-2B8E-4781-BA20-1C9267529467}
+// {A9F405E1-6325-4B2D-87AF-BA2981D4E730}
 static const GUID c_guidProfile = {
-    0x3d02cab6,
-    0x2b8e,
-    0x4781,
-    {0xba, 0x20, 0x1c, 0x92, 0x67, 0x52, 0x94, 0x67}};
+    0xa9f405e1,
+    0x6325,
+    0x4b2d,
+    {0x87, 0xaf, 0xba, 0x29, 0x81, 0xd4, 0xe7, 0x30}};
 
 // if in the future, option hant is extended, maybe a function to generate this
 // info is required
 #define PSZTITLE_HANS                                                     \
-  L"0804:{A3F4CDED-B1E9-41EE-9CA6-7B4D0DE6CB0A}{3D02CAB6-2B8E-4781-BA20-" \
-  L"1C9267529467}"
+  L"0804:{E2390AC5-899F-4F8C-9D15-B3F780B6A127}{A9F405E1-6325-4B2D-87AF-" \
+  L"BA2981D4E730}"
 #define PSZTITLE_HANT                                                     \
-  L"0404:{A3F4CDED-B1E9-41EE-9CA6-7B4D0DE6CB0A}{3D02CAB6-2B8E-4781-BA20-" \
-  L"1C9267529467}"
+  L"0404:{E2390AC5-899F-4F8C-9D15-B3F780B6A127}{A9F405E1-6325-4B2D-87AF-" \
+  L"BA2981D4E730}"
 #define ILOT_UNINSTALL 0x00000001
 typedef HRESULT(WINAPI* PTF_INSTALLLAYOUTORTIP)(LPCWSTR psz, DWORD dwFlags);
 
 #define WEASEL_WER_KEY                            \
   L"SOFTWARE\\Microsoft\\Windows\\Windows Error " \
-  L"Reporting\\LocalDumps\\WeaselServer.exe"
+  L"Reporting\\LocalDumps\\CreeIMEServer.exe"
 
 BOOL copy_file(const std::wstring& src, const std::wstring& dest) {
   BOOL ret = CopyFile(src.c_str(), dest.c_str(), FALSE);
@@ -136,7 +136,7 @@ int install_ime_file(std::wstring& srcPath,
   srcPath = std::wstring(drive) + dir + srcFileName;
 
   GetSystemDirectoryW(path, _countof(path));
-  std::wstring destPath = std::wstring(path) + L"\\weasel" + ext;
+  std::wstring destPath = std::wstring(path) + L"\\creeime" + ext;
 
   int retval = 0;
   // 复制 .dll/.ime 到系统目录
@@ -168,7 +168,7 @@ int install_ime_file(std::wstring& srcPath,
         std::wstring srcPathARM32 = srcPath;
         ireplace_last(srcPathARM32, ext, L"ARM" + ext);
 
-        std::wstring destPathARM32 = std::wstring(sysarm32) + L"\\weasel" + ext;
+        std::wstring destPathARM32 = std::wstring(sysarm32) + L"\\creeime" + ext;
         if (!copy_file(srcPathARM32, destPathARM32)) {
           MSG_NOT_SILENT_ID_CAP(silent, destPathARM32.c_str(),
                                 IDS_STR_INSTALL_FAILED, MB_ICONERROR | MB_OK);
@@ -232,7 +232,7 @@ int uninstall_ime_file(const std::wstring& ext,
   WCHAR path[MAX_PATH];
   GetSystemDirectoryW(path, _countof(path));
   std::wstring imePath(path);
-  imePath += L"\\weasel" + ext;
+  imePath += L"\\creeime" + ext;
   retval += func(imePath, false, false, false, false, silent);
   delete_file(imePath);
   if (is_wow64()) {
@@ -247,7 +247,7 @@ int uninstall_ime_file(const std::wstring& ext,
     if (is_arm64_machine()) {
       WCHAR sysarm32[MAX_PATH];
       if (get_wow_arm32_system_dir(sysarm32, _countof(sysarm32)) > 0) {
-        std::wstring imePathARM32 = std::wstring(sysarm32) + L"\\weasel" + ext;
+        std::wstring imePathARM32 = std::wstring(sysarm32) + L"\\creeime" + ext;
         retval += func(imePathARM32, false, true, true, false, silent);
         delete_file(imePathARM32);
       }
@@ -305,8 +305,8 @@ int register_ime(const std::wstring& ime_path,
             DWORD type = 0;
             ret = RegQueryValueEx(hSubKey, L"Ime File", NULL, &type,
                                   (LPBYTE)imeFile, &len);
-            if (ret = ERROR_SUCCESS) {
-              if (_wcsicmp(imeFile, L"weasel.ime") == 0) {
+            if (ret == ERROR_SUCCESS) {
+              if (_wcsicmp(imeFile, L"creeime.ime") == 0) {
                 hKL = (HKL)k;  // already there
               }
             }
@@ -315,7 +315,7 @@ int register_ime(const std::wstring& ime_path,
             // found a spare number to register
             ret = RegCreateKey(hKey, hkl_str, &hSubKey);
             if (ret == ERROR_SUCCESS) {
-              const WCHAR ime_file[] = L"weasel.ime";
+              const WCHAR ime_file[] = L"creeime.ime";
               RegSetValueEx(hSubKey, L"Ime File", 0, REG_SZ, (LPBYTE)ime_file,
                             sizeof(ime_file));
               const WCHAR layout_file[] = L"kbdus.dll";
@@ -401,7 +401,7 @@ int register_ime(const std::wstring& ime_path,
         continue;
 
       // 小狼毫?
-      if (_wcsicmp(imeFile, L"weasel.ime") == 0) {
+      if (_wcsicmp(imeFile, L"creeime.ime") == 0) {
         DWORD value;
         swscanf_s(subKey, L"%x", &value);
         UnloadKeyboardLayout((HKL)value);
@@ -522,8 +522,12 @@ int register_text_service(const std::wstring& tsf_path,
   shExInfo.nShow = SW_SHOW;
   shExInfo.hInstApp = 0;
   if (ShellExecuteExW(&shExInfo)) {
-    WaitForSingleObject(shExInfo.hProcess, INFINITE);
+    const DWORD wait = WaitForSingleObject(shExInfo.hProcess, INFINITE);
+    DWORD code = 1;
+    const BOOL got = GetExitCodeProcess(shExInfo.hProcess, &code);
     CloseHandle(shExInfo.hProcess);
+    if (wait != WAIT_OBJECT_0 || !got || code != 0)
+      return 1;
   } else {
     WCHAR msg[100];
     CString str;
@@ -553,6 +557,9 @@ int install(bool hant, bool silent, bool old_ime_support) {
   retval += install_ime_file(ime_src_path, L".dll", hant, silent,
                              &register_text_service);
 
+  if (retval) return 1;
+  if (SetRegKeyValue(HKEY_CURRENT_USER, WEASEL_REG_KEY, L"Hant", (hant ? 1 : 0), REG_DWORD) != ERROR_SUCCESS) return 1;
+
   // 写注册表
   WCHAR drive[_MAX_DRIVE];
   WCHAR dir[_MAX_DIR];
@@ -568,7 +575,7 @@ int install(bool hant, bool silent, bool old_ime_support) {
     return 1;
   }
 
-  const std::wstring executable = L"WeaselServer.exe";
+  const std::wstring executable = L"CreeIMEServer.exe";
   ret = SetRegKeyValue(HKEY_LOCAL_MACHINE, WEASEL_REG_KEY, L"ServerExecutable",
                        executable.c_str(), REG_SZ);
   if (FAILED(HRESULT_FROM_WIN32(ret))) {
@@ -623,7 +630,7 @@ int uninstall(bool silent) {
   // 注销输入法
   int retval = 0;
 
-  const WCHAR KEY[] = L"Software\\Rime\\Weasel";
+  const WCHAR KEY[] = L"Software\\CreeIME\\InputMethod";
   HKEY hKey;
   LSTATUS ret = RegOpenKey(HKEY_CURRENT_USER, KEY, &hKey);
   if (ret == ERROR_SUCCESS) {
@@ -649,7 +656,10 @@ int uninstall(bool silent) {
     RegCloseKey(hKey);
   }
 
-  uninstall_ime_file(L".ime", silent, &register_ime);
+  WCHAR legacyPath[MAX_PATH] = {};
+  GetSystemDirectoryW(legacyPath, _countof(legacyPath));
+  if (GetFileAttributesW((std::wstring(legacyPath) + L"\\creeime.ime").c_str()) != INVALID_FILE_ATTRIBUTES)
+    retval += uninstall_ime_file(L".ime", silent, &register_ime);
   retval += uninstall_ime_file(L".dll", silent, &register_text_service);
 
   // 清除注册信息
@@ -658,7 +668,7 @@ int uninstall(bool silent) {
 
   // delete WER register,
   // "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\Windows Error
-  // Reporting\\LocalDumps\\WeaselServer.exe" no WOW64 redirect
+  // Reporting\\LocalDumps\\CreeIMEServer.exe" no WOW64 redirect
 
   auto flag_wow64 = is_wow64() ? KEY_WOW64_64KEY : 0;
   RegDeleteKeyEx(HKEY_LOCAL_MACHINE, WEASEL_WER_KEY, flag_wow64, 0);
@@ -675,7 +685,7 @@ bool has_installed() {
   WCHAR path[MAX_PATH];
   GetSystemDirectory(path, _countof(path));
   std::wstring sysPath(path);
-  DWORD attr = GetFileAttributesW((sysPath + L"\\weasel.dll").c_str());
+  DWORD attr = GetFileAttributesW((sysPath + L"\\creeime.dll").c_str());
   return (attr != INVALID_FILE_ATTRIBUTES &&
           !(attr & FILE_ATTRIBUTE_DIRECTORY));
 }

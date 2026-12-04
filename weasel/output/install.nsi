@@ -1,4 +1,5 @@
-﻿; weasel installation script
+﻿!error "Legacy shared-identity installer disabled; use install-cree.nsi"
+; weasel installation script
 !include FileFunc.nsh
 !include LogicLib.nsh
 !include MUI2.nsh

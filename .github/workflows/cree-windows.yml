@@ -50,6 +50,23 @@ jobs:
               if (!(Test-Path -LiteralPath $path -PathType Leaf) -or (Get-Item -LiteralPath $path).Length -eq 0) { throw "Missing native product: $path" }
             }
           } finally { Pop-Location }
+      - name: Build isolated VM-test installer
+        shell: pwsh
+        run: |
+          $nsis = Join-Path ${env:ProgramFiles(x86)} 'NSIS/Bin/makensis.exe'
+          if (!(Test-Path $nsis)) { throw 'NSIS not found' }
+          New-Item -ItemType Directory -Force weasel/output/archives | Out-Null
+          & $nsis weasel/output/install-cree.nsi
+          if ($LASTEXITCODE -ne 0) { throw 'NSIS build failed' }
+          $installer = 'weasel/output/archives/Cree-IME-V0.03-VM-test.exe'
+          if (!(Test-Path $installer -PathType Leaf)) { throw 'Installer missing' }
+          Get-FileHash $installer -Algorithm SHA256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cree-v003-VM-test-installer-${{ github.sha }}
+          path: weasel/output/archives/Cree-IME-V0.03-VM-test.exe
+          if-no-files-found: error
+          retention-days: 7
       - name: Collect compile-only artifacts
         if: success()
         shell: pwsh
