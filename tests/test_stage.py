@@ -5,7 +5,7 @@ R=Path(__file__).resolve().parents[1]; sys.path.insert(0,str(R/'scripts'))
 from stage_data import read, records, digest, OUT, BASE, PRESETS
 class Stage(unittest.TestCase):
  def test_manifest(self):
-  manifest=json.loads((OUT/'cree-manifest.json').read_text()); actual={f.relative_to(OUT).as_posix():digest(f) for f in OUT.rglob('*') if f.is_file() and f.name!='cree-manifest.json'}
+  manifest=json.loads((OUT/'cree-manifest.json').read_text(encoding='utf-8-sig')); actual={f.relative_to(OUT).as_posix():digest(f) for f in OUT.rglob('*') if f.is_file() and f.name!='cree-manifest.json'}
   self.assertEqual(actual,manifest['files']); self.assertEqual(manifest['phrase_count'],107)
  def test_runtime_assets(self):
   for folder in ('dicts','lua','opencc'):
@@ -17,7 +17,7 @@ class Stage(unittest.TestCase):
   rows=records(OUT/'custom_phrase.dict.yaml'); old=records(BASE/'custom_phrase.dict.yaml'); new=records(PRESETS/'custom_phrase.append.txt')
   self.assertEqual(len(new),107); self.assertEqual(len(rows),len(old)+107)
   self.assertEqual(rows,old+new); self.assertEqual(len({tuple(x[:2]) for x in rows}),len(rows))
-  self.assertEqual(new,[[x['rime_text'],x['code'],str(x['weight'])] for x in json.loads((PRESETS/'phrases.json').read_text())])
+  self.assertEqual(new,[[x['rime_text'],x['code'],str(x['weight'])] for x in json.loads((PRESETS/'phrases.json').read_text(encoding='utf-8-sig'))])
  def test_all_presets(self):
   for name,dest in [('default','default.yaml'),('weasel','weasel.yaml'),('wanxiang','wanxiang.schema.yaml')]:
    obj=read(OUT/dest)
@@ -29,7 +29,7 @@ class Stage(unittest.TestCase):
     else: self.assertEqual(node,val,key)
   self.assertEqual(len(read(OUT/'weasel.yaml')['app_options']),17)
   d=read(OUT/'default.yaml'); self.assertEqual(d['menu']['page_size'],6); self.assertIn('Control+grave',d['switcher']['hotkeys']); self.assertEqual(d['schema_list'][0]['schema'],'wanxiang')
-  self.assertIn('Control+Shift+3',(OUT/'wanxiang.schema.yaml').read_text())
+  self.assertIn('Control+Shift+3',(OUT/'wanxiang.schema.yaml').read_text(encoding='utf-8-sig'))
  def test_dependencies(self):
   for f in OUT.glob('*.schema.yaml'):
    obj=read(f)
@@ -48,7 +48,7 @@ class Stage(unittest.TestCase):
   self.assertIn('return L"Cree IME"',(R/'weasel/include/WeaselUtility.h').read_text(encoding='utf-8-sig'))
  def test_installer_guard(self):
   n=(R/'weasel/output/install.nsi').read_text(encoding='utf-8-sig'); self.assertIn('File /r "cree-data\\*.*"',n); self.assertLess(n.index('/CREE-TEST'),n.index('call_uninstaller:')); self.assertIn('IfSilent cree_block',n); self.assertIn('SetRegView 64',n)
-  b=(R/'weasel/build.bat').read_text(); self.assertNotIn('output\\weaselserver.exe /q',b.lower()); self.assertIn('stage_data.py',b)
-  self.assertNotIn('win_sparkle_init()', (R/'weasel/WeaselServer/WeaselServerApp.cpp').read_text())
-  self.assertNotIn('win_sparkle_check_update_with_ui()', (R/'weasel/WeaselServer/WeaselServerApp.h').read_text())
+  b=(R/'weasel/build.bat').read_text(encoding='utf-8-sig'); self.assertNotIn('output\\weaselserver.exe /q',b.lower()); self.assertIn('stage_data.py',b)
+  self.assertNotIn('win_sparkle_init()', (R/'weasel/WeaselServer/WeaselServerApp.cpp').read_text(encoding='utf-8-sig'))
+  self.assertNotIn('win_sparkle_check_update_with_ui()', (R/'weasel/WeaselServer/WeaselServerApp.h').read_text(encoding='utf-8-sig'))
 if __name__=='__main__': unittest.main(verbosity=2)
