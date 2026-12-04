@@ -25,3 +25,7 @@
 - 桌面安装固定 Cree IME.lnk（设置入口，不复制安装器），同名替换，卸载移除。
 - 安装器识别 V0.03/V0.04 的已知安装路径，自动备份默认 Cree 用户目录、调用旧版卸载器，再检查残留并安装新版。重复安装/未知版本/残留仍拒绝；本次 CI 实际测试 V0.04→V0.05。备份位于 %LOCALAPPDATA%\CreeIME-backups。未实现事务式自动回滚；失败后保留数据，可能需要重启或重装旧版。
 - 新 CI 运行尚未验证。保留 107 条内置短语、17 条默认规则及全部既有资源；实际 GUI、图标、输入、Typora 未宣称已修复。
+
+
+## V0.05 CI 权限补测
+运行 47307878215：native 成功（4 项 Rust 单测、Vue/C++/Tauri 编译、全新安装卸载、品牌 ICO 注册、桌面快捷方式、用户数据保留均通过）；upgrade 在下载 V0.04 artifact 时因 token 仅有 contents: read、缺少 actions: read 而失败，实际升级未执行，coexistence 被跳过。两版 artifact 尚未过期。本次只修复 CI 权限，使用只读 actions: read，不增加写权限。对直接继承原提交且仅修改限定 CI/文档文件的 push，复用原安装包并验证 EXE SHA256 E0C7F026CA62DEDED53B939210FC239CEB1F7F025984AC0373FFE47396F14BBD，再跑 clean install/uninstall、upgrade、coexistence，全部通过才交付。任何其他源码变更或后续手动运行仍走完整编译；复用不适用于其他版本。补测结果尚未确认。

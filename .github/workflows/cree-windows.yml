@@ -5,6 +5,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: cree-windows-${{ github.ref }}
   cancel-in-progress: true
@@ -19,11 +20,27 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: false
+          fetch-depth: 2
           persist-credentials: false
+      - name: Check whether this is the V0.05 CI-only repair
+        id: reuse
+        shell: pwsh
+        run: |
+          $baseline = '13e6128b62fc26d796f83acac54de6ef8c83b4cb'
+          $reuse = $false
+          if ('${{ github.event_name }}' -eq 'push' -and '${{ github.event.before }}' -eq $baseline) {
+            $changes = @(git diff --name-only $baseline HEAD)
+            if ($LASTEXITCODE -ne 0) { throw 'Cannot verify source equivalence' }
+            $allowed = @('.github/workflows/cree-windows.yml','docs/CI.md','docs/TESTING.md','docs/HANDOFF.md')
+            $reuse = @($changes | Where-Object { $_ -notin $allowed }).Count -eq 0
+          }
+          "enabled=$($reuse.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
       - uses: actions/setup-python@v5
+        if: steps.reuse.outputs.enabled != 'true'
         with:
           python-version: '3.11'
       - name: Verify integrated data
+        if: steps.reuse.outputs.enabled != 'true'
         shell: pwsh
         run: |
           python -m pip install -r requirements-build.txt
@@ -35,10 +52,13 @@ jobs:
           python tests/test_stage.py
           if ($LASTEXITCODE -ne 0) { throw 'tests failed' }
       - uses: microsoft/setup-msbuild@v2
+        if: steps.reuse.outputs.enabled != 'true'
       - name: Check C++ environment and prepare SDKs
+        if: steps.reuse.outputs.enabled != 'true'
         shell: pwsh
         run: ./scripts/ci-prepare-windows.ps1
       - name: Compile Boost and native input method (no installation)
+        if: steps.reuse.outputs.enabled != 'true'
         shell: pwsh
         run: |
           Push-Location weasel
@@ -53,9 +73,11 @@ jobs:
             }
           } finally { Pop-Location }
       - uses: actions/setup-node@v4
+        if: steps.reuse.outputs.enabled != 'true'
         with:
           node-version: '22'
       - name: Build Vue settings frontend
+        if: steps.reuse.outputs.enabled != 'true'
         shell: pwsh
         working-directory: settings
         run: |
@@ -64,6 +86,7 @@ jobs:
           npm run build
           if ($LASTEXITCODE -ne 0) { throw 'Vue typecheck/build failed' }
       - name: Build and test Tauri settings
+        if: steps.reuse.outputs.enabled != 'true'
         shell: pwsh
         working-directory: settings/src-tauri
         run: |
@@ -75,6 +98,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Tauri build failed' }
           Copy-Item target/release/cree-ime-settings.exe ../../weasel/output/CreeIMESettings.exe
       - name: Build ordinary Beta installer
+        if: steps.reuse.outputs.enabled != 'true'
         shell: pwsh
         run: |
           $nsis = Join-Path ${env:ProgramFiles(x86)} 'NSIS/Bin/makensis.exe'
@@ -85,6 +109,22 @@ jobs:
           $installer = 'weasel/output/archives/Cree-IME-V0.05-Setup.exe'
           if (!(Test-Path $installer -PathType Leaf)) { throw 'Installer missing' }
           Get-FileHash $installer -Algorithm SHA256
+      - name: Download already compiled V0.05 installer
+        if: steps.reuse.outputs.enabled == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: cree-v005-beta-staging-13e6128b62fc26d796f83acac54de6ef8c83b4cb
+          run-id: 47307878215
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: weasel/output/archives
+      - name: Verify reused installer SHA256
+        if: steps.reuse.outputs.enabled == 'true'
+        shell: pwsh
+        run: |
+          $file = 'weasel/output/archives/Cree-IME-V0.05-Setup.exe'
+          $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
+          if ($hash -ine 'E0C7F026CA62DEDED53B939210FC239CEB1F7F025984AC0373FFE47396F14BBD') { throw 'Reused installer hash mismatch' }
+          Write-Host "Verified exact previously tested installer: $hash"
       - name: Install and uninstall on disposable Windows runner
         shell: pwsh
         run: |
@@ -98,7 +138,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Collect compile-only artifacts
-        if: success()
+        if: success() && steps.reuse.outputs.enabled != 'true'
         shell: pwsh
         run: |
           $dest = Join-Path $env:RUNNER_TEMP 'cree-compile-only'
@@ -112,7 +152,7 @@ jobs:
           Copy-Item docs/CI.md "$dest/DO-NOT-INSTALL.md"
           Get-ChildItem $dest -Recurse -File | Get-FileHash -Algorithm SHA256 | Format-Table -AutoSize | Out-String -Width 4096 | Set-Content "$dest/SHA256.txt"
       - uses: actions/upload-artifact@v4
-        if: success()
+        if: success() && steps.reuse.outputs.enabled != 'true'
         with:
           name: cree-native-compile-only-${{ github.sha }}
           path: ${{ runner.temp }}/cree-compile-only/
