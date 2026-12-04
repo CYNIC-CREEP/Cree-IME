@@ -5,7 +5,7 @@
 !include "x64.nsh"
 !include "winVer.nsh"
 !include "StrFunc.nsh"
-${UnStrContains}
+${UnStrStr}
 Name "Cree IME V0.04 Beta"
 OutFile "archives\Cree-IME-V0.04-Setup.exe"
 InstallDir "$PROGRAMFILES64\Cree IME"
@@ -150,7 +150,7 @@ Section "Uninstall"
   ${If} $R0 != 0
     Goto settings_open
   ${EndIf}
-  ${UnStrContains} $R2 "CreeIMESettings.exe" $R1
+  ${UnStrStr} $R2 $R1 "CreeIMESettings.exe"
   StrCmp $R2 "" 0 settings_open
   DetailPrint "Stopping Cree IME service"
   ClearErrors
