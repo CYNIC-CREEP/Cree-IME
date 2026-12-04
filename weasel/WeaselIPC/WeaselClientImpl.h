@@ -17,6 +17,7 @@ class ClientImpl {
   void StartMaintenance();
   void EndMaintenance(DWORD result = 0);
   bool Echo();
+  bool QueryStatus(); // read-only ECHO extension, no synthetic key
   bool ProcessKeyEvent(KeyEvent const& keyEvent);
   bool CommitComposition();
   bool ClearComposition();

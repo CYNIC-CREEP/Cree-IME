@@ -4,7 +4,7 @@ use std::{collections::BTreeMap,fs,path::{Path,PathBuf},io::Write,process::Comma
 use crate::platform;
 static WRITE_LOCK: Mutex<()> = Mutex::new(());
 #[derive(Serialize)]
-pub struct Status { installed:bool,horizontal:bool,page_size:u32,font_point:u32,corner_radius:u32,font_face:String,rules:BTreeMap<String,bool>,user_dir:String }
+pub struct Status { installed:bool,horizontal:bool,page_size:u32,font_point:u32,corner_radius:u32,font_face:String,shift_l:String,shift_r:String,global_ascii:bool,typora_inline:bool,rules:BTreeMap<String,bool>,user_dir:String }
 fn err(e:impl std::fmt::Display)->String{e.to_string()}
 fn yaml(path:&Path)->Result<Value,String>{
     let text=fs::read_to_string(path).map_err(err)?;
@@ -48,7 +48,15 @@ pub fn read_status()->Result<Status,String>{
     let font_point=patch_value(&p,"style/font_point")?.and_then(|v|v.as_u64()).or_else(||w["style"]["font_point"].as_u64()).unwrap_or(13).clamp(8,36) as u32;
     let corner_radius=patch_value(&p,"style/layout/corner_radius")?.and_then(|v|v.as_u64()).or_else(||w["style"]["layout"]["corner_radius"].as_u64()).unwrap_or(14).clamp(0,30) as u32;
     let font_face=patch_value(&p,"style/font_face")?.and_then(|v|v.as_str().map(str::to_owned)).or_else(||w["style"]["font_face"].as_str().map(str::to_owned)).unwrap_or_else(||"Microsoft YaHei UI".into());
-    Ok(Status{installed:true,horizontal,page_size,font_point,corner_radius,font_face,rules,user_dir:user.to_string_lossy().into_owned()})
+    let dc=user.join("default.custom.yaml");
+    let shift=|key:&str,fallback:&str|->Result<String,String>{
+        Ok(patch_value(&dc,&format!("ascii_composer/switch_key/{key}"))?.and_then(|v|v.as_str().map(str::to_owned)).or_else(||d["ascii_composer"]["switch_key"][key].as_str().map(str::to_owned)).unwrap_or_else(||fallback.into()))
+    };
+    let shift_l=shift("Shift_L","commit_code")?;
+    let shift_r=shift("Shift_R","inline_ascii")?;
+    let global_ascii=patch_value(&p,"global_ascii")?.and_then(|v|v.as_bool()).or_else(||w["global_ascii"].as_bool()).unwrap_or(false);
+    let typora_inline=patch_value(&p,"app_options/typora.exe/inline_preedit")?.and_then(|v|v.as_bool()).or_else(||w["app_options"]["typora.exe"]["inline_preedit"].as_bool()).or_else(||w["style"]["inline_preedit"].as_bool()).unwrap_or(true);
+    Ok(Status{installed:true,horizontal,page_size,font_point,corner_radius,font_face,shift_l,shift_r,global_ascii,typora_inline,rules,user_dir:user.to_string_lossy().into_owned()})
 }
 fn safe_patch(user:&Path,file:&str,key:&str,value:Value)->Result<(),String>{
     let _lock=WRITE_LOCK.lock().map_err(err)?;
@@ -95,6 +103,16 @@ pub fn set_candidate_style(key:String,value:Value)->Result<(),String>{
         _=>return Err("不支持的候选栏设置".into())
     };
     let (_,u)=platform::paths()?;safe_patch(&u,"weasel.custom.yaml",path,value)
+}
+#[tauri::command]
+pub fn set_input_option(key:String,value:Value)->Result<(),String>{
+    let (file,path)=match key.as_str(){
+        "Shift_L"|"Shift_R" if value.as_str().is_some_and(|v|["commit_code","commit_text","inline_ascii","clear","noop"].contains(&v))=>("default.custom.yaml",format!("ascii_composer/switch_key/{key}")),
+        "global_ascii" if value.as_bool().is_some()=>("weasel.custom.yaml","global_ascii".into()),
+        "typora_inline" if value.as_bool().is_some()=>("weasel.custom.yaml","app_options/typora.exe/inline_preedit".into()),
+        _=>return Err("不支持的输入设置".into())
+    };
+    let(_,u)=platform::paths()?;safe_patch(&u,file,&path,value)
 }
 fn deployer(root:PathBuf)->PathBuf{root.join("CreeIMEDeployer.exe")}
 #[tauri::command]
@@ -285,8 +303,8 @@ fn verify_deployed(user:&Path)->Result<(),String>{
         for (k,v) in patch{
             let Some(key)=k.as_str() else {continue};
             let tracked=match name{
-                "weasel"=>matches!(key,"style/horizontal"|"style/font_point"|"style/font_face"|"style/layout/corner_radius") || (key.starts_with("app_options/")&&key.ends_with("/ascii_mode")),
-                _=>key=="menu/page_size"
+                "weasel"=>matches!(key,"style/horizontal"|"style/font_point"|"style/font_face"|"style/layout/corner_radius"|"global_ascii"|"app_options/typora.exe/inline_preedit") || (key.starts_with("app_options/")&&key.ends_with("/ascii_mode")),
+                _=>matches!(key,"menu/page_size"|"ascii_composer/switch_key/Shift_L"|"ascii_composer/switch_key/Shift_R")
             };
             if !tracked{continue}
             let mut cur=&actual;
@@ -311,9 +329,15 @@ pub fn ci_config_test()->Result<(),String>{
     set_app_rule("notepad++.exe".into(),false)?;
     set_app_rule("cree-ci-check.exe".into(),true)?;
     set_page_size(8)?;
+    set_input_option("Shift_L".into(),Value::String("commit_text".into()))?;
+    set_input_option("global_ascii".into(),Value::Bool(false))?;
+    set_input_option("typora_inline".into(),Value::Bool(false))?;
     set_candidate_style("font_point".into(),serde_yaml::to_value(16).map_err(err)?)?;
     save_phrase("".into(),"".into(),"zzcreecitest".into(),"Cree CI".into(),100,"测试".into())?;
     deploy_once()?;
+    if read_status()?.shift_l!="commit_text" || read_status()?.typora_inline {return Err("输入设置读取不一致".into())}
+    set_input_option("Shift_L".into(),Value::String("commit_code".into()))?;
+    set_input_option("typora_inline".into(),Value::Bool(true))?;
     if !read_phrases()?.iter().any(|p|p.code=="zzcreecitest"&&p.group.as_deref()==Some("测试")){return Err("短语分类读取失败".into())}
     remove_phrase("zzcreecitest".into(),"Cree CI".into())?;
     remove_app_rule("notepad++.exe".into())?;

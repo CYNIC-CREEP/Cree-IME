@@ -1,6 +1,8 @@
 ﻿#include "stdafx.h"
 #include "WeaselServerImpl.h"
 #include <mutex>
+#include <vector>
+#include <cstring>
 #include <Windows.h>
 #include <resource.h>
 #include <WeaselUtility.h>
@@ -172,7 +174,6 @@ int ServerImpl::Run() {
   // auto listener = boost::bind(&PipeServer::Listen, channel.get(), handler);
   //
   auto listener = [this](PipeMessage msg, PipeServer::Respond resp) -> void {
-    std::lock_guard guard(g_api_mutex);
     HandlePipeMessage(msg, resp);
   };
   pipeThread = std::make_unique<boost::thread>(
@@ -188,7 +189,12 @@ int ServerImpl::Run() {
 DWORD ServerImpl::OnEcho(WEASEL_IPC_COMMAND uMsg, DWORD wParam, DWORD lParam) {
   if (!m_pRequestHandler)
     return 0;
-  return m_pRequestHandler->FindSession(lParam);
+  const auto session = m_pRequestHandler->FindSession(lParam);
+  if (session && wParam == 1) {
+    auto eat = [this](std::wstring& msg) -> bool { *channel << msg; return true; };
+    return m_pRequestHandler->QueryStatus(lParam, eat) ? session : 0;
+  }
+  return session;
 }
 
 DWORD ServerImpl::OnStartSession(WEASEL_IPC_COMMAND uMsg,
@@ -283,9 +289,10 @@ DWORD ServerImpl::OnUpdateInputPosition(WEASEL_IPC_COMMAND uMsg,
                                       "PhysicalToLogicalPointForPerMonitorDPI");
     POINT lt = {rc.left, rc.top};
     POINT rb = {rc.right, rc.bottom};
-    PhysicalToLogicalPointForPerMonitorDPI(NULL, &lt);
-    PhysicalToLogicalPointForPerMonitorDPI(NULL, &rb);
-    rc = {lt.x, lt.y, rb.x, rb.y};
+    if (PhysicalToLogicalPointForPerMonitorDPI &&
+        PhysicalToLogicalPointForPerMonitorDPI(NULL, &lt) &&
+        PhysicalToLogicalPointForPerMonitorDPI(NULL, &rb))
+      rc = {lt.x, lt.y, rb.x, rb.y};
   }
 
   m_pRequestHandler->UpdateInputPosition(rc, lParam);
@@ -428,9 +435,28 @@ PipeServer::ServerRunner PipeServer::GetServerRunner(
 void PipeServer::_ProcessPipeThread(HANDLE pipe, ServerHandler const& handler) {
   try {
     for (;;) {
-      Res msg;
-      _Receive(pipe, &msg, sizeof(msg));
-      handler(msg, [this, pipe](Msg resp) { _Send(pipe, resp); });
+      Res msg{};
+      // Blocking receive uses per-connection storage. Previously every client
+      // overwrote the shared channel buffer before acquiring the API lock.
+      DWORD count = 0;
+      BOOL ok = ReadFile(pipe, &msg, sizeof(msg), &count, NULL);
+      DWORD error = GetLastError();
+      if (count != sizeof(msg)) break;
+      std::vector<char> request_body;
+      if (!ok) {
+        if (error != ERROR_MORE_DATA) break;
+        request_body.resize(buff_size, 0);
+        if (!ReadFile(pipe, request_body.data(), static_cast<DWORD>(buff_size),
+                      &count, NULL)) break;
+      }
+      {
+        std::lock_guard guard(g_api_mutex);
+        ClearBufferStream();
+        memset(buffer.get(), 0, buff_size);
+        if (!request_body.empty())
+          memcpy(buffer.get(), request_body.data(), count);
+        handler(msg, [this, pipe](Msg resp) { _Send(pipe, resp); });
+      }
     }
   } catch (...) {
     _FinalizePipe(pipe);

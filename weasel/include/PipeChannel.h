@@ -36,6 +36,7 @@ class PipeChannelBase {
   HANDLE hpipe;
 
   bool has_body;
+  bool received_body = false;
   const size_t buff_size;
   std::unique_ptr<char[]> buffer;
   std::unique_ptr<Stream> write_stream;
@@ -90,7 +91,8 @@ class PipeChannel : public PipeChannelBase {
   }
 
   _TyRes Transact(Msg& msg) {
-    _Ensure();
+    received_body = false;
+    if (!_Ensure()) throw DWORD(ERROR_PIPE_NOT_CONNECTED);
     _Send(hpipe, msg);
     return _ReceiveResponse();
   }
@@ -109,9 +111,8 @@ class PipeChannel : public PipeChannelBase {
 
   template <typename _TyHandler>
   bool HandleResponseData(_TyHandler const& handler) {
-    if (!handler) {
-      return false;
-    }
+    if (!handler || !received_body) return false;
+    received_body = false; // response consumed exactly once
 
     // Use whole buffer to receive data in client
     return handler((LPWSTR)buffer.get(),

@@ -117,10 +117,15 @@ class WeaselTSF : public ITfTextInputProcessorEx,
                           const std::shared_ptr<weasel::Context> context);
   void _UpdateComposition(com_ptr<ITfContext> pContext);
   BOOL _IsComposing();
-  void _SetComposition(com_ptr<ITfComposition> pComposition);
+  void _SetComposition(com_ptr<ITfComposition> pComposition, com_ptr<ITfContext> context);
   void _SetCompositionPosition(const RECT& rc);
   BOOL _UpdateCompositionWindow(com_ptr<ITfContext> pContext);
-  void _FinalizeComposition();
+  void _FinalizeComposition(ITfComposition* expected);
+  bool _OwnsComposition(ITfComposition* expected) const { return expected && _pComposition.p == expected; }
+  bool _IsCurrentEditContext(ITfContext* ctx) const { return _pThreadMgr && ctx && _pEditSessionContext.p == ctx; }
+  HRESULT _ApplyEditResponse(TfEditCookie ec, com_ptr<ITfContext> ctx,
+    const std::wstring& commit, const std::shared_ptr<weasel::Context>& response,
+    const weasel::Status& status, const weasel::Config& config, unsigned long epoch);
   void _AbortComposition(bool clear = true);
 
   /* Language bar */
@@ -203,6 +208,9 @@ class WeaselTSF : public ITfTextInputProcessorEx,
   DWORD _dwTextEditSinkCookie, _dwTextLayoutSinkCookie;
   BYTE _lpbKeyState[256];
   BOOL _fTestKeyDownPending, _fTestKeyUpPending;
+  weasel::KeyEvent _prevKeyEvent{};
+  BOOL _prevfEaten = FALSE;
+  int _keyCountToSimulate = 0;
 
   com_ptr<ITfContext> _pEditSessionContext;
   std::wstring _editSessionText;
@@ -211,6 +219,7 @@ class WeaselTSF : public ITfTextInputProcessorEx,
   com_ptr<CCompartmentEventSink> _pConvertionCompartmentSink;
 
   com_ptr<ITfComposition> _pComposition;
+  com_ptr<ITfContext> _compositionContext;
 
   com_ptr<CLangBarItemButton> _pLangBarButton;
 
@@ -230,6 +239,11 @@ class WeaselTSF : public ITfTextInputProcessorEx,
 
   // guidatom for the display attibute.
   TfGuidAtom _gaDisplayAttributeInput;
+  unsigned long _editEpoch = 0;
+  ULONGLONG _nextServiceLaunch = 0;
+  bool _updatingLanguageBar = false;
+  bool _applyingResponse = false;
+  bool _RefreshStatus();
   BOOL _async_edit = false;
   BOOL _committed = false;
   BOOL _isToOpenClose = false;

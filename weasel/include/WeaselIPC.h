@@ -56,6 +56,7 @@ struct RequestHandler {
   virtual void Initialize() {}
   virtual void Finalize() {}
   virtual DWORD FindSession(DWORD session_id) { return 0; }
+  virtual bool QueryStatus(DWORD session_id, EatLine eat) { return false; }
   virtual DWORD AddSession(LPWSTR buffer, EatLine eat = 0) { return 0; }
   virtual DWORD RemoveSession(DWORD session_id) { return 0; }
   virtual BOOL ProcessKeyEvent(KeyEvent keyEvent,
@@ -120,6 +121,7 @@ class Client {
   void EndMaintenance(DWORD result = 0);
   // 测试连接
   bool Echo();
+  bool QueryStatus(); // read-only ECHO extension, no synthetic key
   // 请求服务处理按键消息
   bool ProcessKeyEvent(KeyEvent const& keyEvent);
   // 上屏正在編輯的文字

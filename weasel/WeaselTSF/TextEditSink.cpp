@@ -20,6 +20,7 @@ static BOOL IsRangeCovered(TfEditCookie ec,
 STDAPI WeaselTSF::OnEndEdit(ITfContext* pContext,
                             TfEditCookie ecReadOnly,
                             ITfEditRecord* pEditRecord) {
+  if (_applyingResponse) return S_OK;
   BOOL fSelectionChanged;
   IEnumTfRanges* pEnumTextChanges;
   ITfRange* pRange;
@@ -27,7 +28,7 @@ STDAPI WeaselTSF::OnEndEdit(ITfContext* pContext,
   /* did the selection change? */
   if (pEditRecord->GetSelectionStatus(&fSelectionChanged) == S_OK &&
       fSelectionChanged) {
-    if (_IsComposing()) {
+    if (_IsComposing() && _compositionContext.p == pContext) {
       /* if the caret moves out of composition range, stop the composition */
       TF_SELECTION tfSelection;
       ULONG cFetched;
@@ -41,6 +42,7 @@ STDAPI WeaselTSF::OnEndEdit(ITfContext* pContext,
             _EndComposition(pContext, true);
           pRangeComposition->Release();
         }
+        if (tfSelection.range) tfSelection.range->Release();
       }
     }
   }
@@ -75,15 +77,15 @@ BOOL WeaselTSF::_InitTextEditSink(com_ptr<ITfDocumentMgr> pDocMgr) {
   BOOL fRet;
 
   /* clear out any previous sink first */
-  if (_dwTextEditSinkCookie != TF_INVALID_COOKIE) {
+  if (_pTextEditSinkContext) {
     _pTextEditSinkContext->QueryInterface(&pSource);
     if (pSource != nullptr) {
-      pSource->UnadviseSink(_dwTextEditSinkCookie);
-      pSource->UnadviseSink(_dwTextLayoutSinkCookie);
+      if (_dwTextEditSinkCookie != TF_INVALID_COOKIE) pSource->UnadviseSink(_dwTextEditSinkCookie);
+      if (_dwTextLayoutSinkCookie != TF_INVALID_COOKIE) pSource->UnadviseSink(_dwTextLayoutSinkCookie);
     }
     _pTextEditSinkContext = nullptr;
-    _dwTextEditSinkCookie = TF_INVALID_COOKIE;
   }
+  _dwTextEditSinkCookie = _dwTextLayoutSinkCookie = TF_INVALID_COOKIE;
   if (pDocMgr == NULL)
     return TRUE;
 

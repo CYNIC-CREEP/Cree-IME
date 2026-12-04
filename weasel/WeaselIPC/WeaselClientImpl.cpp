@@ -17,7 +17,7 @@ ClientImpl::~ClientImpl() {
 // http://stackoverflow.com/questions/557081/how-do-i-get-the-hmodule-for-the-currently-executing-code
 HMODULE GetCurrentModule() {  // NB: XP+ solution!
   HMODULE hModule = NULL;
-  GetModuleHandleEx(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
+  GetModuleHandleEx(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                     (LPCTSTR)GetCurrentModule, &hModule);
 
   return hModule;
@@ -174,6 +174,10 @@ bool ClientImpl::Echo() {
   return (serverEcho == session_id);
 }
 
+bool ClientImpl::QueryStatus() {
+  return _Active() && _SendMessage(WEASEL_IPC_ECHO, 1, session_id) == session_id;
+}
+
 bool ClientImpl::GetResponseData(ResponseHandler const& handler) {
   if (!handler) {
     return false;
@@ -279,6 +283,8 @@ void Client::TrayCommand(UINT menuId) {
 bool Client::Echo() {
   return m_pImpl->Echo();
 }
+
+bool Client::QueryStatus() { return m_pImpl->QueryStatus(); }
 
 bool Client::GetResponseData(ResponseHandler handler) {
   return m_pImpl->GetResponseData(handler);

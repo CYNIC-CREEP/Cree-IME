@@ -7,7 +7,7 @@ void WeaselTSF::_ClearCompositionDisplayAttributes(TfEditCookie ec,
   ITfRange* pRangeComposition = nullptr;
   ITfProperty* pDisplayAttributeProperty = nullptr;
 
-  if (FAILED(_pComposition->GetRange(&pRangeComposition))) {
+  if (!_pComposition || FAILED(_pComposition->GetRange(&pRangeComposition))) {
     return;
   }
 

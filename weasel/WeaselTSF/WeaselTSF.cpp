@@ -95,7 +95,13 @@ STDAPI WeaselTSF::Activate(ITfThreadMgr* pThreadMgr, TfClientId tfClientId) {
 }
 
 STDAPI WeaselTSF::Deactivate() {
+  ++_editEpoch;
   m_client.EndSession();
+  _pComposition = nullptr;
+  _compositionContext = nullptr;
+  _pEditSessionContext = nullptr;
+  _fTestKeyDownPending = _fTestKeyUpPending = FALSE;
+  _async_edit = FALSE;
 
   _InitTextEditSink(com_ptr<ITfDocumentMgr>());
 
@@ -108,7 +114,7 @@ STDAPI WeaselTSF::Deactivate() {
 
   _UninitCompartment();
 
-  _UninitThreadMgrEventSink();
+  _UninitThreadFocusSink();
 
   _pThreadMgr = NULL;
 
@@ -173,13 +179,8 @@ STDMETHODIMP WeaselTSF::OnSetThreadFocus() {
   RegGetStringValue(HKEY_CURRENT_USER, L"Software\\CreeIME\\InputMethod",
                     L"ToggleImeOnOpenClose", _ToggleImeOnOpenClose);
   _isToOpenClose = (_ToggleImeOnOpenClose == L"yes");
-  if (m_client.Echo()) {
-    m_client.ProcessKeyEvent(0);
-    weasel::ResponseParser parser(NULL, NULL, &_status, NULL, &_cand->style());
-    bool ok = m_client.GetResponseData(std::ref(parser));
-    if (ok)
-      _UpdateLanguageBar(_status);
-  }
+  _fTestKeyDownPending = _fTestKeyUpPending = FALSE;
+  if (_EnsureServerConnected()) _RefreshStatus();
   return S_OK;
 }
 STDMETHODIMP WeaselTSF::OnKillThreadFocus() {
@@ -197,11 +198,11 @@ BOOL WeaselTSF::_InitThreadFocusSink() {
   return TRUE;
 }
 void WeaselTSF::_UninitThreadFocusSink() {
+  if (!_pThreadMgr || _dwThreadFocusSinkCookie == TF_INVALID_COOKIE) return;
   com_ptr<ITfSource> pSource;
-  if (FAILED(_pThreadMgr->QueryInterface(&pSource)))
-    return;
-  if (FAILED(pSource->UnadviseSink(_dwThreadFocusSinkCookie)))
-    return;
+  if (SUCCEEDED(_pThreadMgr->QueryInterface(&pSource)))
+    pSource->UnadviseSink(_dwThreadFocusSinkCookie);
+  _dwThreadFocusSinkCookie = TF_INVALID_COOKIE;
 }
 
 STDMETHODIMP WeaselTSF::OnActivated(REFCLSID clsid,
@@ -213,7 +214,7 @@ STDMETHODIMP WeaselTSF::OnActivated(REFCLSID clsid,
 
   if (isActivated) {
     _ShowLanguageBar(TRUE);
-    _UpdateLanguageBar(_status);
+    if (_EnsureServerConnected()) _RefreshStatus();
   } else {
     _DeleteCandidateList();
     _ShowLanguageBar(FALSE);
@@ -221,43 +222,46 @@ STDMETHODIMP WeaselTSF::OnActivated(REFCLSID clsid,
   return S_OK;
 }
 
+bool WeaselTSF::_RefreshStatus() {
+  if (!m_client.QueryStatus()) return false;
+  auto status = _status;
+  weasel::ResponseParser parser(NULL, NULL, &status, NULL, &_cand->style());
+  if (!m_client.GetResponseData(std::ref(parser))) return false;
+  _status = status;
+  _UpdateLanguageBar(_status);
+  return true;
+}
 void WeaselTSF::_Reconnect() {
   m_client.Disconnect();
-  m_client.Connect(NULL);
+  if (!m_client.Connect(NULL)) return;
   m_client.StartSession();
-  weasel::ResponseParser parser(NULL, NULL, &_status, NULL, &_cand->style());
-  bool ok = m_client.GetResponseData(std::ref(parser));
-  if (ok) {
+  auto status = _status;
+  weasel::ResponseParser parser(NULL, NULL, &status, NULL, &_cand->style());
+  if (m_client.GetResponseData(std::ref(parser))) {
+    _status = status;
     _UpdateLanguageBar(_status);
   }
 }
 
-static unsigned int retry = 0;
-
 bool WeaselTSF::_EnsureServerConnected() {
-  if (!m_client.Echo()) {
-    _Reconnect();
-    retry++;
-    if (retry >= 6) {
-      HANDLE hMutex = CreateMutex(NULL, TRUE, L"CreeIMEDeployerExclusiveMutex");
-      if (!m_client.Echo() && GetLastError() != ERROR_ALREADY_EXISTS) {
-        std::wstring dir = _GetRootDir();
-        std::thread th([dir, this]() {
-          ShellExecuteW(NULL, L"open", (dir + L"\\start_service.bat").c_str(),
-                        NULL, dir.c_str(), SW_HIDE);
-          // wait 500ms, then reconnect
-          std::this_thread::sleep_for(std::chrono::milliseconds(500));
-          _Reconnect();
-        });
-        th.detach();
-      }
-      if (hMutex) {
-        CloseHandle(hMutex);
-      }
-      retry = 0;
+  if (m_client.Echo()) return true;
+  _Reconnect(); // COM / IPC stay on the owning TSF thread.
+  if (m_client.Echo()) return true;
+  const auto now = GetTickCount64();
+  if (now >= _nextServiceLaunch) {
+    _nextServiceLaunch = now + 2000;
+    HANDLE mutex = CreateMutexW(NULL, TRUE, L"CreeIMEDeployerExclusiveMutex");
+    const DWORD error = GetLastError();
+    if (mutex && error != ERROR_ALREADY_EXISTS) {
+      const auto dir = _GetRootDir();
+      if (!dir.empty())
+        ShellExecuteW(NULL, L"open", (dir + L"\\start_service.bat").c_str(),
+                      NULL, dir.c_str(), SW_HIDE);
+      ReleaseMutex(mutex);
     }
-    return (m_client.Echo() != 0);
-  } else {
-    return true;
+    if (mutex) CloseHandle(mutex);
   }
+  // No detached callback or sleep in a host application. The next event
+  // reconnects once the independent service is available; keys pass through.
+  return false;
 }

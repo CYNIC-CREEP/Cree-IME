@@ -11,6 +11,10 @@ STDAPI WeaselTSF::OnUninitDocumentMgr(ITfDocumentMgr* pDocMgr) {
 
 STDAPI WeaselTSF::OnSetFocus(ITfDocumentMgr* pDocMgrFocus,
                              ITfDocumentMgr* pDocMgrPrevFocus) {
+  if (pDocMgrFocus != pDocMgrPrevFocus) {
+    _fTestKeyDownPending = _fTestKeyUpPending = FALSE;
+    _AbortComposition();
+  }
   _InitTextEditSink(pDocMgrFocus);
 
   com_ptr<ITfDocumentMgr> pCandidateListDocumentMgr;

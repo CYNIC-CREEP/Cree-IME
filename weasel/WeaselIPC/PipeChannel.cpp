@@ -33,6 +33,7 @@ PipeChannelBase::PipeChannelBase(PipeChannelBase&& r)
       buffer(std::move(r.buffer)),
       hpipe(r.hpipe),
       has_body(r.has_body),
+      received_body(r.received_body),
       sa(r.sa) {};
 
 PipeChannelBase::~PipeChannelBase() {
@@ -54,11 +55,17 @@ bool PipeChannelBase::_Ensure() {
 
 HANDLE PipeChannelBase::_Connect(const wchar_t* name) {
   HANDLE pipe = INVALID_HANDLE_VALUE;
-  while (_Invalid(pipe = _TryConnect()))
-    ::WaitNamedPipe(name, 500);
+  // A busy/missing server must not hold a host application's input thread indefinitely.
+  if (_Invalid(pipe = _TryConnect())) {
+    if (!::WaitNamedPipe(name, 100)) _ThrowLastError;
+    pipe = _TryConnect();
+    if (_Invalid(pipe)) _ThrowCode(ERROR_PIPE_BUSY);
+  }
   DWORD mode = PIPE_READMODE_MESSAGE;
   if (!SetNamedPipeHandleState(pipe, &mode, NULL, NULL)) {
-    _ThrowLastError;
+    const DWORD error = GetLastError();
+    CloseHandle(pipe);
+    throw error;
   }
   return pipe;
 }
@@ -99,6 +106,7 @@ void PipeChannelBase::_FinalizePipe(HANDLE& p) {
 }
 
 void PipeChannelBase::_Receive(HANDLE pipe, LPVOID msg, size_t rec_len) {
+  received_body = false;
   DWORD lread;
   BOOL success = ::ReadFile(pipe, msg, rec_len, &lread, NULL);
   if (!success) {
@@ -109,6 +117,7 @@ void PipeChannelBase::_Receive(HANDLE pipe, LPVOID msg, size_t rec_len) {
     if (!success) {
       _ThrowLastError;
     }
+    received_body = true;
   }
   has_body = false;
 }
@@ -118,8 +127,11 @@ HANDLE PipeChannelBase::_ConnectServerPipe(std::wstring& pn) {
       CreateNamedPipe(pn.c_str(), PIPE_ACCESS_DUPLEX,
                       PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_WAIT,
                       PIPE_UNLIMITED_INSTANCES, buff_size, buff_size, 0, sa);
-  if (pipe == INVALID_HANDLE_VALUE || !::ConnectNamedPipe(pipe, NULL)) {
-    _ThrowLastError;
+  if (pipe == INVALID_HANDLE_VALUE) _ThrowLastError;
+  if (!::ConnectNamedPipe(pipe, NULL) && GetLastError() != ERROR_PIPE_CONNECTED) {
+    const DWORD error = GetLastError();
+    CloseHandle(pipe);
+    throw error;
   }
   return pipe;
 }

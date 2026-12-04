@@ -1,0 +1,10 @@
+<script setup lang="ts">
+import {RefreshCw,Info} from 'lucide-vue-next'
+import {act,status,isNative,busy} from '../services/native'
+const choices=[{v:'commit_code',t:'上屏编码并切换'},{v:'commit_text',t:'上屏候选并切换'},{v:'inline_ascii',t:'临时英文'},{v:'clear',t:'清除并切换'},{v:'noop',t:'不切换'}]
+function save(key:string,value:string|boolean){void act('set_input_option',{key,value},'已保存，请应用部署')}
+</script><template><section class="page"><h1>输入设置</h1><div class="panel">
+<div v-for="item in [{key:'Shift_L',label:'左 Shift',value:status?.shift_l},{key:'Shift_R',label:'右 Shift',value:status?.shift_r}]" :key="item.key" class="setting"><span>{{item.label}}</span><select :value="item.value" :disabled="!isNative||busy||!status" @change="save(item.key,($event.target as HTMLSelectElement).value)"><option v-for="c in choices" :key="c.v" :value="c.v">{{c.t}}</option></select></div>
+<div class="setting"><span>全局中英文同步 <Info :size="13" aria-label="同步说明" title="关闭时各输入会话独立；应用规则仍设置初始状态"/></span><input type="checkbox" aria-label="全局中英文同步" :checked="status?.global_ascii" :disabled="!isNative||busy||!status" @change="save('global_ascii',($event.target as HTMLInputElement).checked)"/></div>
+</div><div class="panel"><div class="setting"><span>Typora 行内预编辑</span><input type="checkbox" aria-label="Typora 行内预编辑" :checked="status?.typora_inline" :disabled="!isNative||busy||!status" @change="save('typora_inline',($event.target as HTMLInputElement).checked)"/></div><small>兼容性选项；多行上屏异常时可尝试关闭。不会改变其他应用。</small></div>
+<div class="panel"><div class="setting"><span>中英文标点</span><code>Ctrl + Shift + 3</code></div><div class="setting"><span>状态面板</span><code>Ctrl + `</code></div><div class="setting"><span>候选翻页</span><code>- / =</code></div><div class="setting"><span>声调筛选</span><code>7 8 9 0</code></div></div><button class="primary" :disabled="!isNative||busy" @click="act('deploy')"><RefreshCw :size="15"/>应用</button></section></template>

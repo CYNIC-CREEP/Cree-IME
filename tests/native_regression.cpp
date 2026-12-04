@@ -1,0 +1,77 @@
+// Fixed synthetic text only. Run the IPC part against an installed CI instance.
+#include <windows.h>
+#include <chrono>
+#include <iomanip>
+#include <vector>
+#include <iostream>
+#include <cstring>
+#include <stdexcept>
+#include <WeaselIPC.h>
+
+static void require(bool ok,const char* label) {
+  if (!ok) throw std::runtime_error(label);
+}
+static void text_tests() {
+  const std::wstring examples[]={L"$$",L"$$\n\n$$",L"\\(\\)",L"\\[\n\n\\]",L"\\frac{a}{b}",L"\\n\\t\\",L"中文·\t\U0001F642"};
+  for(const auto& x:examples) {
+    require(unescape_string(escape_string(x))==x,"wide escape roundtrip");
+    auto u=wtou8(x);
+    require(u8tow(unescape_string(escape_string(u)))==x,"utf8 escape roundtrip");
+  }
+  std::cout<<"PASS: four formula templates, escapes, Unicode and tab roundtrip\n";
+}
+class TestPipe {
+  HANDLE p=INVALID_HANDLE_VALUE;
+ public:
+  TestPipe() {
+    const auto name=weasel::GetPipeName();
+    for(int i=0;i<20;i++){
+      p=CreateFileW(name.c_str(),GENERIC_READ|GENERIC_WRITE,0,nullptr,OPEN_EXISTING,0,nullptr);
+      if(p!=INVALID_HANDLE_VALUE)break;
+      Sleep(200);
+    }
+    require(p!=INVALID_HANDLE_VALUE,"connect Cree pipe");
+    DWORD mode=PIPE_READMODE_MESSAGE;
+    require(SetNamedPipeHandleState(p,&mode,nullptr,nullptr)!=0,"message mode");
+  }
+  ~TestPipe(){if(p!=INVALID_HANDLE_VALUE)CloseHandle(p);}
+  DWORD request(WEASEL_IPC_COMMAND cmd,DWORD w,DWORD l,std::wstring* result=nullptr,const std::wstring& body=L""){
+    weasel::PipeMessage msg{cmd,w,l};
+    std::vector<char> packet(sizeof(msg)+(body.empty()?0:(body.size()+1)*sizeof(wchar_t)),0);
+    memcpy(packet.data(),&msg,sizeof(msg));
+    if(!body.empty())memcpy(packet.data()+sizeof(msg),body.c_str(),(body.size()+1)*sizeof(wchar_t));
+    DWORD n=0;
+    require(WriteFile(p,packet.data(),static_cast<DWORD>(packet.size()),&n,nullptr)&&n==packet.size(),"pipe write");
+    DWORD reply=0;
+    BOOL ok=ReadFile(p,&reply,sizeof(reply),&n,nullptr);
+    DWORD error=GetLastError();
+    require(n==sizeof(reply),"response header");
+    if(result)result->clear();
+    if(!ok){
+      require(error==ERROR_MORE_DATA,"response read");
+      std::vector<wchar_t> text(32768,0);
+      require(ReadFile(p,text.data(),static_cast<DWORD>(text.size()*sizeof(wchar_t)),&n,nullptr)!=0,"response body");
+      require(n%sizeof(wchar_t)==0,"response alignment");
+      if(result)result->assign(text.data(),n/sizeof(wchar_t));
+    }
+    return reply;
+  }
+};
+static void ipc_tests(){
+  TestPipe p;
+  std::wstring r;
+  DWORD id=p.request(WEASEL_IPC_START_SESSION,0,0,&r,L"action=session\nsession.client_app=cree-regression.exe\nsession.client_type=tsf\n.\n");
+  require(id!=0,"start session");
+  require(p.request(WEASEL_IPC_ECHO,0,id,&r)==id,"echo");
+  require(r.empty(),"plain echo has no response body");
+  require(p.request(WEASEL_IPC_ECHO,1,id,&r)==id,"read-only status");
+  require(r.find(L"status.ascii_mode=")!=std::wstring::npos,"status field");
+  require(r.find(L"\ncommit=")==std::wstring::npos,"status query must not return commit");
+  p.request(WEASEL_IPC_END_SESSION,0,id);
+  require(p.request(WEASEL_IPC_ECHO,1,id)==0,"closed session rejected");
+  std::cout<<"PASS: installed service IPC status, echo and session removal\n";
+}
+int wmain(int argc,wchar_t** argv){
+  try {text_tests(); if(argc>1&&std::wstring(argv[1])==L"--ipc")ipc_tests(); return 0;}
+  catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}
+}

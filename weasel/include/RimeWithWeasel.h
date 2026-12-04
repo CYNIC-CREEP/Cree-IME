@@ -39,6 +39,7 @@ class RimeWithWeaselHandler : public weasel::RequestHandler {
   virtual void Initialize();
   virtual void Finalize();
   virtual DWORD FindSession(WeaselSessionId ipc_id);
+  virtual bool QueryStatus(DWORD ipc_id, EatLine eat);
   virtual DWORD AddSession(LPWSTR buffer, EatLine eat = 0);
   virtual DWORD RemoveSession(WeaselSessionId ipc_id);
   virtual BOOL ProcessKeyEvent(weasel::KeyEvent keyEvent,
@@ -74,7 +75,7 @@ class RimeWithWeaselHandler : public weasel::RequestHandler {
   void _LoadAppInlinePreeditSet(WeaselSessionId ipc_id,
                                 bool ignore_app_name = false);
   bool _ShowMessage(weasel::Context& ctx, weasel::Status& status);
-  bool _Respond(WeaselSessionId ipc_id, EatLine eat);
+  bool _Respond(WeaselSessionId ipc_id, EatLine eat, bool takeCommit = true);
   void _ReadClientInfo(WeaselSessionId ipc_id, LPWSTR buffer);
   void _GetCandidateInfo(weasel::CandidateInfo& cinfo, RimeContext& ctx);
   void _GetStatus(weasel::Status& stat,

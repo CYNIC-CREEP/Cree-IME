@@ -111,7 +111,7 @@ STDAPI CLangBarItemButton::GetInfo(TF_LANGBARITEMINFO* pInfo) {
   pInfo->dwStyle = TF_LBI_STYLE_BTN_BUTTON | TF_LBI_STYLE_BTN_MENU |
                    TF_LBI_STYLE_SHOWNINTRAY;
   pInfo->ulSort = 1;
-  lstrcpyW(pInfo->szDescription, L"WeaselTSF Button");
+  lstrcpyW(pInfo->szDescription, L"Cree IME");
   return S_OK;
 }
 
@@ -160,10 +160,7 @@ STDAPI CLangBarItemButton::OnClick(TfLBIClick click,
   if (click == TF_LBI_CLK_LEFT) {
     _pTextService->_HandleLangBarMenuSelect(
         ascii_mode ? ID_WEASELTRAY_DISABLE_ASCII : ID_WEASELTRAY_ENABLE_ASCII);
-    ascii_mode = !ascii_mode;
-    if (_pLangBarItemSink) {
-      _pLangBarItemSink->OnUpdate(TF_LBI_STATUS | TF_LBI_ICON);
-    }
+    // The text service refreshes the real server state, never flip optimistically.
   } else if (click == TF_LBI_CLK_RIGHT) {
     /* Open menu */
     HWND hwnd = _pTextService->_GetFocusedContextWindow();
@@ -206,7 +203,7 @@ STDAPI CLangBarItemButton::GetIcon(HICON* phIcon) {
     if (_style.current_ascii_icon.empty())
       *phIcon = (HICON)LoadImageW(g_hInst, MAKEINTRESOURCEW(IDI_EN), IMAGE_ICON,
                                   GetSystemMetrics(SM_CXSMICON),
-                                  GetSystemMetrics(SM_CYSMICON), LR_SHARED);
+                                  GetSystemMetrics(SM_CYSMICON), 0);
     else
       *phIcon =
           (HICON)LoadImageW(NULL, _style.current_ascii_icon.c_str(), IMAGE_ICON,
@@ -216,7 +213,7 @@ STDAPI CLangBarItemButton::GetIcon(HICON* phIcon) {
     if (_style.current_zhung_icon.empty())
       *phIcon = (HICON)LoadImageW(g_hInst, MAKEINTRESOURCEW(IDI_ZH), IMAGE_ICON,
                                   GetSystemMetrics(SM_CXSMICON),
-                                  GetSystemMetrics(SM_CYSMICON), LR_SHARED);
+                                  GetSystemMetrics(SM_CYSMICON), 0);
     else
       *phIcon =
           (HICON)LoadImageW(NULL, _style.current_zhung_icon.c_str(), IMAGE_ICON,
@@ -227,13 +224,13 @@ STDAPI CLangBarItemButton::GetIcon(HICON* phIcon) {
   if (*phIcon == NULL) {
     *phIcon = (HICON)LoadImageW(
         g_hInst, MAKEINTRESOURCEW(ascii_mode ? IDI_EN : IDI_ZH), IMAGE_ICON,
-        GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_SHARED);
+        GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), 0);
   }
   return (*phIcon == NULL) ? E_FAIL : S_OK;
 }
 
 STDAPI CLangBarItemButton::GetText(BSTR* pbstrText) {
-  *pbstrText = SysAllocString(L"WeaselTSF Button");
+  *pbstrText = SysAllocString(L"Cree IME");
   return (*pbstrText == NULL) ? E_OUTOFMEMORY : S_OK;
 }
 
@@ -345,7 +342,11 @@ void WeaselTSF::_HandleLangBarMenuSelect(UINT wID) {
       open(L"https://rime.im/discuss/");
       break;
     default:
-      m_client.TrayCommand(wID);
+      if (wID) {
+        m_client.TrayCommand(wID);
+        if (wID == ID_WEASELTRAY_ENABLE_ASCII || wID == ID_WEASELTRAY_DISABLE_ASCII)
+          _RefreshStatus();
+      }
       break;
   }
 }
@@ -414,8 +415,11 @@ void WeaselTSF::_UninitLanguageBar() {
 void WeaselTSF::_UpdateLanguageBar(weasel::Status stat) {
   if (!_pLangBarButton)
     return;
-  DWORD flags;
-  _GetCompartmentDWORD(flags, GUID_COMPARTMENT_KEYBOARD_INPUTMODE_CONVERSION);
+  if (_updatingLanguageBar) return;
+  _updatingLanguageBar = true;
+  DWORD flags = 0;
+  const HRESULT read = _GetCompartmentDWORD(flags, GUID_COMPARTMENT_KEYBOARD_INPUTMODE_CONVERSION);
+  const DWORD oldFlags = flags;
   if (stat.ascii_mode)
     flags &= (~TF_CONVERSIONMODE_NATIVE);
   else
@@ -424,9 +428,11 @@ void WeaselTSF::_UpdateLanguageBar(weasel::Status stat) {
     flags |= TF_CONVERSIONMODE_FULLSHAPE;
   else
     flags &= (~TF_CONVERSIONMODE_FULLSHAPE);
-  _SetCompartmentDWORD(flags, GUID_COMPARTMENT_KEYBOARD_INPUTMODE_CONVERSION);
+  if (SUCCEEDED(read) && flags != oldFlags)
+    _SetCompartmentDWORD(flags, GUID_COMPARTMENT_KEYBOARD_INPUTMODE_CONVERSION);
 
   _pLangBarButton->UpdateWeaselStatus(stat);
+  _updatingLanguageBar = false;
 }
 
 void WeaselTSF::_ShowLanguageBar(BOOL show) {

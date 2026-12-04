@@ -257,7 +257,7 @@ DWORD RimeWithWeaselHandler::AddSession(LPWSTR buffer, EatLine eat) {
 }
 
 DWORD RimeWithWeaselHandler::RemoveSession(WeaselSessionId ipc_id) {
-  if (m_ui)
+  if (m_ui && m_active_session == ipc_id)
     m_ui->Hide();
   if (m_disabled)
     return 0;
@@ -265,7 +265,7 @@ DWORD RimeWithWeaselHandler::RemoveSession(WeaselSessionId ipc_id) {
   // TODO: force committing? otherwise current composition would be lost
   rime_api->destroy_session(to_session_id(ipc_id));
   m_session_status_map.erase(ipc_id);
-  m_active_session = 0;
+  if (m_active_session == ipc_id) m_active_session = 0;
   return 0;
 }
 
@@ -347,8 +347,7 @@ void RimeWithWeaselHandler::ClearComposition(WeaselSessionId ipc_id) {
   if (m_disabled)
     return;
   rime_api->clear_composition(to_session_id(ipc_id));
-  _UpdateUI(ipc_id);
-  m_active_session = ipc_id;
+  if (m_active_session == ipc_id) _UpdateUI(ipc_id);
 }
 
 void RimeWithWeaselHandler::SelectCandidateOnCurrentPage(
@@ -396,8 +395,8 @@ void RimeWithWeaselHandler::FocusIn(DWORD client_caps, WeaselSessionId ipc_id) {
 
 void RimeWithWeaselHandler::FocusOut(DWORD param, WeaselSessionId ipc_id) {
   DLOG(INFO) << "Focus out: ipc_id = " << ipc_id;
-  if (m_ui)
-    m_ui->Hide();
+  if (m_active_session != ipc_id) return;
+  if (m_ui) m_ui->Hide();
   m_active_session = 0;
 }
 
@@ -406,14 +405,8 @@ void RimeWithWeaselHandler::UpdateInputPosition(RECT const& rc,
   DLOG(INFO) << "Update input position: (" << rc.left << ", " << rc.top
              << "), ipc_id = " << ipc_id
              << ", m_active_session = " << m_active_session;
-  if (m_ui)
-    m_ui->UpdateInputPosition(rc);
-  if (m_disabled)
-    return;
-  if (m_active_session != ipc_id) {
-    _UpdateUI(ipc_id);
-    m_active_session = ipc_id;
-  }
+  if (m_disabled || m_active_session != ipc_id) return;
+  if (m_ui) m_ui->UpdateInputPosition(rc);
 }
 
 std::string RimeWithWeaselHandler::m_message_type;
@@ -677,12 +670,13 @@ void RimeWithWeaselHandler::_LoadAppInlinePreeditSet(WeaselSessionId ipc_id,
                                                      bool ignore_app_name) {
   SessionStatus& session_status = get_session_status(ipc_id);
   RimeSessionId session_id = session_status.session_id;
-  static char _app_name[50];
+  char _app_name[256]{};
   rime_api->get_property(session_id, "client_app", _app_name,
                          sizeof(_app_name) - 1);
   std::string app_name(_app_name);
-  if (!ignore_app_name && m_last_app_name == app_name)
-    return;
+  // The same process can have multiple independent sessions. Never skip
+  // another session's inline-preedit options based on a global app name.
+  (void)ignore_app_name;
   m_last_app_name = app_name;
   bool inline_preedit = session_status.style.inline_preedit;
   bool found = false;
@@ -787,14 +781,17 @@ inline std::string _GetLabelText(const std::vector<Text>& labels,
   return wtou8(std::wstring(buffer));
 }
 
-bool RimeWithWeaselHandler::_Respond(WeaselSessionId ipc_id, EatLine eat) {
+bool RimeWithWeaselHandler::QueryStatus(DWORD ipc_id, EatLine eat) {
+  return FindSession(ipc_id) && _Respond(ipc_id, eat, false);
+}
+bool RimeWithWeaselHandler::_Respond(WeaselSessionId ipc_id, EatLine eat, bool takeCommit) {
   std::set<std::string> actions;
   std::list<std::string> messages;
 
   SessionStatus& session_status = get_session_status(ipc_id);
   RimeSessionId session_id = session_status.session_id;
   RIME_STRUCT(RimeCommit, commit);
-  if (rime_api->get_commit(session_id, &commit)) {
+  if (takeCommit && rime_api->get_commit(session_id, &commit)) {
     actions.insert("commit");
 
     std::string commit_text = escape_string<char>(commit.text);
@@ -817,7 +814,7 @@ bool RimeWithWeaselHandler::_Respond(WeaselSessionId ipc_id, EatLine eat) {
                        std::to_string(status.is_full_shape) + '\n');
     messages.push_back(std::string("status.schema_id=") +
                        std::string(status.schema_id) + '\n');
-    if (m_global_ascii_mode &&
+    if (takeCommit && m_global_ascii_mode &&
         (session_status.status.is_ascii_mode != status.is_ascii_mode)) {
       for (auto& pair : m_session_status_map) {
         if (pair.first != ipc_id)
@@ -825,12 +822,12 @@ bool RimeWithWeaselHandler::_Respond(WeaselSessionId ipc_id, EatLine eat) {
                                !!status.is_ascii_mode);
       }
     }
-    session_status.status = status;
+    if (takeCommit) session_status.status = status;
     rime_api->free_status(&status);
-  }
+  } else if (!takeCommit) return false;
 
   RIME_STRUCT(RimeContext, ctx);
-  if (rime_api->get_context(session_id, &ctx)) {
+  if (takeCommit && rime_api->get_context(session_id, &ctx)) {
     if (is_composing) {
       actions.insert("ctx");
       switch (session_status.style.preedit_type) {
