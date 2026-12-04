@@ -69,6 +69,14 @@ BOOL RegisterProfiles() {
   ULONG cchIconFile =
       GetModuleFileNameW(g_hInst, achIconFile, ARRAYSIZE(achIconFile));
 
+  // Separate the versioned profile brand from the Chinese/English state icons.
+  WCHAR brandIcon[MAX_PATH] = {};
+  DWORD brandLength = GetEnvironmentVariableW(L"CREE_IME_BRAND_ICON", brandIcon, ARRAYSIZE(brandIcon));
+  if (brandLength > 0 && brandLength < ARRAYSIZE(brandIcon) &&
+      GetFileAttributesW(brandIcon) != INVALID_FILE_ATTRIBUTES) {
+    wcscpy_s(achIconFile, ARRAYSIZE(achIconFile), brandIcon);
+    cchIconFile = static_cast<ULONG>(wcslen(achIconFile));
+  }
   const auto register_profile = [&](LANGID langId, HKL hkl, BOOL enable) {
     return pInputProcessorProfileMgr->RegisterProfile(
         c_clsidTextService, langId, c_guidProfile, text_service_desc_str,

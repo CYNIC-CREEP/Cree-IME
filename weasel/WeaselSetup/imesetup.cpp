@@ -554,6 +554,15 @@ int register_text_service(const std::wstring& tsf_path,
 }
 
 int install(bool hant, bool silent, bool old_ime_support) {
+  WCHAR setupPath[MAX_PATH] = {};
+  DWORD setupLength = GetModuleFileNameW(NULL, setupPath, ARRAYSIZE(setupPath));
+  if (!setupLength || setupLength >= ARRAYSIZE(setupPath)) return 1;
+  std::wstring brandPath(setupPath);
+  const auto slash = brandPath.find_last_of(L"\\/");
+  if (slash == std::wstring::npos) return 1;
+  brandPath = brandPath.substr(0, slash + 1) + L"CreeBrand-v005.ico";
+  if (GetFileAttributesW(brandPath.c_str()) == INVALID_FILE_ATTRIBUTES ||
+      !SetEnvironmentVariableW(L"CREE_IME_BRAND_ICON", brandPath.c_str())) return 1;
   std::wstring ime_src_path;
   int retval = 0;
   if (old_ime_support) {

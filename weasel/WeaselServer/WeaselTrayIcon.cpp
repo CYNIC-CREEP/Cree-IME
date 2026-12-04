@@ -22,7 +22,7 @@ void WeaselTrayIcon::CustomizeMenu(HMENU hMenu) {}
 BOOL WeaselTrayIcon::Create(HWND hTargetWnd) {
   HMODULE hModule = GetModuleHandle(NULL);
   CIcon icon;
-  icon.LoadIconW(IDI_ZH);
+  icon.LoadIconW(IDI_WEASEL);
   BOOL bRet =
       CSystemTray::Create(hModule, NULL, WM_WEASEL_TRAY_NOTIFY,
                           get_weasel_ime_name().c_str(), icon, IDR_MENU_POPUP);
@@ -66,18 +66,8 @@ void WeaselTrayIcon::Refresh() {
     m_mode = mode;
     m_schema_zhung_icon = m_style.current_zhung_icon;
     m_schema_ascii_icon = m_style.current_ascii_icon;
-    if (mode == ASCII) {
-      if (m_schema_ascii_icon.empty())
-        SetIcon(mode_icon[mode]);
-      else
-        SetIcon(m_schema_ascii_icon.c_str());
-    } else if (mode == ZHUNG) {
-      if (m_schema_zhung_icon.empty())
-        SetIcon(mode_icon[mode]);
-      else
-        SetIcon(m_schema_zhung_icon.c_str());
-    } else
-      SetIcon(mode_icon[mode]);
+    // Tray is the product entry, not a second Chinese/English indicator.
+    SetIcon(mode == DISABLED ? IDI_RELOAD : IDI_WEASEL);
 
     if (mode_label[mode] && m_disabled == false) {
       CString info;

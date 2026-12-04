@@ -1,4 +1,4 @@
-name: Cree IME V0.04 Beta build and tests
+name: Cree IME V0.05 Beta build and tests
 on:
   push:
     branches: [main]
@@ -82,19 +82,19 @@ jobs:
           New-Item -ItemType Directory -Force weasel/output/archives | Out-Null
           & $nsis weasel/output/install-cree.nsi
           if ($LASTEXITCODE -ne 0) { throw 'NSIS build failed' }
-          $installer = 'weasel/output/archives/Cree-IME-V0.04-Setup.exe'
+          $installer = 'weasel/output/archives/Cree-IME-V0.05-Setup.exe'
           if (!(Test-Path $installer -PathType Leaf)) { throw 'Installer missing' }
           Get-FileHash $installer -Algorithm SHA256
       - name: Install and uninstall on disposable Windows runner
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force smoke-input | Out-Null
-          Copy-Item weasel/output/archives/Cree-IME-V0.04-Setup.exe smoke-input/
+          Copy-Item weasel/output/archives/Cree-IME-V0.05-Setup.exe smoke-input/
           ./scripts/ci-install-smoke.ps1
       - uses: actions/upload-artifact@v4
         with:
-          name: cree-v004-beta-staging-${{ github.sha }}
-          path: weasel/output/archives/Cree-IME-V0.04-Setup.exe
+          name: cree-v005-beta-staging-${{ github.sha }}
+          path: weasel/output/archives/Cree-IME-V0.05-Setup.exe
           if-no-files-found: error
           retention-days: 7
       - name: Collect compile-only artifacts
@@ -129,7 +129,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
   coexistence:
-    needs: native
+    needs: [native, upgrade]
     runs-on: windows-2022
     timeout-minutes: 25
     steps:
@@ -138,7 +138,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: cree-v004-beta-staging-${{ github.sha }}
+          name: cree-v005-beta-staging-${{ github.sha }}
           path: smoke-input
       - name: Install verified upstream Weasel 0.17.4 on disposable runner
         shell: pwsh
@@ -165,7 +165,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: cree-v004-coexistence-diagnostics
+          name: cree-v005-coexistence-diagnostics
           path: smoke-diagnostics/
           if-no-files-found: warn
           retention-days: 7
@@ -174,14 +174,35 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force delivery | Out-Null
-          Copy-Item smoke-input/Cree-IME-V0.04-Setup.exe delivery/
+          Copy-Item smoke-input/Cree-IME-V0.05-Setup.exe delivery/
           Copy-Item docs/INSTALL_BETA.md delivery/README.md
-          $hash = (Get-FileHash delivery/Cree-IME-V0.04-Setup.exe -Algorithm SHA256).Hash
-          "$hash  Cree-IME-V0.04-Setup.exe" | Set-Content delivery/SHA256.txt
+          $hash = (Get-FileHash delivery/Cree-IME-V0.05-Setup.exe -Algorithm SHA256).Hash
+          "$hash  Cree-IME-V0.05-Setup.exe" | Set-Content delivery/SHA256.txt
       - uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: Cree IME V0.04
+          name: Cree IME V0.05
           path: delivery/
           if-no-files-found: error
           retention-days: 7
+  upgrade:
+    needs: native
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: Cree IME V0.04
+          run-id: 47300809599
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: upgrade-old
+      - uses: actions/download-artifact@v4
+        with:
+          name: cree-v005-beta-staging-${{ github.sha }}
+          path: upgrade-new
+      - name: Install V0.04 and upgrade in place to V0.05
+        shell: pwsh
+        run: ./scripts/ci-upgrade-smoke.ps1

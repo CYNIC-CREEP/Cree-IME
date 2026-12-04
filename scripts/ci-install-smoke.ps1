@@ -7,7 +7,7 @@ $log = Join-Path $root 'smoke-diagnostics'
 New-Item -ItemType Directory -Force $log | Out-Null
 $dir = Join-Path $env:ProgramFiles 'Cree IME'
 $data = Join-Path $env:APPDATA 'CreeIME'
-$installer = Join-Path $root 'smoke-input/Cree-IME-V0.04-Setup.exe'
+$installer = Join-Path $root 'smoke-input/Cree-IME-V0.05-Setup.exe'
 $clsid = '{E2390AC5-899F-4F8C-9D15-B3F780B6A127}'
 $profile = '{A9F405E1-6325-4B2D-87AF-BA2981D4E730}'
 $originalClsid = '{A3F4CDED-B1E9-41EE-9CA6-7B4D0DE6CB0A}'
@@ -64,7 +64,7 @@ try {
   Assert-True (Test-Path -LiteralPath $uninstallKey) 'Cree uninstall entry'
   Invoke-Checked $installer @('/S') 30 2
   Assert-True (Test-Path -LiteralPath $uninstallKey) 'Duplicate install rejected without removing existing entry'
-  foreach ($name in @('CreeIMEServer.exe','CreeIMEDeployer.exe','CreeIMESettings.exe','CreeIMESetup.exe','rime.dll','uninstall.exe','data\wanxiang.schema.yaml','data\custom_phrase.dict.yaml','data\lua','data\dicts')) {
+  foreach ($name in @('CreeIMEServer.exe','CreeIMEDeployer.exe','CreeIMESettings.exe','CreeBrand-v005.ico','CreeIMESetup.exe','rime.dll','uninstall.exe','data\wanxiang.schema.yaml','data\custom_phrase.dict.yaml','data\lua','data\dicts')) {
     Assert-True (Test-Path -LiteralPath (Join-Path $dir $name)) "Installed $name"
   }
   foreach ($pair in @(@('System32','Registry64'),@('SysWOW64','Registry32'))) {
@@ -75,6 +75,11 @@ try {
   }
   $tip = "HKLM:\SOFTWARE\Microsoft\CTF\TIP\$clsid\LanguageProfile\0x00000804\$profile"
   Assert-True (Test-Path -LiteralPath $tip) 'Simplified Chinese TSF language profile'
+  $profileValues = Get-ItemProperty -LiteralPath $tip
+  Write-Host ($profileValues | Out-String)
+  Assert-True (@($profileValues.PSObject.Properties | Where-Object { $_.Value -is [string] -and $_.Value -like '*CreeBrand-v005.ico*' }).Count -gt 0) 'TSF registration references distinct brand icon'
+  $desktop = [Environment]::GetFolderPath('CommonDesktopDirectory')
+  Assert-True (Test-Path -LiteralPath (Join-Path $desktop 'Cree IME.lnk')) 'Fixed desktop settings shortcut'
   foreach ($name in @('build\wanxiang.schema.yaml','build\weasel.yaml')) {
     Assert-True (Test-Path -LiteralPath (Join-Path $data $name) -PathType Leaf) "Deployed $name"
   }
@@ -124,6 +129,7 @@ try {
     }
   }
   Assert-True (!(Test-Path -LiteralPath $uninstallKey)) 'Uninstall entry removed'
+  Assert-True (!(Test-Path -LiteralPath (Join-Path $desktop 'Cree IME.lnk'))) 'Desktop shortcut removed'
   Assert-True (!(Test-Path -LiteralPath (Join-Path $dir 'CreeIMESetup.exe'))) 'Installed setup executable removed'
   Assert-True (!(Test-Path -LiteralPath (Join-Path $dir 'CreeIMESettings.exe'))) 'Settings executable removed'
   foreach ($v in @([Microsoft.Win32.RegistryView]::Registry32,[Microsoft.Win32.RegistryView]::Registry64)) {
