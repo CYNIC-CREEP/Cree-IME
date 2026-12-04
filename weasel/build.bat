@@ -231,7 +231,7 @@ if %build_installer% == 1 (
   /DWEASEL_VERSION=%WEASEL_VERSION% ^
   /DWEASEL_BUILD=%WEASEL_BUILD% ^
   /DPRODUCT_VERSION=%PRODUCT_VERSION% ^
-  output\install.nsi
+  output\install-cree.nsi
   if errorlevel 1 goto error
 )
 
