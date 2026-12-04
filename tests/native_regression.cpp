@@ -91,6 +91,17 @@ static void ipc_tests(){
     ++total;
   }
   std::cout<<"Synthetic candidate coverage (substring within current menu): "<<hits<<"/"<<total<<"\n";
+  // Explicit English mode is enabled only by the disposable CI config fixture.
+  const auto english_key = static_cast<DWORD>(weasel::KeyEvent('E',ibus::SHIFT_MASK|ibus::CONTROL_MASK));
+  const auto english_up = static_cast<DWORD>(weasel::KeyEvent('E',ibus::SHIFT_MASK|ibus::CONTROL_MASK|ibus::RELEASE_MASK));
+  p.request(WEASEL_IPC_PROCESS_KEY_EVENT,english_key,id,&r);
+  p.request(WEASEL_IPC_PROCESS_KEY_EVENT,english_up,id,&r);
+  require(r.find(L"status.schema_id=wanxiang_english")!=std::wstring::npos,"English schema switch");
+  require(candidate("hell",L"hello"),"English prefix candidate missing");
+  p.request(WEASEL_IPC_PROCESS_KEY_EVENT,english_key,id,&r);
+  p.request(WEASEL_IPC_PROCESS_KEY_EVENT,english_up,id,&r);
+  require(r.find(L"status.schema_id=wanxiang\n")!=std::wstring::npos,"Return to Pinyin");
+  require(candidate("nihao",L"你好"),"Pinyin candidate after English mode");
   p.request(WEASEL_IPC_END_SESSION,0,id);
   require(p.request(WEASEL_IPC_ECHO,1,id)==0,"closed session rejected");
   std::cout<<"PASS: installed service IPC status, echo and session removal\n";

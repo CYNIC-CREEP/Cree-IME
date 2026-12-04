@@ -12,12 +12,13 @@ import Guide from './pages/Guide.vue'
 import About from './pages/About.vue'
 import {useUI} from './stores/ui'
 import {error,notice,refresh,isNative,busy,busyMessage} from './services/native'
+import {refreshTransfer} from './services/model'
 const ui=useUI(),pages={home:Home,appearance:Appearance,input:Input,lexicon:Lexicon,phrases:Phrases,rules:Rules,guide:Guide,about:About}
 watch(()=>ui.page,()=>{document.querySelector('main')?.scrollTo({top:0})})
 const media=matchMedia('(prefers-color-scheme: dark)')
 function theme(){document.documentElement.dataset.theme=ui.theme==='system'?(media.matches?'dark':'light'):ui.theme}
 watch(()=>ui.theme,theme,{immediate:true})
-onMounted(()=>{media.addEventListener('change',theme);void refresh()})
+onMounted(()=>{media.addEventListener('change',theme);void refresh();void refreshTransfer()})
 let toastTimer:ReturnType<typeof setTimeout>|undefined
 watch([notice,busy],()=>{clearTimeout(toastTimer);if(notice.value&&!busy.value)toastTimer=setTimeout(()=>notice.value='',2200)})
 onUnmounted(()=>{media.removeEventListener('change',theme);clearTimeout(toastTimer)})

@@ -31,6 +31,16 @@ typedef enum { COLOR_ABGR = 0, COLOR_ARGB, COLOR_RGBA } ColorFormat;
 using namespace weasel;
 
 static RimeApi* rime_api;
+// Opt-in English schema; normal ASCII direct input remains completely unchanged.
+static bool CreeEnglishEnabled() {
+  RimeConfig config = {NULL};
+  Bool enabled = False;
+  if (rime_api->config_open("weasel", &config)) {
+    rime_api->config_get_bool(&config, "cree_english_completion", &enabled);
+    rime_api->config_close(&config);
+  }
+  return !!enabled;
+}
 WeaselSessionId _GenerateNewWeaselSessionId(SessionStatusMap sm, DWORD pid) {
   if (sm.empty())
     return (WeaselSessionId)(pid + 1);
@@ -213,6 +223,12 @@ DWORD RimeWithWeaselHandler::AddSession(LPWSTR buffer, EatLine eat) {
       return 0;
   }
   RimeSessionId session_id = (RimeSessionId)rime_api->create_session();
+  // Explicit English mode must not leak into newly opened applications.
+  char current_schema[128] = {};
+  if (rime_api->get_current_schema(session_id, current_schema, sizeof(current_schema)) &&
+      std::string(current_schema) == "wanxiang_english") {
+    rime_api->select_schema(session_id, "wanxiang");
+  }
   if (m_global_ascii_mode) {
     for (const auto& pair : m_session_status_map) {
       if (pair.first) {
@@ -311,6 +327,28 @@ BOOL RimeWithWeaselHandler::ProcessKeyEvent(KeyEvent keyEvent,
   if (m_disabled)
     return FALSE;
   RimeSessionId session_id = to_session_id(ipc_id);
+  const unsigned mods = keyEvent.mask & ~(ibus::RELEASE_MASK | ibus::LOCK_MASK);
+  const bool english_shortcut =
+      (keyEvent.keycode == 'e' || keyEvent.keycode == 'E') &&
+      mods == (ibus::CONTROL_MASK | ibus::SHIFT_MASK);
+  const char* input = rime_api->get_input(session_id);
+  if (english_shortcut && (!input || !*input) && CreeEnglishEnabled()) {
+    if (!(keyEvent.mask & ibus::RELEASE_MASK)) {
+      // Consume key-down; switch on release to avoid auto-repeat toggling.
+      // Do not forward an application shortcut or trigger a Rime binding.
+    } else {
+      char schema[128] = {};
+      if (rime_api->get_current_schema(session_id, schema, sizeof(schema))) {
+        bool returning = std::string(schema) == "wanxiang_english";
+        if (rime_api->select_schema(session_id, returning ? "wanxiang" : "wanxiang_english"))
+          rime_api->set_option(session_id, "ascii_mode", False);
+      }
+    }
+    _Respond(ipc_id, eat);
+    _UpdateUI(ipc_id);
+    m_active_session = ipc_id;
+    return TRUE;
+  }
   Bool handled = rime_api->process_key(session_id, keyEvent.keycode,
                                        expand_ibus_modifier(keyEvent.mask));
   // vim_mode when keydown only

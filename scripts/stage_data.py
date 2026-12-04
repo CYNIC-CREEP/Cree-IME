@@ -62,6 +62,13 @@ def stage():
         for name,target in [('default','default.yaml'),('weasel','weasel.yaml'),('wanxiang','wanxiang.schema.yaml')]:
             dest=data/target; obj=read(dest); patch=read(PRESETS/(name+'.custom.yaml'))['patch']
             overlay(obj,patch); write(dest,obj)
+        # The English schema is already a dependency of wanxiang; do not change the default schema list.
+        english=data/'wanxiang_english.schema.yaml'
+        obj=read(english)
+        obj['schema']['icon']='icons/cree_en.ico'
+        obj['schema']['ascii_icon']='icons/cree_en.ico'
+        obj['translator']['enable_completion']=True
+        write(english,obj)
         count=build_professional(data,PRESETS/'professional.tsv')
         main=data/'wanxiang.dict.yaml'
         obj=read(main); obj['import_tables'].extend(['cree_professional','cree_personal']); write(main,obj)
@@ -85,7 +92,7 @@ def stage():
             if tuple(row[:2]) not in keys:
                 new.append(row); keys.add(tuple(row[:2]))
         with dest.open('a',encoding='utf-8',newline='\n') as f:
-            f.write('\n\n# Cree IME V0.09 bundled phrases\n')
+            f.write('\n\n# Cree IME V0.10 bundled phrases\n')
             for row in new: f.write('\t'.join(row)+'\n')
         # verify all 107 exact records; fail closed before replacing prior stage
         actual=records(dest)
@@ -93,7 +100,7 @@ def stage():
         assert all(row in actual for row in existing)
         assert read(data/'default.yaml')['menu']['page_size']==6
         assert len(list(data.rglob('*.dict.yaml')))==20
-        manifest={'product':'V0.09','base':'18.2.1','phrase_count':len(additions),'added':len(new),'professional_added':count,'files':{f.relative_to(data).as_posix():digest(f) for f in sorted(data.rglob('*')) if f.is_file()}}
+        manifest={'product':'V0.10','base':'18.2.1','phrase_count':len(additions),'added':len(new),'professional_added':count,'files':{f.relative_to(data).as_posix():digest(f) for f in sorted(data.rglob('*')) if f.is_file()}}
         (data/'cree-manifest.json').write_text(json.dumps(manifest,indent=2),encoding='utf-8')
         if OUT.exists():
             # only replace our own previous stage, never an arbitrary folder

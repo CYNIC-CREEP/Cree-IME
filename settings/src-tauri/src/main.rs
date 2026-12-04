@@ -2,6 +2,7 @@
 mod platform;
 mod settings;
 mod lexicon;
+mod app_icons;
 fn main() {
     if std::env::args().nth(1).as_deref()==Some("--self-test"){
         std::process::exit(if settings::read_status().is_ok() && settings::read_phrases().is_ok(){0}else{1});
@@ -24,7 +25,7 @@ fn main() {
         std::process::exit(if result.is_ok(){0}else{1});
     }
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![settings::read_status,settings::set_horizontal,settings::set_page_size,settings::deploy,settings::open_user_dir,settings::open_legacy_settings,settings::copy_phrase,settings::set_app_rule,settings::read_phrases,settings::save_phrase,settings::maintenance,settings::remove_app_rule,settings::running_apps,settings::choose_exe,settings::remove_phrase,settings::set_candidate_style,settings::set_input_option,lexicon::inventory,lexicon::personal_words,lexicon::read_import,lexicon::import_words,lexicon::export_words,lexicon::remove_word,lexicon::model_info,lexicon::import_model,lexicon::download_model,lexicon::model_progress,lexicon::cancel_model,lexicon::preview_dictionary,lexicon::open_dictionary,lexicon::set_contextual,lexicon::open_model_source,lexicon::set_learning,lexicon::system_fonts])
+        .invoke_handler(tauri::generate_handler![settings::read_status,settings::set_horizontal,settings::set_page_size,settings::deploy,settings::open_user_dir,settings::open_legacy_settings,settings::copy_phrase,settings::set_app_rule,settings::read_phrases,settings::save_phrase,settings::maintenance,settings::remove_app_rule,settings::running_apps,app_icons::app_icons,app_icons::choose_exe_icon,settings::choose_exe,settings::remove_phrase,settings::set_candidate_style,settings::set_input_option,lexicon::inventory,lexicon::personal_words,lexicon::read_import,lexicon::import_words,lexicon::export_words,lexicon::remove_word,lexicon::model_info,lexicon::import_model,lexicon::download_model,lexicon::model_progress,lexicon::cancel_model,lexicon::pause_model,lexicon::inspect_import,lexicon::preview_dictionary,lexicon::open_dictionary,lexicon::set_contextual,lexicon::open_model_source,lexicon::set_learning,lexicon::system_fonts])
         .on_window_event(|_window,event| {
             if let tauri::WindowEvent::CloseRequested { api, .. }=event {
                 if lexicon::model_active(){api.prevent_close();}

@@ -88,7 +88,7 @@ pub fn inventory()->Result<Inventory,String>{
 #[tauri::command]
 pub fn personal_words()->Result<Vec<Word>,String>{let(r,u)=platform::paths()?;read_words(&r,&u)}
 #[derive(Serialize)]
-pub struct ImportResult{added:usize,duplicates:usize,total:usize}
+pub struct ImportResult{added:usize,duplicates:usize,total:usize,converted:usize,ambiguous:usize,examples:Vec<String>}
 fn merge(text:&str)->Result<ImportResult,String>{
  let _lock=WRITE_LOCK.lock().map_err(err)?;
  let(r,u)=platform::paths()?;plain(&u,true)?;
@@ -98,10 +98,97 @@ fn merge(text:&str)->Result<ImportResult,String>{
  let mut added=0;
  for w in incoming{let key=(w.word.clone(),w.code.clone());if let std::collections::btree_map::Entry::Vacant(e)=map.entry(key){e.insert(w);added+=1;}else{duplicates+=1;}}
  let rows:Vec<_>=map.into_values().collect();if added>0{write_words(&u,&rows)?}
- Ok(ImportResult{added,duplicates,total:rows.len()})
+ Ok(ImportResult{added,duplicates,total:rows.len(),converted:0,ambiguous:0,examples:Vec::new()})
+}
+fn external_rows(text:&str)->Result<String,String>{
+ if text.len()>MAX{return Err("词库最大 4 MiB".into())}
+ let normalized=text.trim_start_matches('\u{feff}').replace("\r\n","\n");
+ let first=normalized.lines().find(|l|!l.trim().is_empty()&&!l.trim_start().starts_with('#')).unwrap_or("");
+ if first.trim()!="---"{return Ok(normalized)}
+ let (head,rows)=normalized.split_once("\n...\n").ok_or("Rime 词库缺少结束标记 ...")?;
+ let doc:serde_yaml::Value=serde_yaml::from_str(head).map_err(err)?;
+ if !doc.is_mapping(){return Err("词库头必须为映射".into())}
+ if doc.get("import_tables").is_some(){return Err("暂不支持依赖其他文件的词库，请选择独立词库".into())}
+ let columns=if let Some(c)=doc.get("columns"){c.as_sequence().ok_or("columns 格式无效")?.iter().map(|v|v.as_str().ok_or("列名无效")).collect::<Result<Vec<_>,_>>()?}else{vec!["text","code","weight"]};
+ let word=columns.iter().position(|x|*x=="text").ok_or("缺少 text 列")?;
+ let code=columns.iter().position(|x|*x=="code").ok_or("缺少 code 列")?;
+ let weight=columns.iter().position(|x|*x=="weight");
+ let mut out=String::new();
+ for (i,l) in rows.lines().enumerate(){
+   if l.trim().is_empty()||l.trim_start().starts_with('#'){continue}
+   let parts:Vec<_>=l.split('\t').collect();
+   let w=parts.get(word).ok_or_else(||format!("词条第 {} 行缺少文字",i+1))?;
+   let c=parts.get(code).ok_or_else(||format!("词条第 {} 行缺少拼音",i+1))?;
+   let n=weight.and_then(|j|parts.get(j)).filter(|v|!v.is_empty()).copied().unwrap_or("100");
+   out.push_str(&format!("{w}\t{c}\t{n}\n"));
+ }Ok(out)
+}
+// Normalize third-party full-pinyin codes against the installed character dictionary.
+// Untoned ambiguous readings use the highest source weight, with an explicit preview warning.
+fn spelling(code:&str)->(String,u8){
+ let code=code.to_lowercase().replace("u:","ü").replace('v',"ü");
+ let (core,number)=match code.as_bytes().last().copied(){Some(b'0'..=b'5')=>{let n=code.as_bytes()[code.len()-1]-b'0';(&code[..code.len()-1],if n==0{5}else{n})},_=>(&code[..],0)};
+ let mut base=String::new();let mut tone=5;
+ for c in core.chars(){
+   let mut found=false;
+   for (plain,marks) in [('a',"āáǎà"),('e',"ēéěè"),('i',"īíǐì"),('o',"ōóǒò"),('u',"ūúǔù"),('ü',"ǖǘǚǜ"),('n'," ńňǹ"),('m'," ḿ  ")]{
+     if c!=' ' {if let Some(i)=marks.chars().position(|x|x==c){base.push(plain);tone=(i+1) as u8;found=true;break}}
+   }
+   if !found{base.push(c);}
+ }
+ (base,if number!=0{number}else{tone})
+}
+fn prepare_import(text:&str,root:&Path)->Result<(String,usize,usize,Vec<String>),String>{
+ let source=external_rows(text)?;
+ let valid=syllables(root)?;
+ // Preserve existing valid tone-marked TSV/YAML data without rewriting it.
+ if parse(&source,&valid).is_ok(){return Ok((source,0,0,Vec::new()))}
+ let mut readings:BTreeMap<char,Vec<(String,u64)>>=BTreeMap::new();
+ for l in BufReader::new(fs::File::open(root.join("data/dicts/zi.dict.yaml")).map_err(err)?).lines(){
+   let l=l.map_err(err)?;if l.starts_with('#'){continue}
+   let mut parts=l.split('\t');let Some(w)=parts.next()else{continue};let Some(code)=parts.next()else{continue};
+   let mut chars=w.chars();let Some(ch)=chars.next()else{continue};if chars.next().is_some(){continue}
+   if !valid.contains(code){continue}
+   let weight=parts.next().and_then(|x|x.parse::<u64>().ok()).unwrap_or(1);
+   readings.entry(ch).or_default().push((code.to_owned(),weight));
+ }
+ let mut result=String::new();let mut converted=0;let mut ambiguous=0;let mut examples=Vec::new();
+ for (i,l) in source.lines().enumerate(){
+   if l.trim().is_empty()||l.starts_with('#'){continue}
+   let fields:Vec<_>=l.split('\t').collect();if !(2..=3).contains(&fields.len()){return Err(format!("第 {} 行：需要 Tab 分隔词语与拼音",i+1))}
+   let word=fields[0].trim();let codes:Vec<_>=fields[1].split_whitespace().collect();
+   if word.chars().count()!=codes.len(){return Err(format!("第 {} 行：需要按空格分隔的全拼音节",i+1))}
+   let mut row=Vec::new();let mut changed=false;
+   for (ch,code) in word.chars().zip(codes){
+     let (base,tone)=spelling(code);
+     let explicitly_toned=tone!=5||code.as_bytes().last().is_some_and(|b|matches!(*b,b'0'..=b'5'));
+     if explicitly_toned&&valid.contains(code){row.push(code.to_owned());continue}
+     let mut choices:Vec<_>=readings.get(&ch).into_iter().flatten().filter(|(s,_)|{let(b,t)=spelling(s);b==base&&(!explicitly_toned||t==tone)}).collect();
+     choices.sort_by(|a,b|b.1.cmp(&a.1).then_with(||a.0.cmp(&b.0)));choices.dedup_by(|a,b|a.0==b.0);
+     if choices.is_empty(){return Err(format!("第 {} 行：{} 的拼音 {} 无法匹配，请使用带调全拼",i+1,ch,code))}
+     if choices.len()>1&&!explicitly_toned{ambiguous+=1;}
+     let chosen=choices[0].0.clone();if chosen!=code{changed=true}row.push(chosen);
+   }
+   let code=row.join(" ");if changed{converted+=1;if examples.len()<5{examples.push(format!("{word} → {code}"));}}
+   result.push_str(&format!("{word}\t{code}\t{}\n",fields.get(2).copied().unwrap_or("100")));
+ }
+ parse(&result,&valid)?;
+ Ok((result,converted,ambiguous,examples))
 }
 #[tauri::command]
-pub fn import_words(text:String)->Result<ImportResult,String>{merge(&text)}
+pub fn inspect_import(text:String)->Result<ImportResult,String>{
+ let(r,u)=platform::paths()?;let (prepared,converted,ambiguous,examples)=prepare_import(&text,&r)?;
+ let (rows,mut duplicates)=parse(&prepared,&syllables(&r)?)?;
+ let old=read_words(&r,&u)?;let keys:BTreeSet<_>=old.iter().map(|w|(&w.word,&w.code)).collect();
+ let added=rows.iter().filter(|w|!keys.contains(&(&w.word,&w.code))).count();duplicates+=rows.len()-added;
+ if old.len()+added>20000{return Err("超出个人词库 20000 条上限".into())}
+ Ok(ImportResult{added,duplicates,total:old.len()+added,converted,ambiguous,examples})
+}
+#[tauri::command]
+pub fn import_words(text:String)->Result<ImportResult,String>{
+ let(r,_)=platform::paths()?;let(prepared,converted,ambiguous,examples)=prepare_import(&text,&r)?;
+ let mut result=merge(&prepared)?;result.converted=converted;result.ambiguous=ambiguous;result.examples=examples;Ok(result)
+}
 #[tauri::command]
 pub fn remove_word(word:String,code:String)->Result<(),String>{
  let _lock=WRITE_LOCK.lock().map_err(err)?;
@@ -111,7 +198,7 @@ pub fn remove_word(word:String,code:String)->Result<(),String>{
 }
 #[tauri::command]
 pub async fn read_import()->Result<Option<String>,String>{
- #[cfg(windows)] {let f=rfd::AsyncFileDialog::new().add_filter("UTF-8 TSV", &["tsv","txt"]).pick_file().await;f.map(|x|bounded(x.path())).transpose()}
+ #[cfg(windows)] {let f=rfd::AsyncFileDialog::new().add_filter("UTF-8 词库", &["tsv","txt","yaml","yml"]).pick_file().await;f.map(|x|bounded(x.path())).transpose()}
  #[cfg(not(windows))] {Err("此平台暂不支持".into())}
 }
 #[tauri::command]
@@ -141,25 +228,54 @@ fn check_model_with(p:&Path,mut check:impl FnMut()->Result<(),String>)->Result<(
 }
 // Transfers own their progress and cancellation state, not the configuration lock.
 #[derive(Serialize,Clone,Copy)]
-pub struct ModelProgress{phase:&'static str,bytes:u64,total:u64,cancel_requested:bool}
-static TRANSFER:std::sync::Mutex<ModelProgress>=std::sync::Mutex::new(ModelProgress{phase:"idle",bytes:0,total:MODEL_SIZE,cancel_requested:false});
+pub struct ModelProgress{phase:&'static str,bytes:u64,total:u64,cancel_requested:bool,pause_requested:bool}
+static TRANSFER:std::sync::Mutex<ModelProgress>=std::sync::Mutex::new(ModelProgress{phase:"idle",bytes:0,total:MODEL_SIZE,cancel_requested:false,pause_requested:false});
 fn active_phase(p:&str)->bool{matches!(p,"downloading"|"verifying"|"installing"|"importing")}
 #[tauri::command]
-pub fn model_progress()->ModelProgress{*TRANSFER.lock().unwrap_or_else(|e|e.into_inner())}
+pub fn model_progress()->ModelProgress{
+ let mut p=*TRANSFER.lock().unwrap_or_else(|e|e.into_inner());
+ if !active_phase(p.phase) && p.phase!="complete" {
+   if let Ok((_,u))=platform::paths(){
+     let path=partial_path(&u);
+     if !u.join(MODEL).exists()&&plain(&path,false).is_ok(){if let Ok(m)=fs::metadata(path){p.phase="paused";p.bytes=m.len().min(MODEL_SIZE);p.pause_requested=false;p.cancel_requested=false;}}
+     else if p.phase=="paused"{p.phase="idle";p.bytes=0;}
+   }
+ }p
+}
+fn partial_path(user:&Path)->PathBuf{user.join("wanxiang-lts-f01ab9c6.gram.part")}
+#[cfg(windows)]
+fn transfer_file_lock(user:&Path)->Result<fs::File,String>{
+ use std::os::windows::fs::OpenOptionsExt;
+ plain(user,true)?;
+ let path=user.join("cree-model-transfer.lock");
+ if fs::symlink_metadata(&path).is_ok(){plain(&path,false)?;}
+ fs::OpenOptions::new().read(true).write(true).create(true).share_mode(0).open(path).map_err(|_|"另一设置窗口正在处理模型".into())
+}
+#[tauri::command]
+pub fn pause_model()->Result<(),String>{
+ let mut p=TRANSFER.lock().map_err(err)?;
+ if p.phase!="downloading"||p.cancel_requested{return Err("当前阶段不可暂停".into())}
+ p.pause_requested=true;Ok(())
+}
 pub fn model_active()->bool{active_phase(model_progress().phase)}
 struct TransferGuard{finished:std::cell::Cell<bool>}
 impl TransferGuard{
  fn begin(phase:&'static str)->Result<Self,String>{
    let mut p=TRANSFER.lock().map_err(err)?;
    if active_phase(p.phase){return Err("已有模型任务正在运行".into())}
-   *p=ModelProgress{phase,bytes:0,total:MODEL_SIZE,cancel_requested:false};Ok(Self{finished:std::cell::Cell::new(false)})
+   *p=ModelProgress{phase,bytes:0,total:MODEL_SIZE,cancel_requested:false,pause_requested:false};Ok(Self{finished:std::cell::Cell::new(false)})
  }
  fn update(&self,phase:&'static str,bytes:u64)->Result<(),String>{
    let mut p=TRANSFER.lock().map_err(err)?;
    if p.cancel_requested{return Err("下载已取消".into())}
    p.phase=phase;p.bytes=bytes.min(MODEL_SIZE);Ok(())
  }
- fn check(&self)->Result<(),String>{if model_progress().cancel_requested{Err("下载已取消".into())}else{Ok(())}}
+ fn check(&self)->Result<(),String>{if TRANSFER.lock().map_err(err)?.cancel_requested{Err("下载已取消".into())}else{Ok(())}}
+ fn paused(&self,bytes:u64)->Result<(),String>{
+  let mut p=TRANSFER.lock().map_err(err)?;
+  if p.cancel_requested{return Err("下载已取消".into())}
+  self.finished.set(true);p.phase="paused";p.bytes=bytes;p.pause_requested=false;Ok(())
+ }
  fn finish(&self){let mut p=TRANSFER.lock().unwrap_or_else(|e|e.into_inner());self.finished.set(true);p.phase="complete";p.bytes=MODEL_SIZE;}
 }
 impl Drop for TransferGuard{
@@ -168,7 +284,9 @@ impl Drop for TransferGuard{
 #[tauri::command]
 pub fn cancel_model()->Result<(),String>{
  let mut p=TRANSFER.lock().map_err(err)?;
- if matches!(p.phase,"downloading"|"verifying"){p.cancel_requested=true;Ok(())}else{Err("当前阶段不可取消".into())}
+ if matches!(p.phase,"downloading"|"verifying"){p.cancel_requested=true;return Ok(())}
+ #[cfg(windows)] {if !active_phase(p.phase){let(_,u)=platform::paths()?;let _file=transfer_file_lock(&u)?;let path=partial_path(&u);plain(&path,false)?;fs::remove_file(path).map_err(err)?;p.phase="cancelled";p.bytes=0;p.pause_requested=false;p.cancel_requested=true;return Ok(())}}
+ Err("当前阶段不可取消".into())
 }
 fn install_verified(path:tempfile::TempPath,user:&Path,guard:&TransferGuard)->Result<(),String>{
  let _lock=WRITE_LOCK.lock().map_err(err)?;
@@ -185,8 +303,9 @@ pub async fn import_model()->Result<bool,String>{
    let guard=TransferGuard::begin("importing")?;
    let path=f.path().to_path_buf();
    tauri::async_runtime::spawn_blocking(move||{
-     let(_,u)=platform::paths()?;plain(&u,true)?;
+     let(_,u)=platform::paths()?;plain(&u,true)?;let _file=transfer_file_lock(&u)?;
      if u.join(MODEL).exists(){return Err("已有语法模型，不自动覆盖".into())}
+     if partial_path(&u).exists(){return Err("请先继续或取消未完成的下载".into())}
      check_model(&path)?;
      let mut t=tempfile::NamedTempFile::new_in(&u).map_err(err)?;
      std::io::copy(&mut fs::File::open(path).map_err(err)?.take(MODEL_SIZE+1),t.as_file_mut()).map_err(err)?;
@@ -197,32 +316,63 @@ pub async fn import_model()->Result<bool,String>{
  #[cfg(not(windows))] {Err("此平台暂不支持".into())}
 }
 #[tauri::command]
-pub async fn download_model()->Result<(),String>{
+pub async fn download_model()->Result<(),String>{download_model_inner(false).await}
+async fn download_model_inner(test_throttle:bool)->Result<(),String>{
  #[cfg(windows)] {
    let guard=TransferGuard::begin("downloading")?;
    tauri::async_runtime::spawn_blocking(move||{
      use std::{os::windows::process::CommandExt,process::Stdio,time::Duration};
-     let(_,u)=platform::paths()?;plain(&u,true)?;
+     let(_,u)=platform::paths()?;let _file=transfer_file_lock(&u)?;
      if u.join(MODEL).exists(){return Err("已有语法模型，不自动覆盖".into())}
-     let path=tempfile::NamedTempFile::new_in(&u).map_err(err)?.into_temp_path();
-     let sys=PathBuf::from(std::env::var_os("SystemRoot").ok_or("SystemRoot 不存在")?).join("System32/curl.exe");
-     guard.check()?;
-     let mut child=Command::new(sys).creation_flags(0x08000000).args(["-q","-fL","--proto","=https","--proto-redir","=https","--connect-timeout","20","--max-time","1200","--speed-limit","1","--speed-time","30","--max-filesize","382250028","-o"]).arg(path.as_os_str()).arg(MODEL_URL).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(err)?;
-     let transfer=(||->Result<(),String>{
-       loop{
-         let bytes=fs::metadata(&path).map_err(err)?.len();
-         guard.update("downloading",bytes)?;
-         if bytes>MODEL_SIZE{return Err("模型文件超出限制".into())}
-         if let Some(status)=child.try_wait().map_err(err)?{
-           if !status.success(){return Err(format!("下载失败：{status}"))}break;
+     let path=partial_path(&u);
+     if !path.exists(){fs::OpenOptions::new().write(true).create_new(true).open(&path).map_err(err)?;}
+     plain(&path,false)?;let offset=fs::metadata(&path).map_err(err)?.len();
+     if offset>MODEL_SIZE{return Err("部分文件过大，请取消后重新下载".into())}
+     let result=(||->Result<(),String>{
+       guard.update("downloading",offset)?;
+       if offset<MODEL_SIZE{
+         let sys=PathBuf::from(std::env::var_os("SystemRoot").ok_or("SystemRoot 不存在")?).join("System32/curl.exe");
+         let mut command=Command::new(sys);
+         command.creation_flags(0x08000000).args(["-q","-fL","--proto","=https","--proto-redir","=https","--connect-timeout","20","--max-time","1200","--speed-limit","1","--speed-time","30","--max-filesize","382250028"]);
+         if test_throttle{command.args(["--limit-rate","1M"]);}
+         if offset>0{command.args(["--continue-at","-"]);}
+         let mut child=command.arg("-o").arg(&path).arg(MODEL_URL).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(err)?;
+         let transfer=(||->Result<bool,String>{
+           loop{
+             let bytes=fs::metadata(&path).map_err(err)?.len();
+             guard.update("downloading",bytes)?;
+             if bytes>MODEL_SIZE{return Err("模型文件超出限制".into())}
+             if TRANSFER.lock().map_err(err)?.pause_requested{return Ok(false)}
+             if let Some(status)=child.try_wait().map_err(err)?{
+               if !status.success(){return Err(format!("下载失败：{status}；可继续下载，若服务器不支持续传请取消后重试"))}return Ok(true)
+             }
+             std::thread::sleep(Duration::from_millis(150));
+           }
+         })();
+         match transfer{
+           Ok(true)=>{},
+           other=>{
+             let _=child.kill();let _=child.wait();
+             match other{Ok(false)=>{let n=fs::metadata(&path).map_err(err)?.len();fs::OpenOptions::new().write(true).open(&path).map_err(err)?.sync_all().map_err(err)?;return guard.paused(n)},Err(e)=>return Err(e),_=>unreachable!()}
+           }
          }
-         std::thread::sleep(Duration::from_millis(150));
-       }Ok(())
+       }
+       guard.update("verifying",MODEL_SIZE)?;
+       if let Err(e)=check_model_with(&path,||guard.check()){
+         if e.contains("SHA256")||e.contains("模型大小"){fs::remove_file(&path).map_err(err)?;}
+         return Err(e)
+       }
+       let _lock=WRITE_LOCK.lock().map_err(err)?;
+       guard.update("installing",MODEL_SIZE)?;
+       plain(&path,false)?;
+       fs::OpenOptions::new().write(true).open(&path).map_err(err)?.sync_all().map_err(err)?;
+       // Hard link is atomic and cannot replace an existing model. Same-volume NTFS.
+       fs::hard_link(&path,u.join(MODEL)).map_err(err)?;
+       let _=fs::remove_file(&path);
+       guard.finish();Ok(())
      })();
-     if let Err(e)=transfer{let _=child.kill();let _=child.wait();return Err(e)}
-     guard.update("verifying",MODEL_SIZE)?;
-     check_model_with(&path,||guard.check())?;
-     install_verified(path,&u,&guard)
+     if result.is_err()&&TRANSFER.lock().map_err(err)?.cancel_requested{if path.exists(){fs::remove_file(&path).map_err(err)?;}}
+     result
    }).await.map_err(err)?
  }
  #[cfg(not(windows))] {Err("此平台暂不支持".into())}
@@ -321,12 +471,32 @@ mod tests{
  #[test]fn transfer_cancel_and_exclusion(){let g=TransferGuard::begin("downloading").unwrap();assert!(TransferGuard::begin("importing").is_err());{let lock=WRITE_LOCK.lock().unwrap();drop(lock);}g.update("downloading",123).unwrap();assert_eq!(model_progress().bytes,123);cancel_model().unwrap();assert!(g.update("verifying",MODEL_SIZE).is_err());drop(g);assert_eq!(model_progress().phase,"cancelled");let finished=TransferGuard::begin("downloading").unwrap();finished.finish();let next=TransferGuard::begin("downloading").unwrap();drop(finished);assert_eq!(model_progress().phase,"downloading");drop(next);}
  #[test]fn dict_path_validation(){for n in ["../x.dict.yaml","/x.dict.yaml","dicts/../x.dict.yaml","C:/x.dict.yaml","dicts\\x.dict.yaml","x.dict.yaml:foo"]{assert!(!valid_dict_name(n));}assert!(valid_dict_name("dicts/zi.dict.yaml"));}
  #[test]fn bounded_preview(){let mut t=tempfile::NamedTempFile::new().unwrap();write!(t,"---\nname: demo\n...\n").unwrap();for _ in 0..120{writeln!(t,"你好\tnǐ hǎo\t100").unwrap();}let p=sample_dictionary(t.path(),"demo.dict.yaml".into(),false).unwrap();assert_eq!(p.rows.len(),100);assert!(p.limited);assert_eq!(p.rows[0][0],"你好");}
+ #[test]fn pause_state(){let mut p=ModelProgress{phase:"downloading",bytes:123,total:MODEL_SIZE,cancel_requested:false,pause_requested:true};assert!(active_phase(p.phase));p.phase="paused";assert!(!active_phase(p.phase));}
+ #[test]fn pinyin_normalization(){assert_eq!(spelling("lü4"),("lü".into(),4));assert_eq!(spelling("lv4"),("lü".into(),4));assert_eq!(spelling("nǐ"),("ni".into(),3));assert_eq!(spelling("hǎo"),("hao".into(),3));}
+ #[test]fn third_party_columns(){let y="---\nname: demo\ncolumns: [code, text, weight]\n...\nnǐ hǎo\t你好\t42\n";assert_eq!(external_rows(y).unwrap(),"你好\tnǐ hǎo\t42\n");assert!(external_rows("---\nname: demo\nimport_tables: [x]\n...\n").is_err());}
  #[test]fn model_rejects_wrong_size(){let f=tempfile::NamedTempFile::new().unwrap();assert!(check_model(f.path()).is_err());}
 }
 
 pub async fn ci_model_test()->Result<(),String>{
  if std::env::var("GITHUB_ACTIONS").ok().as_deref()!=Some("true")||std::env::var("RUNNER_ENVIRONMENT").ok().as_deref()!=Some("github-hosted"){return Err("仅限云端测试".into())}
+ // Pause a real throttled official transfer, then resume through the normal production path.
+ let job=tauri::async_runtime::spawn(download_model_inner(true));
+ let paused=tauri::async_runtime::spawn_blocking(||->Result<(),String>{
+   let deadline=std::time::Instant::now()+std::time::Duration::from_secs(90);
+   loop{
+     let p=model_progress();
+     if p.phase=="downloading"&&p.bytes>=1024*1024{pause_model()?;return Ok(())}
+     if p.phase=="failed"||p.phase=="complete"||std::time::Instant::now()>=deadline{return Err("未能验证真实下载暂停".into())}
+     std::thread::sleep(std::time::Duration::from_millis(100));
+   }
+ }).await.map_err(err)?;
+ if let Err(e)=paused{let _=cancel_model();let _=job.await;return Err(e)}
+ job.await.map_err(err)??;
+ let p=model_progress();if p.phase!="paused"||p.bytes==0||p.bytes>=MODEL_SIZE{return Err("暂停没有保留有效部分文件".into())}
+ {let mut state=TRANSFER.lock().map_err(err)?;state.phase="idle";state.bytes=0;}
+ if model_progress().phase!="paused"{return Err("重启状态无法识别部分文件".into())}
  download_model().await?;
+ if !model_info()?.present{return Err("测试模型未安装".into())}
  set_contextual(true).await?;
  crate::settings::deploy().await?;
  Ok(())

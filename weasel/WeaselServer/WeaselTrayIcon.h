@@ -18,6 +18,7 @@ class WeaselTrayIcon : public CSystemTray {
 
   BOOL Create(HWND hTargetWnd);
   void Refresh();
+  LRESULT OnTrayNotification(WPARAM wParam, LPARAM lParam) override;
 
  protected:
   virtual void CustomizeMenu(HMENU hMenu);

@@ -45,3 +45,6 @@ aside .collapse{flex-shrink:0}
 .dict-sample{max-height:46vh;overflow-y:auto;margin:8px 0 12px}.dict-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) minmax(0,.45fr);gap:8px;padding:9px 0;border-bottom:1px solid var(--line);font-size:13px}.dict-row span{min-width:0;overflow-wrap:anywhere}.dict-row span:nth-child(n+2){color:var(--muted)}
 
 .sidebar-task{display:flex;align-items:center;justify-content:center;gap:8px;flex:none;padding:8px;border-radius:999px;background:var(--selected);color:var(--accent);font-size:12px}.sidebar-task:hover{transform:none}
+
+/* V0.10 application icons */
+.app-icon{width:22px;height:22px;object-fit:contain;flex:none}.rule-app{display:flex;align-items:center;gap:10px;min-width:0}.rule-app>span{overflow-wrap:anywhere}.rule-app>svg{flex:none;color:var(--muted)}
