@@ -5,13 +5,15 @@ import Sidebar from './components/Sidebar.vue'
 import Home from './pages/Home.vue'
 import Appearance from './pages/Appearance.vue'
 import Input from './pages/Input.vue'
+import Lexicon from './pages/Lexicon.vue'
 import Phrases from './pages/Phrases.vue'
 import Rules from './pages/Rules.vue'
 import Guide from './pages/Guide.vue'
 import About from './pages/About.vue'
 import {useUI} from './stores/ui'
 import {error,notice,refresh,isNative,busy,busyMessage} from './services/native'
-const ui=useUI(),pages={home:Home,appearance:Appearance,input:Input,phrases:Phrases,rules:Rules,guide:Guide,about:About}
+const ui=useUI(),pages={home:Home,appearance:Appearance,input:Input,lexicon:Lexicon,phrases:Phrases,rules:Rules,guide:Guide,about:About}
+watch(()=>ui.page,()=>{document.querySelector('main')?.scrollTo({top:0})})
 const media=matchMedia('(prefers-color-scheme: dark)')
 function theme(){document.documentElement.dataset.theme=ui.theme==='system'?(media.matches?'dark':'light'):ui.theme}
 watch(()=>ui.theme,theme,{immediate:true})

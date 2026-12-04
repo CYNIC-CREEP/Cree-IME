@@ -1,0 +1,126 @@
+# Cree original curated entries, Base tone-marked pinyin, conservative initial weights
+梯度消失	tī dù xiāo shī
+梯度爆炸	tī dù bào zhà
+反向传播	fǎn xiàng chuán bō
+随机梯度下降	suí jī tī dù xià jiàng
+批量归一化	pī liàng guī yī huà
+层归一化	céng guī yī huà
+残差连接	cán chā lián jiē
+注意力机制	zhù yì lì jī zhì
+多头注意力	duō tóu zhù yì lì
+自注意力	zì zhù yì lì
+交叉注意力	jiāo chā zhù yì lì
+位置编码	wèi zhì biān mǎ
+词向量	cí xiàng liàng
+向量嵌入	xiàng liàng qiàn rù
+向量数据库	xiàng liàng shù jù kù
+检索增强生成	jiǎn suǒ zēng qiáng shēng chéng
+稠密检索	chóu mì jiǎn suǒ
+稀疏检索	xī shū jiǎn suǒ
+混合检索	hùn hé jiǎn suǒ
+语义检索	yǔ yì jiǎn suǒ
+重排序	chóng pái xù
+上下文窗口	shàng xià wén chuāng kǒu
+上下文选择	shàng xià wén xuǎn zé
+提示词工程	tí shì cí gōng chéng
+智能体编排	zhì néng tǐ biān pái
+函数调用	hán shù diào yòng
+工具调用	gōng jù diào yòng
+模型量化	mó xíng liàng huà
+知识蒸馏	zhī shi zhēng liú
+低秩适配	dī zhì shì pèi
+参数高效微调	cān shù gāo xiào wēi tiáo
+监督微调	jiān dū wēi tiáo
+强化学习	qiáng huà xué xí
+策略梯度	cè lüè tī dù
+损失函数	sǔn shī hán shù
+交叉熵	jiāo chā shāng
+困惑度	kùn huò dù
+激活函数	jī huó hán shù
+张量广播	zhāng liàng guǎng bō
+特征工程	tè zhēng gōng chéng
+训练集	xùn liàn jí
+验证集	yàn zhèng jí
+过拟合	guò nǐ hé
+欠拟合	qiàn nǐ hé
+泛化误差	fàn huà wù chā
+数据泄漏	shù jù xiè lòu
+多目标优化	duō mù biāo yōu huà
+帕累托最优	pà lěi tuō zuì yōu
+帕累托前沿	pà lěi tuō qián yán
+拉格朗日乘子	lā gé lǎng rì chéng zǐ
+凸优化	tū yōu huà
+约束优化	yuē shù yōu huà
+整数规划	zhěng shù guī huà
+动态规划	dòng tài guī huà
+启发式算法	qǐ fā shì suàn fǎ
+遗传算法	yí chuán suàn fǎ
+粒子群优化	lì zǐ qún yōu huà
+蒙特卡洛方法	méng tè kǎ luò fāng fǎ
+马尔可夫链	mǎ ěr kě fū liàn
+贝叶斯推断	bèi yè sī tuī duàn
+最大似然估计	zuì dà sì rán gū jì
+正则化	zhèng zé huà
+奇异值分解	qí yì zhí fēn jiě
+特征值分解	tè zhēng zhí fēn jiě
+协方差矩阵	xié fāng chā jǔ zhèn
+条件数	tiáo jiàn shù
+数值稳定性	shù zhí wěn dìng xìng
+谱半径	pǔ bàn jìng
+黎曼积分	lí màn jī fēn
+勒贝格积分	lè bèi gé jī fēn
+一致收敛	yī zhì shōu liǎn
+柯西序列	kē xī xù liè
+复合函数求导	fù hé hán shù qiú dǎo
+哈希冲突	hā xī chōng tū
+垃圾回收	lā jī huí shōu
+内存泄漏	nèi cún xiè lòu
+线程安全	xiàn chéng ān quán
+异步编程	yì bù biān chéng
+并发控制	bìng fā kòng zhì
+读写锁	dú xiě suǒ
+互斥锁	hù chì suǒ
+无锁队列	wú suǒ duì liè
+依赖注入	yī lài zhù rù
+面向对象	miàn xiàng duì xiàng
+函数式编程	hán shù shì biān chéng
+类型推断	lèi xíng tuī duàn
+静态类型	jìng tài lèi xíng
+序列化	xù liè huà
+反序列化	fǎn xù liè huà
+持续集成	chí xù jí chéng
+持续交付	chí xù jiāo fù
+回归测试	huí guī cè shì
+单元测试	dān yuán cè shì
+版本控制	bǎn běn kòng zhì
+虚拟环境	xū nǐ huán jìng
+容器编排	róng qì biān pái
+分布式系统	fēn bù shì xì tǒng
+负载均衡	fù zài jūn héng
+事务隔离	shì wù gé lí
+数据库索引	shù jù kù suǒ yǐn
+倒排索引	dào pái suǒ yǐn
+近似最近邻	jìn sì zuì jìn lín
+余弦相似度	yú xián xiāng sì dù
+检索召回率	jiǎn suǒ zhào huí lǜ
+精确率	jīng què lǜ
+消融实验	xiāo róng shí yàn
+超参数搜索	chāo cān shù sōu suǒ
+随机种子	suí jī zhǒng zǐ
+嵌入模型	qiàn rù mó xíng
+语义分块	yǔ yì fēn kuài
+递归分块	dì guī fēn kuài
+上下文压缩	shàng xià wén yā suō
+检索评估	jiǎn suǒ píng gū
+向量相似度	xiàng liàng xiāng sì dù
+模型上下文协议	mó xíng shàng xià wén xié yì
+多智能体系统	duō zhì néng tǐ xì tǒng
+推理加速	tuī lǐ jiā sù
+量化感知训练	liàng huà gǎn zhī xùn liàn
+梯度累积	tī dù lěi jī
+混合精度训练	hùn hé jīng dù xùn liàn
+分词器	fēn cí qì
+词元预算	cí yuán yù suàn
+语义覆盖率	yǔ yì fù gài lǜ
+检索冗余	jiǎn suǒ rǒng yú
+多目标检索	duō mù biāo jiǎn suǒ

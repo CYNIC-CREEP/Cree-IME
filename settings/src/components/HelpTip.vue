@@ -1,0 +1,1 @@
+<script setup lang="ts">import {Info} from 'lucide-vue-next';defineProps<{text:string}>()</script><template><span class="help-tip" tabindex="0" :aria-label="text"><Info :size="15"/><span class="tip-content" role="tooltip">{{text}}</span></span></template>

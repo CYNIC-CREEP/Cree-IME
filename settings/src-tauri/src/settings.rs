@@ -2,9 +2,9 @@ use serde::Serialize;
 use serde_yaml::{Mapping,Value};
 use std::{collections::BTreeMap,fs,path::{Path,PathBuf},io::Write,process::Command,sync::Mutex};
 use crate::platform;
-static WRITE_LOCK: Mutex<()> = Mutex::new(());
+pub(crate) static WRITE_LOCK: Mutex<()> = Mutex::new(());
 #[derive(Serialize)]
-pub struct Status { installed:bool,horizontal:bool,page_size:u32,font_point:u32,corner_radius:u32,font_face:String,shift_l:String,shift_r:String,global_ascii:bool,typora_inline:bool,rules:BTreeMap<String,bool>,user_dir:String }
+pub struct Status { installed:bool,horizontal:bool,page_size:u32,font_point:u32,corner_radius:u32,font_face:String,label_font_face:String,comment_font_face:String,label_font_point:u32,comment_font_point:u32,round_corner:u32,candidate_spacing:u32,margin_x:u32,margin_y:u32,shadow_radius:u32,shift_l:String,shift_r:String,global_ascii:bool,typora_inline:bool,rules:BTreeMap<String,bool>,user_dir:String }
 fn err(e:impl std::fmt::Display)->String{e.to_string()}
 fn yaml(path:&Path)->Result<Value,String>{
     let text=fs::read_to_string(path).map_err(err)?;
@@ -48,6 +48,21 @@ pub fn read_status()->Result<Status,String>{
     let font_point=patch_value(&p,"style/font_point")?.and_then(|v|v.as_u64()).or_else(||w["style"]["font_point"].as_u64()).unwrap_or(13).clamp(8,36) as u32;
     let corner_radius=patch_value(&p,"style/layout/corner_radius")?.and_then(|v|v.as_u64()).or_else(||w["style"]["layout"]["corner_radius"].as_u64()).unwrap_or(14).clamp(0,30) as u32;
     let font_face=patch_value(&p,"style/font_face")?.and_then(|v|v.as_str().map(str::to_owned)).or_else(||w["style"]["font_face"].as_str().map(str::to_owned)).unwrap_or_else(||"Microsoft YaHei UI".into());
+    let str_style=|key:&str,fallback:&str|->Result<String,String>{Ok(patch_value(&p,&format!("style/{key}"))?.and_then(|v|v.as_str().map(str::to_owned)).or_else(||w["style"][key].as_str().map(str::to_owned)).filter(|x|!x.is_empty()).unwrap_or_else(||fallback.into()))};
+    let num_style=|key:&str,fallback:u32,max:u32|->Result<u32,String>{
+      let path=format!("style/{key}");
+      let mut node=&w;for part in path.split('/'){node=node.get(part).unwrap_or(&Value::Null);}
+      Ok(patch_value(&p,&path)?.and_then(|v|v.as_u64()).or_else(||node.as_u64()).unwrap_or(fallback as u64).min(max as u64) as u32)
+    };
+    let label_font_face=str_style("label_font_face","Segoe UI")?;
+    let comment_font_face=str_style("comment_font_face",&font_face)?;
+    let label_font_point=num_style("label_font_point",10,36)?;
+    let comment_font_point=num_style("comment_font_point",10,36)?;
+    let round_corner=num_style("layout/round_corner",8,30)?;
+    let candidate_spacing=num_style("layout/candidate_spacing",14,40)?;
+    let margin_x=num_style("layout/margin_x",10,40)?;
+    let margin_y=num_style("layout/margin_y",8,40)?;
+    let shadow_radius=num_style("layout/shadow_radius",8,30)?;
     let dc=user.join("default.custom.yaml");
     let shift=|key:&str,fallback:&str|->Result<String,String>{
         Ok(patch_value(&dc,&format!("ascii_composer/switch_key/{key}"))?.and_then(|v|v.as_str().map(str::to_owned)).or_else(||d["ascii_composer"]["switch_key"][key].as_str().map(str::to_owned)).unwrap_or_else(||fallback.into()))
@@ -56,9 +71,9 @@ pub fn read_status()->Result<Status,String>{
     let shift_r=shift("Shift_R","inline_ascii")?;
     let global_ascii=patch_value(&p,"global_ascii")?.and_then(|v|v.as_bool()).or_else(||w["global_ascii"].as_bool()).unwrap_or(false);
     let typora_inline=patch_value(&p,"app_options/typora.exe/inline_preedit")?.and_then(|v|v.as_bool()).or_else(||w["app_options"]["typora.exe"]["inline_preedit"].as_bool()).or_else(||w["style"]["inline_preedit"].as_bool()).unwrap_or(true);
-    Ok(Status{installed:true,horizontal,page_size,font_point,corner_radius,font_face,shift_l,shift_r,global_ascii,typora_inline,rules,user_dir:user.to_string_lossy().into_owned()})
+    Ok(Status{installed:true,horizontal,page_size,font_point,corner_radius,font_face,label_font_face,comment_font_face,label_font_point,comment_font_point,round_corner,candidate_spacing,margin_x,margin_y,shadow_radius,shift_l,shift_r,global_ascii,typora_inline,rules,user_dir:user.to_string_lossy().into_owned()})
 }
-fn safe_patch(user:&Path,file:&str,key:&str,value:Value)->Result<(),String>{
+pub(crate) fn safe_patch(user:&Path,file:&str,key:&str,value:Value)->Result<(),String>{
     let _lock=WRITE_LOCK.lock().map_err(err)?;
     if !user.is_dir(){return Err("用户目录不存在，请先部署".into())}
     let meta=fs::symlink_metadata(user).map_err(err)?;
@@ -99,7 +114,10 @@ pub fn set_candidate_style(key:String,value:Value)->Result<(),String>{
     let path=match key.as_str(){
         "font_point" if value.as_u64().is_some_and(|v|(8..=36).contains(&v))=>"style/font_point",
         "corner_radius" if value.as_u64().is_some_and(|v|v<=30)=>"style/layout/corner_radius",
-        "font_face" if value.as_str().is_some_and(|v|["Microsoft YaHei UI","Microsoft YaHei","SimSun","Segoe UI"].contains(&v))=>"style/font_face",
+        "font_face"|"label_font_face"|"comment_font_face" if value.as_str().is_some_and(|v|!v.trim().is_empty()&&v.len()<=200&&!v.chars().any(char::is_control))=>match key.as_str(){"font_face"=>"style/font_face","label_font_face"=>"style/label_font_face",_=>"style/comment_font_face"},
+        "label_font_point"|"comment_font_point" if value.as_u64().is_some_and(|v|(8..=36).contains(&v))=>if key=="label_font_point"{"style/label_font_point"}else{"style/comment_font_point"},
+        "round_corner"|"shadow_radius" if value.as_u64().is_some_and(|v|v<=30)=>if key=="round_corner"{"style/layout/round_corner"}else{"style/layout/shadow_radius"},
+        "candidate_spacing"|"margin_x"|"margin_y" if value.as_u64().is_some_and(|v|v<=40)=>match key.as_str(){"candidate_spacing"=>"style/layout/candidate_spacing","margin_x"=>"style/layout/margin_x",_=>"style/layout/margin_y"},
         _=>return Err("不支持的候选栏设置".into())
     };
     let (_,u)=platform::paths()?;safe_patch(&u,"weasel.custom.yaml",path,value)
@@ -294,16 +312,17 @@ pub async fn maintenance(action:String)->Result<(),String>{
 }
 
 fn verify_deployed(user:&Path)->Result<(),String>{
-    for name in ["weasel","default"]{
+    for name in ["weasel","default","wanxiang"]{
         let custom=user.join(format!("{name}.custom.yaml"));
         if !custom.exists(){continue}
         let doc=yaml(&custom)?;
         let Some(patch)=doc.get("patch").and_then(Value::as_mapping) else {continue};
-        let actual=yaml(&user.join("build").join(format!("{name}.yaml")))?;
+        let actual=yaml(&user.join("build").join(if name=="wanxiang"{"wanxiang.schema.yaml".to_owned()}else{format!("{name}.yaml")}))?;
         for (k,v) in patch{
             let Some(key)=k.as_str() else {continue};
             let tracked=match name{
-                "weasel"=>matches!(key,"style/horizontal"|"style/font_point"|"style/font_face"|"style/layout/corner_radius"|"global_ascii"|"app_options/typora.exe/inline_preedit") || (key.starts_with("app_options/")&&key.ends_with("/ascii_mode")),
+                "weasel"=>matches!(key,"style/horizontal"|"style/font_point"|"style/font_face"|"style/layout/corner_radius"|"style/label_font_face"|"style/comment_font_face"|"style/label_font_point"|"style/comment_font_point"|"style/layout/round_corner"|"style/layout/candidate_spacing"|"style/layout/margin_x"|"style/layout/margin_y"|"style/layout/shadow_radius"|"global_ascii"|"app_options/typora.exe/inline_preedit") || (key.starts_with("app_options/")&&key.ends_with("/ascii_mode")),
+                "wanxiang"=>matches!(key,"translator/enable_user_dict"|"translator/contextual_suggestions"),
                 _=>matches!(key,"menu/page_size"|"ascii_composer/switch_key/Shift_L"|"ascii_composer/switch_key/Shift_R")
             };
             if !tracked{continue}
@@ -326,6 +345,8 @@ pub fn ci_config_test()->Result<(),String>{
       verify_deployed(&user)
     };
     verify_grave(&user)?;
+    crate::lexicon::ci_add_word()?;
+    crate::lexicon::set_learning(true)?;
     set_app_rule("notepad++.exe".into(),false)?;
     set_app_rule("cree-ci-check.exe".into(),true)?;
     set_page_size(8)?;
@@ -333,8 +354,11 @@ pub fn ci_config_test()->Result<(),String>{
     set_input_option("global_ascii".into(),Value::Bool(false))?;
     set_input_option("typora_inline".into(),Value::Bool(false))?;
     set_candidate_style("font_point".into(),serde_yaml::to_value(16).map_err(err)?)?;
+    set_candidate_style("round_corner".into(),serde_yaml::to_value(16).map_err(err)?)?;
+    set_candidate_style("label_font_face".into(),Value::String("Segoe UI".into()))?;
     save_phrase("".into(),"".into(),"zzcreecitest".into(),"Cree CI".into(),100,"测试".into())?;
     deploy_once()?;
+    crate::lexicon::ci_verify_word()?;
     if read_status()?.shift_l!="commit_text" || read_status()?.typora_inline {return Err("输入设置读取不一致".into())}
     set_input_option("Shift_L".into(),Value::String("commit_code".into()))?;
     set_input_option("typora_inline".into(),Value::Bool(true))?;

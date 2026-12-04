@@ -7,7 +7,7 @@ $log = Join-Path $root 'smoke-diagnostics'
 New-Item -ItemType Directory -Force $log | Out-Null
 $dir = Join-Path $env:ProgramFiles 'Cree IME'
 $data = Join-Path $env:APPDATA 'CreeIME'
-$installer = Join-Path $root 'smoke-input/Cree-IME-V0.07-Setup.exe'
+$installer = Join-Path $root 'smoke-input/Cree-IME-V0.08-Setup.exe'
 $clsid = '{E2390AC5-899F-4F8C-9D15-B3F780B6A127}'
 $profile = '{A9F405E1-6325-4B2D-87AF-BA2981D4E730}'
 $originalClsid = '{A3F4CDED-B1E9-41EE-9CA6-7B4D0DE6CB0A}'
@@ -99,6 +99,27 @@ try {
   Invoke-Checked (Join-Path $env:RUNNER_TEMP 'cree-native-regression.exe') @('--ipc') 45
   Invoke-Checked (Join-Path $dir 'CreeIMEServer.exe') @('/quit') 30
   Assert-True ($server.WaitForExit(30000)) 'Cree service stops via own IPC'
+  # Verify the separate model on a disposable runner; never redistribute it.
+  try {
+    Invoke-Checked (Join-Path $dir 'CreeIMESettings.exe') @('--ci-model-test') 1500
+  } catch {
+    $detail=Join-Path $env:RUNNER_TEMP 'cree-model-test-error.txt'
+    if(Test-Path -LiteralPath $detail){Get-Content -LiteralPath $detail | Out-Host;Copy-Item -LiteralPath $detail -Destination $log}
+    throw
+  }
+  $server = Start-Process -FilePath (Join-Path $dir 'CreeIMEServer.exe') -PassThru
+  Start-Sleep -Seconds 8
+  Assert-True (!$server.HasExited) 'Cree service starts with official model'
+  Invoke-Checked (Join-Path $env:RUNNER_TEMP 'cree-native-regression.exe') @('--ipc') 90
+  Invoke-Checked (Join-Path $dir 'CreeIMEServer.exe') @('/quit') 30
+  Assert-True ($server.WaitForExit(30000)) 'Cree model service stops'
+  $gramLogs = @(Get-ChildItem -LiteralPath (Join-Path $env:TEMP 'rime.cree-ime') -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -like '*INFO*' -or $_.Name -like '*.log' })
+  Assert-True ($gramLogs.Count -gt 0) 'Grammar diagnostics available'
+  $loaded = @($gramLogs | Select-String -Pattern 'found double array image of size')
+  $opened = @($gramLogs | Select-String -Pattern 'loading gram db:.*wanxiang-lts-zh-hans\.gram')
+  Assert-True ($opened.Count -gt 0) 'Octagram opened the expected official grammar filename'
+  Assert-True ($loaded.Count -gt 0) 'Octagram opened and read the grammar trie'
+  $gramLogs | Copy-Item -Destination $log -ErrorAction SilentlyContinue
   $marker = Join-Path $data 'ci-user-data-preservation.txt'
   Set-Content -LiteralPath $marker -Value 'preserve user data'
   # NSIS documents _?= (WITHOUT a leading slash), last, with an unquoted path.

@@ -1,5 +1,7 @@
 // Fixed synthetic text only. Run the IPC part against an installed CI instance.
 #include <windows.h>
+#include <utility>
+#include <string>
 #include <chrono>
 #include <iomanip>
 #include <vector>
@@ -67,6 +69,28 @@ static void ipc_tests(){
   require(p.request(WEASEL_IPC_ECHO,1,id,&r)==id,"read-only status");
   require(r.find(L"status.ascii_mode=")!=std::wstring::npos,"status field");
   require(r.find(L"\ncommit=")==std::wstring::npos,"status query must not return commit");
+  auto candidate=[&](const char* code,const wchar_t* expected){
+    p.request(WEASEL_IPC_CLEAR_COMPOSITION,0,id);
+    for(const char* k=code;*k;++k)
+      p.request(WEASEL_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(weasel::KeyEvent(*k,0)),id,&r);
+    auto begin=r.find(L"ctx.cand=");
+    auto end=r.find(L'\n',begin);
+    auto list=begin==std::wstring::npos?L"":r.substr(begin,end-begin);
+    bool found=list.find(expected)!=std::wstring::npos;
+    p.request(WEASEL_IPC_CLEAR_COMPOSITION,0,id);
+    return found;
+  };
+  require(candidate("nininininini",L"你你你你你你"),"personal word missing from real candidates");
+  require(candidate("ciyuanyusuan",L"词元预算"),"domain word missing from real candidates");
+  unsigned hits=0,total=0;
+  for(const auto& sample:std::vector<std::pair<const char*,const wchar_t*>>{
+    {"nihao",L"你好"},{"xiexie",L"谢谢"},{"renzhigongneng",L"认知功能"},
+    {"shujuku",L"数据库"},{"jiansuozengqiangshengcheng",L"检索增强生成"},
+    {"shangxiawenxuanze",L"上下文选择"}}) {
+    if(candidate(sample.first,sample.second))++hits;
+    ++total;
+  }
+  std::cout<<"Synthetic candidate coverage (substring within current menu): "<<hits<<"/"<<total<<"\n";
   p.request(WEASEL_IPC_END_SESSION,0,id);
   require(p.request(WEASEL_IPC_ECHO,1,id)==0,"closed session rejected");
   std::cout<<"PASS: installed service IPC status, echo and session removal\n";

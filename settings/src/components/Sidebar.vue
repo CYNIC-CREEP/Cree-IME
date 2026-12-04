@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import {Home,Palette,Keyboard,Braces,AppWindow,BookOpen,Info,PanelLeftClose,PanelLeftOpen} from 'lucide-vue-next'
+import {Home,Palette,Keyboard,LibraryBig,Braces,AppWindow,BookOpen,Info,PanelLeftClose,PanelLeftOpen} from 'lucide-vue-next'
 import {useUI,type Page} from '../stores/ui'
 const ui=useUI()
-const nav=[{id:'home',label:'首页',icon:Home},{id:'appearance',label:'外观',icon:Palette},{id:'input',label:'输入',icon:Keyboard},{id:'phrases',label:'短语',icon:Braces},{id:'rules',label:'应用规则',icon:AppWindow},{id:'guide',label:'教程',icon:BookOpen},{id:'about',label:'关于',icon:Info}] as const
+const nav=[{id:'home',label:'首页',icon:Home},{id:'appearance',label:'外观',icon:Palette},{id:'input',label:'输入',icon:Keyboard},{id:'lexicon',label:'词库',icon:LibraryBig},{id:'phrases',label:'短语',icon:Braces},{id:'rules',label:'应用规则',icon:AppWindow},{id:'guide',label:'教程',icon:BookOpen},{id:'about',label:'关于',icon:Info}] as const
 </script>
 <template><aside :class="{collapsed:ui.collapsed}"><div class="brand"><span class="brand-icon">Cree</span><strong v-if="!ui.collapsed">Cree IME</strong></div><nav><button v-for="n in nav" :key="n.id" :class="{active:ui.page===n.id}" :title="n.label" :aria-label="n.label" @click="ui.page=n.id as Page"><component :is="n.icon" :size="19"/><span v-if="!ui.collapsed">{{n.label}}</span></button></nav><button class="collapse" title="折叠侧栏" aria-label="折叠侧栏" @click="ui.toggle"><component :is="ui.collapsed?PanelLeftOpen:PanelLeftClose" :size="19"/><span v-if="!ui.collapsed">折叠</span></button></aside></template>

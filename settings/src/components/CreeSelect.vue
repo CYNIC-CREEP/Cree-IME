@@ -1,0 +1,16 @@
+<script setup lang="ts">
+import {computed,ref,onBeforeUnmount,onMounted,nextTick} from 'vue'
+import {ChevronDown,Check,Search} from 'lucide-vue-next'
+const props=defineProps<{modelValue:string|number,options:{label:string,value:string|number}[],disabled?:boolean,searchable?:boolean,label?:string}>()
+const emit=defineEmits<{(e:'update:modelValue',v:string|number):void}>()
+const upward=ref(false),open=ref(false),query=ref(''),root=ref<HTMLElement|null>(null),trigger=ref<HTMLButtonElement|null>(null),search=ref<HTMLInputElement|null>(null),active=ref(0)
+const options=computed(()=>props.options.filter(x=>x.label.toLowerCase().includes(query.value.toLowerCase())))
+const display=computed(()=>props.options.find(x=>x.value===props.modelValue)?.label??String(props.modelValue))
+function close(focus=false){open.value=false;query.value='';if(focus)trigger.value?.focus()}
+async function toggle(){if(props.disabled)return;if(open.value){close();return}const r=trigger.value?.getBoundingClientRect();upward.value=!!r&&(window.innerHeight-r.bottom<280&&r.top>280);open.value=true;active.value=Math.max(0,options.value.findIndex(x=>x.value===props.modelValue));await nextTick();if(props.searchable)search.value?.focus();else scroll()}
+function scroll(){const list=root.value?.querySelector<HTMLElement>('.select-options');const item=list?.querySelector<HTMLElement>('[data-active=true]');if(list&&item){const a=item.getBoundingClientRect(),b=list.getBoundingClientRect();if(a.top<b.top)list.scrollTop+=a.top-b.top;else if(a.bottom>b.bottom)list.scrollTop+=a.bottom-b.bottom}}
+function choose(v:string|number){emit('update:modelValue',v);close(true)}
+function keys(e:KeyboardEvent){if(e.key==='Escape'){if(open.value){e.preventDefault();close(true)}return}if(e.key==='Tab'){close();return}if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(!open.value){void toggle();return}active.value=Math.min(Math.max(active.value+(e.key==='ArrowDown'?1:-1),0),Math.max(0,options.value.length-1));void nextTick(scroll)}else if(open.value&&e.key==='Enter'){e.preventDefault();const o=options.value[active.value];if(o)choose(o.value)}}
+function outside(e:PointerEvent){if(!root.value?.contains(e.target as Node))close()}
+onMounted(()=>document.addEventListener('pointerdown',outside));onBeforeUnmount(()=>document.removeEventListener('pointerdown',outside))
+</script><template><div ref="root" class="cree-select" @keydown="keys"><button ref="trigger" class="select-trigger" :aria-label="label" aria-haspopup="listbox" :aria-expanded="open" :disabled="disabled" @click="toggle"><span>{{display}}</span><ChevronDown :size="15" :class="{flipped:open}"/></button><Transition name="pop"><div v-if="open" class="select-menu" :class="{upward}"><div v-if="searchable" class="select-search"><Search :size="15"/><input ref="search" v-model="query" aria-label="搜索选项" placeholder="搜索" @input="active=0"/></div><div role="listbox" :aria-label="label" class="select-options"><button v-for="(o,i) in options" :key="o.value" role="option" :aria-selected="o.value===modelValue" :data-active="i===active" @pointermove="active=i" @click="choose(o.value)"><span>{{o.label}}</span><Check v-if="o.value===modelValue" :size="15"/></button><small v-if="!options.length">没有匹配选项</small></div></div></Transition></div></template>

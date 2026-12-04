@@ -1,4 +1,4 @@
-name: Cree IME V0.07 Beta build and tests
+name: Cree IME V0.08 Beta build and tests
 on:
   push:
     branches: [main]
@@ -12,17 +12,17 @@ concurrency:
 jobs:
   native:
     runs-on: windows-2022
-    timeout-minutes: 60
+    timeout-minutes: 90
     env:
       BOOST_ROOT: ${{ github.workspace }}\weasel\deps\boost_1_84_0
       RELEASE_BUILD: '1'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           submodules: false
           fetch-depth: 2
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
       - name: Verify integrated data
@@ -57,7 +57,7 @@ jobs:
       - name: Compile and run native text transport regression
         shell: pwsh
         run: ./scripts/ci-native-regression.ps1
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '22'
       - name: Build Vue settings frontend
@@ -87,19 +87,19 @@ jobs:
           New-Item -ItemType Directory -Force weasel/output/archives | Out-Null
           & $nsis weasel/output/install-cree.nsi
           if ($LASTEXITCODE -ne 0) { throw 'NSIS build failed' }
-          $installer = 'weasel/output/archives/Cree-IME-V0.07-Setup.exe'
+          $installer = 'weasel/output/archives/Cree-IME-V0.08-Setup.exe'
           if (!(Test-Path $installer -PathType Leaf)) { throw 'Installer missing' }
           Get-FileHash $installer -Algorithm SHA256
       - name: Install and uninstall on disposable Windows runner
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force smoke-input | Out-Null
-          Copy-Item weasel/output/archives/Cree-IME-V0.07-Setup.exe smoke-input/
+          Copy-Item weasel/output/archives/Cree-IME-V0.08-Setup.exe smoke-input/
           ./scripts/ci-install-smoke.ps1
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
-          name: cree-v007-beta-staging-${{ github.sha }}
-          path: weasel/output/archives/Cree-IME-V0.07-Setup.exe
+          name: cree-v008-beta-staging-${{ github.sha }}
+          path: weasel/output/archives/Cree-IME-V0.08-Setup.exe
           if-no-files-found: error
           retention-days: 7
       - name: Collect compile-only artifacts
@@ -116,14 +116,14 @@ jobs:
           Copy-Item weasel/librime/LICENSE "$dest/LICENSE-librime.txt"
           Copy-Item docs/CI.md "$dest/DO-NOT-INSTALL.md"
           Get-ChildItem $dest -Recurse -File | Get-FileHash -Algorithm SHA256 | Format-Table -AutoSize | Out-String -Width 4096 | Set-Content "$dest/SHA256.txt"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: success()
         with:
           name: cree-native-compile-only-${{ github.sha }}
           path: ${{ runner.temp }}/cree-compile-only/
           if-no-files-found: error
           retention-days: 7
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: always()
         with:
           name: cree-build-diagnostics-${{ github.run_id }}
@@ -138,12 +138,12 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v5
         with:
-          name: cree-v007-beta-staging-${{ github.sha }}
+          name: cree-v008-beta-staging-${{ github.sha }}
           path: smoke-input
       - name: Install verified upstream Weasel 0.17.4 on disposable runner
         shell: pwsh
@@ -167,10 +167,10 @@ jobs:
       - name: Verify Cree installation and removal with original Weasel running
         shell: pwsh
         run: ./scripts/ci-coexistence-smoke.ps1
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: always()
         with:
-          name: cree-v007-coexistence-diagnostics
+          name: cree-v008-coexistence-diagnostics
           path: smoke-diagnostics/
           if-no-files-found: warn
           retention-days: 7
@@ -179,14 +179,14 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force delivery | Out-Null
-          Copy-Item smoke-input/Cree-IME-V0.07-Setup.exe delivery/
+          Copy-Item smoke-input/Cree-IME-V0.08-Setup.exe delivery/
           Copy-Item docs/INSTALL_BETA.md delivery/README.md
-          $hash = (Get-FileHash delivery/Cree-IME-V0.07-Setup.exe -Algorithm SHA256).Hash
-          "$hash  Cree-IME-V0.07-Setup.exe" | Set-Content delivery/SHA256.txt
-      - uses: actions/upload-artifact@v4
+          $hash = (Get-FileHash delivery/Cree-IME-V0.08-Setup.exe -Algorithm SHA256).Hash
+          "$hash  Cree-IME-V0.08-Setup.exe" | Set-Content delivery/SHA256.txt
+      - uses: actions/upload-artifact@v5
         if: success()
         with:
-          name: Cree IME V0.07
+          name: Cree IME V0.08
           path: delivery/
           if-no-files-found: error
           retention-days: 7
@@ -195,19 +195,19 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v5
         with:
-          name: Cree IME V0.06
-          run-id: 47336016130
+          name: Cree IME V0.07
+          run-id: 47349027981
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: upgrade-old
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v5
         with:
-          name: cree-v007-beta-staging-${{ github.sha }}
+          name: cree-v008-beta-staging-${{ github.sha }}
           path: upgrade-new
-      - name: Install V0.06 and upgrade in place to V0.07
+      - name: Install V0.07 and upgrade in place to V0.08
         shell: pwsh
         run: ./scripts/ci-upgrade-smoke.ps1

@@ -11,8 +11,15 @@ class Stage(unittest.TestCase):
   for folder in ('dicts','lua','opencc'):
    for f in (BASE/folder).rglob('*'):
     if f.is_file(): self.assertEqual(digest(f),digest(OUT/f.relative_to(BASE)),str(f))
-  self.assertEqual(len(list(OUT.rglob('*.dict.yaml'))),18)
+  self.assertEqual(len(list(OUT.rglob('*.dict.yaml'))),20)
   self.assertEqual(len(list(OUT.rglob('*.schema.yaml'))),10)
+ def test_professional(self):
+  obj=json.loads((OUT/'cree-professional.json').read_text(encoding='utf-8'))
+  self.assertGreater(obj['added'],0)
+  self.assertEqual(obj['curated'],obj['added']+obj['skipped'])
+  self.assertIn('cree_professional',read(OUT/'wanxiang.dict.yaml')['import_tables'])
+  self.assertIn('cree_personal',read(OUT/'wanxiang.dict.yaml')['import_tables'])
+  self.assertEqual(len(records(OUT/'cree_professional.dict.yaml')),obj['added'])
  def test_phrases(self):
   rows=records(OUT/'custom_phrase.dict.yaml'); old=records(BASE/'custom_phrase.dict.yaml'); new=records(PRESETS/'custom_phrase.append.txt')
   self.assertEqual(len(new),107); self.assertEqual(len(rows),len(old)+107)
@@ -78,7 +85,7 @@ class Stage(unittest.TestCase):
   self.assertIn('CreeIMENamedPipe',(root/'include/WeaselIPC.h').read_text(encoding='utf-8-sig'))
   n=(root/'output/install-cree.nsi').read_text(encoding='utf-8-sig')
   self.assertNotIn('/CREE-TEST',n)
-  self.assertIn('Cree-IME-V0.07-Setup.exe',n)
+  self.assertIn('Cree-IME-V0.08-Setup.exe',n)
   self.assertIn('File "CreeIMESettings.exe"',n)
   self.assertIn('IfFileExists "$INSTDIR" existing',n)
   self.assertIn('Function un.onInit',n)

@@ -1,10 +1,16 @@
 <script setup lang="ts">
-import {RefreshCw,Info} from 'lucide-vue-next'
+import {RefreshCw} from 'lucide-vue-next'
+import CreeSelect from '../components/CreeSelect.vue'
+import CreeSwitch from '../components/CreeSwitch.vue'
+import HelpTip from '../components/HelpTip.vue'
 import {act,status,isNative,busy} from '../services/native'
-const choices=[{v:'commit_code',t:'上屏编码并切换'},{v:'commit_text',t:'上屏候选并切换'},{v:'inline_ascii',t:'临时英文'},{v:'clear',t:'清除并切换'},{v:'noop',t:'不切换'}]
+const choices=[{value:'commit_code',label:'上屏编码并切换'},{value:'commit_text',label:'上屏候选并切换'},{value:'inline_ascii',label:'临时英文'},{value:'clear',label:'清除并切换'},{value:'noop',label:'不切换'}]
+const hints:Record<string,string>={commit_code:'输出原始拼音，然后切换中英文。',commit_text:'确认当前候选，再切换中英文。',inline_ascii:'有未上屏内容时短按 Shift，临时编辑英文；结束组合后恢复中文。空闲时为普通切换。',clear:'清除未上屏内容，再切换。',noop:'不执行中英文切换。'}
+const keys=[{name:'中英文标点',keys:['Ctrl','Shift','3']},{name:'状态面板',keys:['Ctrl','`']},{name:'候选翻页',keys:['-','=']},{name:'声调筛选',keys:['7','8','9','0']}]
 function save(key:string,value:string|boolean){void act('set_input_option',{key,value},'已保存，请应用部署')}
-</script><template><section class="page"><h1>输入设置</h1><div class="panel">
-<div v-for="item in [{key:'Shift_L',label:'左 Shift',value:status?.shift_l},{key:'Shift_R',label:'右 Shift',value:status?.shift_r}]" :key="item.key" class="setting"><span>{{item.label}}</span><select :value="item.value" :disabled="!isNative||busy||!status" @change="save(item.key,($event.target as HTMLSelectElement).value)"><option v-for="c in choices" :key="c.v" :value="c.v">{{c.t}}</option></select></div>
-<div class="setting"><span>全局中英文同步 <Info :size="13" aria-label="同步说明" title="关闭时各输入会话独立；应用规则仍设置初始状态"/></span><input type="checkbox" aria-label="全局中英文同步" :checked="status?.global_ascii" :disabled="!isNative||busy||!status" @change="save('global_ascii',($event.target as HTMLInputElement).checked)"/></div>
-</div><div class="panel"><div class="setting"><span>Typora 行内预编辑</span><input type="checkbox" aria-label="Typora 行内预编辑" :checked="status?.typora_inline" :disabled="!isNative||busy||!status" @change="save('typora_inline',($event.target as HTMLInputElement).checked)"/></div><small>兼容性选项；多行上屏异常时可尝试关闭。不会改变其他应用。</small></div>
-<div class="panel"><div class="setting"><span>中英文标点</span><code>Ctrl + Shift + 3</code></div><div class="setting"><span>状态面板</span><code>Ctrl + `</code></div><div class="setting"><span>候选翻页</span><code>- / =</code></div><div class="setting"><span>声调筛选</span><code>7 8 9 0</code></div></div><button class="primary" :disabled="!isNative||busy" @click="act('deploy')"><RefreshCw :size="15"/>应用</button></section></template>
+</script><template><section class="page input-page"><div class="page-heading"><h1>输入</h1><button class="primary" :disabled="!isNative||busy" @click="act('deploy')"><RefreshCw :size="15"/>应用</button></div>
+<h2 class="section-label">中英文切换</h2><div class="panel">
+<div v-for="item in [{key:'Shift_L',label:'左 Shift',value:status?.shift_l??'commit_code'},{key:'Shift_R',label:'右 Shift',value:status?.shift_r??'inline_ascii'}]" :key="item.key" class="setting"><span class="field-label">{{item.label}}<HelpTip :text="hints[item.value]??'短按 Shift 切换'"/></span><CreeSelect :model-value="item.value" :options="choices" :label="item.label" :disabled="!isNative||busy||!status" @update:model-value="save(item.key,String($event))"/></div>
+<div class="setting"><span class="field-label">跨应用状态同步<HelpTip text="开启后，各会话共享中英文状态，可能影响应用独立规则。默认关闭。"/></span><CreeSwitch :model-value="status?.global_ascii??false" label="跨应用状态同步" :disabled="!isNative||busy||!status" @update:model-value="save('global_ascii',$event)"/></div></div>
+<h2 class="section-label">兼容性</h2><div class="panel"><div class="setting"><span class="field-label">Typora 行内预编辑<HelpTip text="多行上屏异常时可尝试关闭，不影响其他应用。"/></span><CreeSwitch :model-value="status?.typora_inline??true" label="Typora 行内预编辑" :disabled="!isNative||busy||!status" @update:model-value="save('typora_inline',$event)"/></div></div>
+<h2 class="section-label">快捷键</h2><div class="panel"><div v-for="item in keys" :key="item.name" class="setting"><span>{{item.name}}</span><span class="keycaps"><kbd v-for="key in item.keys" :key="key">{{key}}</kbd></span></div></div></section></template>
