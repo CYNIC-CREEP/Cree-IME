@@ -111,11 +111,15 @@ class WeaselPanel
   weasel::UIStyle& m_ostyle;
 
   CRect m_inputPos;
+  RECT m_lastCaret{};
+  bool m_hasCaret=false;
+  bool m_hasDrawStatus=false;
+  weasel::Status m_lastDrawStatus;
   int m_offsetys[MAX_CANDIDATES_COUNT];  // offset y for candidates when
                                          // vertical layout over bottom
   int m_offsety_preedit;
   int m_offsety_aux;
-  bool m_istorepos;
+  bool m_istorepos=false;
 
   CIcon m_iconDisabled;
   CIcon m_iconEnabled;

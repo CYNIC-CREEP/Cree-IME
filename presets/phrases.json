@@ -1734,5 +1734,13 @@
     "weight": 100,
     "rime_text": "{\\n    \\n}",
     "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "高等数学",
+    "code": "zzhookarrow",
+    "value": "↪",
+    "weight": 100,
+    "rime_text": "↪",
+    "status": "V0.15"
   }
 ]

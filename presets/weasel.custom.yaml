@@ -79,3 +79,14 @@ patch:
   "app_options/powershell.exe/inline_preedit": false
   "app_options/pwsh.exe/inline_preedit": false
   "app_options/windowsterminal.exe/inline_preedit": false
+
+  "preset_color_schemes/cree_custom":
+    name: "Cree Custom"
+    color_format: argb
+    back_color: 0xFFFFFFFF
+    text_color: 0xFF222222
+    candidate_text_color: 0xFF222222
+    hilited_candidate_back_color: 0xFFE4EDFC
+    hilited_candidate_text_color: 0xFF4277CD
+    hilited_label_color: 0xFF4277CD
+    shadow_color: 0x22000000

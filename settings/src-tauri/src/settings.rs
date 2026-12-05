@@ -4,7 +4,7 @@ use std::{collections::BTreeMap,fs,path::{Path,PathBuf},io::Write,process::Comma
 use crate::platform;
 pub(crate) static WRITE_LOCK: Mutex<()> = Mutex::new(());
 #[derive(Serialize)]
-pub struct Status { installed:bool,horizontal:bool,page_size:u32,font_point:u32,corner_radius:u32,font_face:String,label_font_face:String,comment_font_face:String,label_font_point:u32,comment_font_point:u32,round_corner:u32,candidate_spacing:u32,margin_x:u32,margin_y:u32,shadow_radius:u32,shift_l:String,shift_r:String,global_ascii:bool,english_completion:bool,english_high_frequency:bool,english_common_only:bool,chinese_rank:bool,cree_emoji:bool,cree_kaomoji:bool,cree_extra_count:u32,typora_inline:bool,rules:BTreeMap<String,bool>,user_dir:String }
+pub struct Status { installed:bool,horizontal:bool,page_size:u32,font_point:u32,corner_radius:u32,font_face:String,label_font_face:String,comment_font_face:String,label_font_point:u32,comment_font_point:u32,round_corner:u32,candidate_spacing:u32,margin_x:u32,margin_y:u32,shadow_radius:u32,shift_l:String,shift_r:String,global_ascii:bool,english_completion:bool,cree_emoji:bool,cree_kaomoji:bool,cree_extra_count:u32,typora_inline:bool,rules:BTreeMap<String,bool>,user_dir:String }
 fn err(e:impl std::fmt::Display)->String{e.to_string()}
 fn yaml(path:&Path)->Result<Value,String>{
     let text=fs::read_to_string(path).map_err(err)?;
@@ -71,18 +71,17 @@ pub fn read_status()->Result<Status,String>{
     let shift_r=shift("Shift_R","inline_ascii")?;
     let global_ascii=patch_value(&p,"global_ascii")?.and_then(|v|v.as_bool()).or_else(||w["global_ascii"].as_bool()).unwrap_or(false);
     let english_completion=patch_value(&p,"cree_english_completion")?.and_then(|v|v.as_bool()).or_else(||w["cree_english_completion"].as_bool()).unwrap_or(false);
-    let english_custom=user.join("wanxiang_english.custom.yaml");
-    let english_high_frequency=patch_value(&english_custom,"cree_rank/high_frequency")?.and_then(|v|v.as_bool()).unwrap_or(true);
-    let english_common_only=patch_value(&english_custom,"cree_rank/common_only")?.and_then(|v|v.as_bool()).unwrap_or(false);
     let chinese_custom=user.join("wanxiang.custom.yaml");
-    let chinese_rank=patch_value(&chinese_custom,"cree_rank/chinese")?.and_then(|v|v.as_bool()).unwrap_or(true);
     let cree_emoji=patch_value(&chinese_custom,"cree_extras/emoji")?.and_then(|v|v.as_bool()).unwrap_or(true);
     let cree_kaomoji=patch_value(&chinese_custom,"cree_extras/kaomoji")?.and_then(|v|v.as_bool()).unwrap_or(true);
     let cree_extra_count=if patch_value(&chinese_custom,"cree_extras/count")?.and_then(|v|v.as_u64())==Some(1){1}else{2};
     let typora_inline=patch_value(&p,"app_options/typora.exe/inline_preedit")?.and_then(|v|v.as_bool()).or_else(||w["app_options"]["typora.exe"]["inline_preedit"].as_bool()).or_else(||w["style"]["inline_preedit"].as_bool()).unwrap_or(true);
-    Ok(Status{installed:true,horizontal,page_size,font_point,corner_radius,font_face,label_font_face,comment_font_face,label_font_point,comment_font_point,round_corner,candidate_spacing,margin_x,margin_y,shadow_radius,shift_l,shift_r,global_ascii,english_completion,english_high_frequency,english_common_only,chinese_rank,cree_emoji,cree_kaomoji,cree_extra_count,typora_inline,rules,user_dir:user.to_string_lossy().into_owned()})
+    Ok(Status{installed:true,horizontal,page_size,font_point,corner_radius,font_face,label_font_face,comment_font_face,label_font_point,comment_font_point,round_corner,candidate_spacing,margin_x,margin_y,shadow_radius,shift_l,shift_r,global_ascii,english_completion,cree_emoji,cree_kaomoji,cree_extra_count,typora_inline,rules,user_dir:user.to_string_lossy().into_owned()})
 }
 pub(crate) fn safe_patch(user:&Path,file:&str,key:&str,value:Value)->Result<(),String>{
+    safe_patch_many(user,file,vec![(key.to_owned(),value)])
+}
+fn safe_patch_many(user:&Path,file:&str,updates:Vec<(String,Value)>)->Result<(),String>{
     let _lock=WRITE_LOCK.lock().map_err(err)?;
     if !user.is_dir(){return Err("用户目录不存在，请先部署".into())}
     let meta=fs::symlink_metadata(user).map_err(err)?;
@@ -99,8 +98,9 @@ pub(crate) fn safe_patch(user:&Path,file:&str,key:&str,value:Value)->Result<(),S
     let m=doc.as_mapping_mut().ok_or("配置不是 YAML 对象")?;
     let p=m.entry(Value::String("patch".into())).or_insert(Value::Mapping(Mapping::new()));
     let pm=p.as_mapping_mut().ok_or("patch 不是 YAML 对象")?;
-    if pm.get(Value::String(key.into()))==Some(&value){return Ok(())}
-    pm.insert(Value::String(key.into()),value);
+    let mut changed=false;
+    for (key,value) in updates{let key=Value::String(key);if pm.get(&key)!=Some(&value){pm.insert(key,value);changed=true;}}
+    if !changed{return Ok(())}
     let contents=serde_yaml::to_string(&doc).map_err(err)?;
     // Save original bytes in a uniquely named backup before atomic replacement.
     if path.exists(){
@@ -142,12 +142,9 @@ pub fn set_candidate_style(key:String,value:Value)->Result<(),String>{
 #[tauri::command]
 pub fn set_input_option(key:String,value:Value)->Result<(),String>{
     let (file,path)=match key.as_str(){
-        "Shift_L"|"Shift_R" if value.as_str().is_some_and(|v|["commit_code","commit_text","inline_ascii","clear","noop"].contains(&v))=>("default.custom.yaml",format!("ascii_composer/switch_key/{key}")),
+        "Shift_L" if value.as_str().is_some_and(|v|["commit_code","commit_text","clear"].contains(&v))=>("default.custom.yaml",format!("ascii_composer/switch_key/{key}")),
         "global_ascii" if value.as_bool().is_some()=>("weasel.custom.yaml","global_ascii".into()),
         "english_completion" if value.as_bool().is_some()=>("weasel.custom.yaml","cree_english_completion".into()),
-        "english_high_frequency" if value.as_bool().is_some()=>("wanxiang_english.custom.yaml","cree_rank/high_frequency".into()),
-        "english_common_only" if value.as_bool().is_some()=>("wanxiang_english.custom.yaml","cree_rank/common_only".into()),
-        "chinese_rank" if value.as_bool().is_some()=>("wanxiang.custom.yaml","cree_rank/chinese".into()),
         "cree_emoji" if value.as_bool().is_some()=>("wanxiang.custom.yaml","cree_extras/emoji".into()),
         "cree_kaomoji" if value.as_bool().is_some()=>("wanxiang.custom.yaml","cree_extras/kaomoji".into()),
         "cree_extra_count" if matches!(value.as_u64(),Some(1)|Some(2))=>("wanxiang.custom.yaml","cree_extras/count".into()),
@@ -430,10 +427,10 @@ fn verify_deployed(user:&Path)->Result<(),String>{
         for (k,v) in patch{
             let Some(key)=k.as_str() else {continue};
             let tracked=match name{
-                "weasel"=>matches!(key,"style/horizontal"|"style/font_point"|"style/font_face"|"style/layout/corner_radius"|"style/label_font_face"|"style/comment_font_face"|"style/label_font_point"|"style/comment_font_point"|"style/layout/round_corner"|"style/layout/candidate_spacing"|"style/layout/margin_x"|"style/layout/margin_y"|"style/layout/shadow_radius"|"global_ascii"|"cree_english_completion"|"app_options/typora.exe/inline_preedit") || (key.starts_with("app_options/")&&(key.ends_with("/ascii_mode")||key.ends_with("/inline_preedit"))),
+                "weasel"=>matches!(key,"style/color_scheme"|"style/color_scheme_dark"|"style/horizontal"|"style/font_point"|"style/font_face"|"style/layout/corner_radius"|"style/label_font_face"|"style/comment_font_face"|"style/label_font_point"|"style/comment_font_point"|"style/layout/round_corner"|"style/layout/candidate_spacing"|"style/layout/margin_x"|"style/layout/margin_y"|"style/layout/shadow_radius"|"global_ascii"|"cree_english_completion"|"app_options/typora.exe/inline_preedit") || (key.starts_with("app_options/")&&(key.ends_with("/ascii_mode")||key.ends_with("/inline_preedit")||key.ends_with("/cree_english_completion")||key.ends_with("/cree_theme"))),
                 "wanxiang"=>matches!(key,"translator/enable_user_dict"|"translator/contextual_suggestions"|"cree_rank/chinese"|"cree_extras/emoji"|"cree_extras/kaomoji"|"cree_extras/count"),
                 "wanxiang_english"=>matches!(key,"cree_rank/high_frequency"|"cree_rank/common_only"),
-                _=>matches!(key,"menu/page_size"|"ascii_composer/switch_key/Shift_L"|"ascii_composer/switch_key/Shift_R")
+                _=>matches!(key,"switcher/hotkeys"|"menu/page_size"|"ascii_composer/switch_key/Shift_L"|"ascii_composer/switch_key/Shift_R")
             };
             if !tracked{continue}
             let mut cur=&actual;
@@ -472,7 +469,6 @@ pub fn ci_config_test()->Result<(),String>{
     set_input_option("Shift_L".into(),Value::String("commit_text".into()))?;
     set_input_option("global_ascii".into(),Value::Bool(false))?;
     set_input_option("english_completion".into(),Value::Bool(true))?;
-    set_input_option("chinese_rank".into(),Value::Bool(false))?;
     set_input_option("cree_emoji".into(),Value::Bool(false))?;
     set_input_option("cree_kaomoji".into(),Value::Bool(true))?;
     set_input_option("cree_extra_count".into(),serde_yaml::to_value(1).map_err(err)?)?;
@@ -485,8 +481,7 @@ pub fn ci_config_test()->Result<(),String>{
     crate::lexicon::ci_verify_word()?;
     if read_status()?.shift_l!="commit_text" || read_status()?.typora_inline {return Err("输入设置读取不一致".into())}
     let extras=read_status()?;
-    if extras.chinese_rank || extras.cree_emoji || !extras.cree_kaomoji || extras.cree_extra_count!=1 {return Err("排序或表情设置读取不一致".into())}
-    set_input_option("chinese_rank".into(),Value::Bool(true))?;
+    if extras.cree_emoji || !extras.cree_kaomoji || extras.cree_extra_count!=1 {return Err("排序或表情设置读取不一致".into())}
     set_input_option("cree_emoji".into(),Value::Bool(true))?;
     set_input_option("cree_kaomoji".into(),Value::Bool(true))?;
     set_input_option("cree_extra_count".into(),serde_yaml::to_value(2).map_err(err)?)?;
@@ -529,31 +524,6 @@ pub fn ci_disable_english()->Result<(),String>{
 }
 
 #[tauri::command]
-pub fn add_v014_templates()->Result<usize,String>{
- let _lock=WRITE_LOCK.lock().map_err(err)?;
- let(r,u)=platform::paths()?;
- let source=phrase_source(&r,&u)?;
- let mut output=source.clone();let mut count=0;
- let current=phrase_rows(&source);
- let shared=fs::read_to_string(r.join("data/custom_phrase.dict.yaml")).map_err(err)?;
- let new_codes:std::collections::BTreeSet<&str>=include_str!("../../../presets/v014-template-codes.txt").lines().collect();
- for row in phrase_rows(&shared){
-  if !new_codes.contains(row.code.as_str())||current.iter().any(|x|x.code==row.code){continue}
-  let weight=row.weight.parse::<u32>().unwrap_or(100);
-  let catalog:serde_json::Value=serde_json::from_str(include_str!("../../../presets/phrases.json")).map_err(err)?;
-  let group=catalog.as_array().and_then(|rows|rows.iter().find(|p|p["code"].as_str()==Some(row.code.as_str()))).and_then(|p|p["group"].as_str()).unwrap_or("自定义模板");
-  output=edit_dictionary(&output,"","",&row.code,&row.rime_text,weight,group,false)?;count+=1;
- }
- if count==0{return Ok(0)}
- let path=u.join("custom_phrase.dict.yaml");
- let mut backup=tempfile::Builder::new().prefix("custom_phrase.dict.").suffix(".bak").tempfile_in(&u).map_err(err)?;
- backup.write_all(source.as_bytes()).map_err(err)?;backup.as_file().sync_all().map_err(err)?;backup.keep().map_err(err)?;
- let mut tmp=tempfile::NamedTempFile::new_in(&u).map_err(err)?;
- tmp.write_all(output.as_bytes()).map_err(err)?;tmp.as_file().sync_all().map_err(err)?;tmp.persist(path).map_err(err)?;
- Ok(count)
-}
-
-#[tauri::command]
 pub fn app_preedit(name:String)->Result<String,String>{
  let name=app_name(&name)?;let(r,u)=platform::paths()?;let key=format!("app_options/{name}/inline_preedit");
  let value=patch_value(&u.join("weasel.custom.yaml"),&key)?.and_then(|v|v.as_bool()).or_else(||yaml(&r.join("data/weasel.yaml")).ok().and_then(|w|w["app_options"][name.as_str()]["inline_preedit"].as_bool()));
@@ -564,4 +534,170 @@ pub fn set_app_preedit(name:String,mode:String)->Result<(),String>{
  let name=app_name(&name)?;let(_,u)=platform::paths()?;
  let value=match mode.as_str(){"inline"=>Value::Bool(true),"external"=>Value::Bool(false),"default"=>Value::Null,_=>return Err("未知预编辑模式".into())};
  safe_patch(&u,"weasel.custom.yaml",&format!("app_options/{name}/inline_preedit"),value)
+}
+
+#[tauri::command]
+pub fn app_english_completion(name:String)->Result<String,String>{
+ let name=app_name(&name)?;let(_,u)=platform::paths()?;
+ let v=patch_value(&u.join("weasel.custom.yaml"),&format!("app_options/{name}/cree_english_completion"))?.and_then(|v|v.as_bool());
+ Ok(match v{Some(true)=>"on",Some(false)=>"off",None=>"default"}.into())
+}
+#[tauri::command]
+pub fn set_app_english_completion(name:String,mode:String)->Result<(),String>{
+ let name=app_name(&name)?;let(_,u)=platform::paths()?;
+ let value=match mode.as_str(){"on"=>Value::Bool(true),"off"=>Value::Bool(false),"default"=>Value::Null,_=>return Err("未知英文补全模式".into())};
+ safe_patch(&u,"weasel.custom.yaml",&format!("app_options/{name}/cree_english_completion"),value)
+}
+
+// Installer-only additive migration: preserve local modifications and deletions.
+// The old shared dictionary is snapshotted before uninstall, not guessed from
+// the user's local file. Keep historical codes even after a default is retired.
+fn merge_new_templates(local:&str,old:&str,new:&str,history:&mut std::collections::BTreeSet<String>)->Result<String,String>{
+ let old_codes=phrase_rows(old).into_iter().map(|p|p.code).collect::<std::collections::BTreeSet<_>>();
+ let local_codes=phrase_rows(local).into_iter().map(|p|p.code).collect::<std::collections::BTreeSet<_>>();
+ history.extend(old_codes);
+ let mut output=local.to_owned();
+ let catalog:serde_json::Value=serde_json::from_str(include_str!("../../../presets/phrases.json")).unwrap_or_default();
+ for row in phrase_rows(new){
+   if history.contains(&row.code)||local_codes.contains(&row.code){continue}
+   // Only accept bundled rows already present in the validated catalog.
+   let Some(item)=catalog.as_array().and_then(|rows|rows.iter().find(|p|p["code"].as_str()==Some(row.code.as_str())&&p["rime_text"].as_str()==Some(row.rime_text.as_str()))) else{continue};
+   let Some(weight)=row.weight.parse::<u32>().ok() else{continue};
+   let group=item["group"].as_str().unwrap_or("内置");
+   output=edit_dictionary(&output,"","",&row.code,&row.rime_text,weight,group,false)?;
+ }
+ history.extend(phrase_rows(new).into_iter().map(|p|p.code));
+ Ok(output)
+}
+fn replace_with_backup(user:&Path,path:&Path,contents:&[u8])->Result<(),String>{
+ check_regular(user,true)?;
+ if path.exists(){
+   check_regular(path,false)?;
+   let original=fs::read(path).map_err(err)?;
+   if original==contents{return Ok(())}
+   let mut backup=tempfile::Builder::new().prefix("cree-migration-").suffix(".bak").tempfile_in(user).map_err(err)?;
+   backup.write_all(&original).map_err(err)?;backup.as_file().sync_all().map_err(err)?;backup.keep().map_err(err)?;
+ }
+ let mut tmp=tempfile::NamedTempFile::new_in(user).map_err(err)?;
+ tmp.write_all(contents).map_err(err)?;tmp.as_file().sync_all().map_err(err)?;
+ tmp.persist(path).map_err(err)?;Ok(())
+}
+pub fn migrate_templates(old_path:Option<&Path>)->Result<(),String>{
+ let _lock=WRITE_LOCK.lock().map_err(err)?;
+ let(root,user)=platform::paths()?;
+ if !user.exists(){return Ok(())}
+ check_regular(&user,true)?;
+ let shared=root.join("data/custom_phrase.dict.yaml");check_regular(&shared,false)?;
+ let new=fs::read_to_string(shared).map_err(err)?;
+ let old=if let Some(p)=old_path{check_regular(p,false)?;fs::read_to_string(p).map_err(err)?}else{new.clone()};
+ if old.len()>4*1024*1024||new.len()>4*1024*1024||!old.lines().any(|l|l.trim()=="...")||!new.lines().any(|l|l.trim()=="..."){return Err("内置模板迁移源无效".into())}
+ let hist=user.join("cree-template-history.json");
+ let mut history:std::collections::BTreeSet<String>=if hist.exists(){check_regular(&hist,false)?;if fs::metadata(&hist).map_err(err)?.len()>1024*1024{return Err("模板历史过大".into())}serde_json::from_slice(&fs::read(&hist).map_err(err)?).map_err(err)?}else{Default::default()};
+ let path=user.join("custom_phrase.dict.yaml");
+ if path.exists(){
+  let local=phrase_source(&root,&user)?;
+  let output=merge_new_templates(&local,&old,&new,&mut history)?;
+  if output!=local{replace_with_backup(&user,&path,output.as_bytes())?}
+ }else{history.extend(phrase_rows(&new).into_iter().map(|p|p.code));}
+ replace_with_backup(&user,&hist,&serde_json::to_vec(&history).map_err(err)?)?;
+ // Remove only the explicitly retired options. No full reset of user YAML.
+ for (file,keys) in [
+  ("wanxiang.custom.yaml",&["cree_rank/chinese"][..]),
+  ("wanxiang_english.custom.yaml",&["cree_rank/high_frequency","cree_rank/common_only"][..]),
+  ("default.custom.yaml",&["ascii_composer/switch_key/Shift_R"][..])
+ ]{
+  let p=user.join(file);if !p.exists(){continue}
+  check_regular(&p,false)?;
+  let mut doc=yaml(&p)?;if let Some(patch)=doc.get_mut("patch").and_then(Value::as_mapping_mut){
+   let mut changed=false;for key in keys{changed|=patch.remove(&Value::String((*key).into())).is_some();}
+   if file=="default.custom.yaml"{
+    let left=Value::String("ascii_composer/switch_key/Shift_L".into());
+    if matches!(patch.get(&left).and_then(Value::as_str),Some("inline_ascii"|"noop")){patch.insert(left,Value::String("commit_code".into()));changed=true;}
+   }
+   if changed{let content=serde_yaml::to_string(&doc).map_err(err)?;replace_with_backup(&user,&p,content.as_bytes())?;}
+  }
+ }
+ let _=fs::remove_file(user.join("cree-deploy-fingerprint-v011"));
+ Ok(())
+}
+#[cfg(test)]
+mod migration_tests{
+ use super::*;
+ #[test]fn preserves_edits_and_deletion(){
+ let old="...\n旧\told\t100\n删\tgone\t100\n";
+ let local="...\n用户\told\t90\n自定义\tcustom\t100\n";
+ let new="...\n旧\told\t100\n删\tgone\t100\n"; 
+ let mut hist=Default::default();let out=merge_new_templates(local,old,new,&mut hist).unwrap();
+ assert_eq!(out,local);assert!(hist.contains("gone"));
+ let new=format!("{new}{}\t{}\t100\n","↪","zzhookarrow");
+ let out=merge_new_templates(local,old,&new,&mut hist).unwrap();
+ assert!(out.contains("↪\tzzhookarrow\t100"));assert!(out.contains("用户\told\t90"));assert!(!out.contains("删\tgone"));
+ // A deleted newly bundled code must never be reintroduced.
+ let again=merge_new_templates(local,"...\n",&new,&mut hist).unwrap();assert!(!again.contains("zzhookarrow"));
+ }
+}
+
+#[derive(Clone,Serialize,serde::Deserialize)]
+pub struct CandidateTheme { mode:String,background:String,text:String,highlight:String,highlight_text:String,opacity:u32 }
+impl Default for CandidateTheme{fn default()->Self{Self{mode:"system".into(),background:"#FFFFFF".into(),text:"#222222".into(),highlight:"#E4EDFC".into(),highlight_text:"#4277CD".into(),opacity:100}}}
+fn valid_theme(t:&CandidateTheme)->Result<(),String>{
+ if !["system","light","dark","custom"].contains(&t.mode.as_str())||!(30..=100).contains(&t.opacity){return Err("主题参数无效".into())}
+ for color in [&t.background,&t.text,&t.highlight,&t.highlight_text]{if color.len()!=7||!color.starts_with('#')||!color.as_bytes()[1..].iter().all(u8::is_ascii_hexdigit){return Err("颜色须为 #RRGGBB".into())}}
+ Ok(())
+}
+fn palette(t:&CandidateTheme)->Value{
+ let color=|rgb:&str,alpha:u32|Value::String(format!("0x{:02X}{}",alpha,&rgb[1..]));
+ let mut p=Mapping::new();
+ for (k,v) in [("name",Value::String("Cree 自定义".into())),("color_format",Value::String("argb".into())),("back_color",color(&t.background,t.opacity*255/100)),("text_color",color(&t.text,255)),("candidate_text_color",color(&t.text,255)),("label_color",color(&t.text,255)),("comment_text_color",color(&t.text,255)),("hilited_candidate_back_color",color(&t.highlight,255)),("hilited_candidate_text_color",color(&t.highlight_text,255)),("hilited_label_color",color(&t.highlight_text,255)),("hilited_comment_text_color",color(&t.highlight_text,255)),("hilited_back_color",color(&t.highlight,255)),("hilited_text_color",color(&t.highlight_text,255)),("shadow_color",Value::String("0x22000000".into()))]{p.insert(Value::String(k.into()),v);}
+ Value::Mapping(p)
+}
+#[tauri::command]
+pub fn candidate_theme()->Result<CandidateTheme,String>{
+ let(_,u)=platform::paths()?;let p=u.join("weasel.custom.yaml");
+ let t=match patch_value(&p,"cree_theme_preferences")?{Some(v)=>serde_yaml::from_value(v).map_err(err)?,None=>CandidateTheme::default()};valid_theme(&t)?;Ok(t)
+}
+#[tauri::command]
+pub fn set_candidate_theme(theme:CandidateTheme)->Result<(),String>{
+ valid_theme(&theme)?;let(_,u)=platform::paths()?;
+ let (light,dark)=match theme.mode.as_str(){"light"=>("cree_light","cree_light"),"dark"=>("cree_dark","cree_dark"),"custom"=>("cree_custom","cree_custom"),_=>("cree_light","cree_dark")};
+ safe_patch_many(&u,"weasel.custom.yaml",vec![("cree_theme_preferences".into(),serde_yaml::to_value(&theme).map_err(err)?),("preset_color_schemes/cree_custom".into(),palette(&theme)),("style/color_scheme".into(),Value::String(light.into())),("style/color_scheme_dark".into(),Value::String(dark.into()))])
+}
+#[tauri::command]
+pub async fn export_candidate_theme(theme:CandidateTheme)->Result<bool,String>{
+ valid_theme(&theme)?;
+ #[cfg(windows)] {let Some(f)=rfd::AsyncFileDialog::new().set_file_name("cree-theme.json").add_filter("Cree 主题",&["json"]).save_file().await else{return Ok(false)};let bytes=serde_json::to_vec_pretty(&theme).map_err(err)?;fs::write(f.path(),bytes).map_err(err)?;Ok(true)}
+ #[cfg(not(windows))] {Ok(false)}
+}
+#[tauri::command]
+pub async fn import_candidate_theme()->Result<Option<CandidateTheme>,String>{
+ #[cfg(windows)] {let Some(f)=rfd::AsyncFileDialog::new().add_filter("Cree 主题",&["json"]).pick_file().await else{return Ok(None)};if fs::metadata(f.path()).map_err(err)?.len()>16384{return Err("主题文件过大".into())}let t:CandidateTheme=serde_json::from_slice(&fs::read(f.path()).map_err(err)?).map_err(err)?;valid_theme(&t)?;Ok(Some(t))}
+ #[cfg(not(windows))] {Ok(None)}
+}
+#[tauri::command]
+pub fn app_theme(name:String)->Result<String,String>{let name=app_name(&name)?;let(_,u)=platform::paths()?;Ok(patch_value(&u.join("weasel.custom.yaml"),&format!("app_options/{name}/cree_theme"))?.and_then(|v|v.as_str().map(str::to_owned)).unwrap_or("default".into()))}
+#[tauri::command]
+pub fn set_app_theme(name:String,mode:String)->Result<(),String>{let name=app_name(&name)?;let(_,u)=platform::paths()?;if !["default","cree_light","cree_dark","cree_custom"].contains(&mode.as_str()){return Err("应用主题无效".into())}safe_patch(&u,"weasel.custom.yaml",&format!("app_options/{name}/cree_theme"),if mode=="default"{Value::Null}else{Value::String(mode)})}
+#[cfg(test)] mod theme_tests{use super::*;#[test]fn validates_palette(){let mut t=CandidateTheme::default();assert!(valid_theme(&t).is_ok());t.opacity=30;assert_eq!(palette(&t)["back_color"].as_str(),Some("0x4CFFFFFF"));t.background="bad".into();assert!(valid_theme(&t).is_err());}}
+
+const PANEL_KEYS:[&str;4]=["Control+grave","Control+Shift+F9","Control+Shift+F10","Control+Shift+F11"];
+#[tauri::command]
+pub fn panel_hotkey()->Result<String,String>{
+ let(_,u)=platform::paths()?;let p=u.join("default.custom.yaml");
+ let current=patch_value(&p,"switcher/hotkeys")?;
+ Ok(current.as_ref().and_then(Value::as_sequence).and_then(|v|v.first()).and_then(Value::as_str).unwrap_or("Control+grave").to_owned())
+}
+#[tauri::command]
+pub fn set_panel_hotkey(key:String)->Result<(),String>{
+ if !PANEL_KEYS.contains(&key.as_str()){return Err("快捷键不在安全预设内，可能与输入、系统或应用按键冲突".into())}
+ let(_,u)=platform::paths()?;
+ // Preserve other custom bindings; reject a duplicate within known custom key-binder lists.
+ for file in ["default.custom.yaml","wanxiang.custom.yaml","wanxiang_english.custom.yaml"]{
+   if let Some(bindings)=patch_value(&u.join(file),"key_binder/bindings")?{
+     if let Some(rows)=bindings.as_sequence(){if rows.iter().any(|v|v.get("accept").and_then(Value::as_str)==Some(key.as_str())){return Err("与已有自定义键绑定冲突".into())}}
+   }
+ }
+ let p=u.join("default.custom.yaml");let mut values=patch_value(&p,"switcher/hotkeys")?.and_then(|v|v.as_sequence().cloned()).unwrap_or_default();
+ if values.iter().skip(1).any(|v|v.as_str()==Some(key.as_str())){return Err("快捷键重复".into())}
+ if values.is_empty(){values.push(Value::String(key))}else{values[0]=Value::String(key)}
+ safe_patch(&u,"default.custom.yaml","switcher/hotkeys",Value::Sequence(values))
 }

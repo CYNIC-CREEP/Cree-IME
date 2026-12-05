@@ -2,17 +2,20 @@
 local cn=require("cree.chinese_priority")
 local en
 local extras=require("cree.extra_options")
+local learning=require("cree.english_learning")
 local wx=require("wanxiang/wanxiang")
 local M={}
 function M.init(env)
   env.english=env.engine.schema.schema_id=="wanxiang_english"
   if env.english and not en then en=require("cree.english_prefix") end
-  local config=env.engine.schema.config
-  env.high_frequency=config:get_bool("cree_rank/high_frequency")~=false
-  env.common_only=config:get_bool("cree_rank/common_only")==true
-  env.chinese_rank=config:get_bool("cree_rank/chinese")~=false
+  -- Product defaults, independent of retired legacy preference keys.
+  env.high_frequency=true
+  env.common_only=false
+  env.chinese_rank=true
   extras.init(env)
+  if env.english then learning.init(env) end
 end
+function M.fini(env) if env.english then learning.fini(env) end end
 local function passthrough(input) for c in input:iter() do yield(c) end end
 local function full(c,n) return c.start==0 and c._end==n end
 local function has_han(text)
@@ -43,7 +46,10 @@ function M.func(input,env)
   local it,state,var=input:iter()
   local pool,by={},{}
   -- Bounded lookahead; not a full candidate materialization.
-  for i=1,96 do
+  -- Unknown English prefixes need only preserve the exact raw spelling;
+  -- avoid materializing 96 candidates for every additional letter.
+  local lookahead=english and (not order and 12 or 96) or 96
+  for i=1,lookahead do
     local c=it(state,var);if not c then break end;var=c
     pool[#pool+1]=c
     if full(c,#raw) then local k=key(c,english);if not by[k] then by[k]=c end end
@@ -59,15 +65,18 @@ function M.func(input,env)
     c.preedit=raw;return c
   end
   if english then
+    local learned=learning.lookup(env,code)
     local n=0
     for _,w in ipairs(order or {}) do
       if w~=code or n==0 then
-        if n>=4 then break end
+        if n>=math.max(1,4-#learned) then break end
         emit(by[w] or make(w,"completion"));n=n+1
+        if n==1 then for _,v in ipairs(learned) do emit(by[v:lower()] or make(v,"completion")) end end
       end
     end
-    -- Exact typed word always available on the first six even when rare.
+    -- Preserve the exact typed word before any remaining completion entries.
     emit(by[code] or make(raw,"completion"))
+    if n==0 then for _,v in ipairs(learned) do emit(by[v:lower()] or make(v,"completion")) end end
     for _,w in ipairs(order or {}) do emit(by[w] or make(w,"completion")) end
     if env.common_only then return end
   else

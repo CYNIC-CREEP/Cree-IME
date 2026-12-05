@@ -14,7 +14,7 @@ class weasel::UIImpl {
     if (!panel.IsWindow())
       return;
     if (timer) {
-      Hide();
+      // The next frame replaces a transient tip without hiding the panel.
       KillTimer(panel.m_hWnd, AUTOHIDE_TIMER);
       timer = 0;
     }
@@ -39,7 +39,7 @@ UINT_PTR UIImpl::timer = 0;
 void UIImpl::Show() {
   if (!panel.IsWindow())
     return;
-  panel.ShowWindow(SW_SHOWNA);
+  if (!panel.IsWindowVisible()) panel.ShowWindow(SW_SHOWNA);
   shown = true;
   if (timer) {
     KillTimer(panel.m_hWnd, AUTOHIDE_TIMER);
@@ -50,7 +50,7 @@ void UIImpl::Show() {
 void UIImpl::Hide() {
   if (!panel.IsWindow())
     return;
-  panel.ShowWindow(SW_HIDE);
+  if (panel.IsWindowVisible()) panel.ShowWindow(SW_HIDE);
   shown = false;
   if (timer) {
     KillTimer(panel.m_hWnd, AUTOHIDE_TIMER);
@@ -62,7 +62,7 @@ void UIImpl::ShowWithTimeout(size_t millisec) {
   if (!panel.IsWindow())
     return;
   DLOG(INFO) << "ShowWithTimeout: " << millisec;
-  panel.ShowWindow(SW_SHOWNA);
+  if (!panel.IsWindowVisible()) panel.ShowWindow(SW_SHOWNA);
   shown = true;
   SetTimer(panel.m_hWnd, AUTOHIDE_TIMER, static_cast<UINT>(millisec),
            &UIImpl::OnTimer);
@@ -106,6 +106,7 @@ void UI::Destroy(bool full) {
   if (pimpl_) {
     // destroy panel
     if (pimpl_->panel.IsWindow()) {
+      pimpl_->Hide();
       pimpl_->panel.DestroyWindow();
     }
     if (full) {
@@ -162,7 +163,7 @@ void UI::UpdateInputPosition(RECT const& rc) {
 }
 
 void UI::Update(const Context& ctx, const Status& status) {
-  if (ctx_ == ctx && status_ == status)
+  if (ctx_ == ctx && status_ == status && !(style_ != ostyle_))
     return;
   ctx_ = ctx;
   status_ = status;

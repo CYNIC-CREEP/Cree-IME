@@ -1,6 +1,7 @@
 #pragma once
 #include <WeaselIPC.h>
 #include <WeaselUI.h>
+#include <CreeInputPolicy.h>
 #include <map>
 #include <string>
 
@@ -31,6 +32,9 @@ struct SessionStatus {
   int pending_ascii = -1;
   // Stable language at an idle boundary, not temporary inline ASCII.
   bool stable_ascii = false;
+  bool english_completion = false;
+  CreeRightShiftTap right_shift;
+  CreeTemporaryLanguage temporary;
   std::string loaded_schema_id;
   RimeSessionId session_id;
 };
@@ -93,7 +97,8 @@ class RimeWithWeaselHandler : public weasel::RequestHandler {
   void _UpdateInlinePreeditStatus(WeaselSessionId ipc_id);
 
   RimeSessionId to_session_id(WeaselSessionId ipc_id) {
-    return m_session_status_map[ipc_id].session_id;
+    auto it=m_session_status_map.find(ipc_id);
+    return it==m_session_status_map.end()?0:it->second.session_id;
   }
   SessionStatus& get_session_status(WeaselSessionId ipc_id) {
     return m_session_status_map[ipc_id];

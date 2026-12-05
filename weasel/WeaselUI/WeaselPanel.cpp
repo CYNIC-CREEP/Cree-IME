@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "WeaselPanel.h"
+#include <CreeInputPolicy.h>
 
 #include <utility>
 #include <ShellScalingApi.h>
@@ -97,11 +98,11 @@ WeaselPanel::~WeaselPanel() {
 }
 
 void WeaselPanel::_ResizeWindow() {
-  CDCHandle dc = GetDC();
-  CSize m_size = m_layout->GetContentSize();
-  SetWindowPos(NULL, 0, 0, m_size.cx, m_size.cy,
+  const CSize size = m_layout->GetContentSize();
+  RECT rc{};
+  if (GetWindowRect(&rc) && rc.right-rc.left==size.cx && rc.bottom-rc.top==size.cy) return;
+  SetWindowPos(NULL, 0, 0, size.cx, size.cy,
                SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOREDRAW);
-  ReleaseDC(dc);
 }
 
 void WeaselPanel::_CreateLayout() {
@@ -155,6 +156,8 @@ void WeaselPanel::Refresh() {
   // only RedrawWindow if no need to hide candidates window, or
   // inline_no_candidates
   if (!hide_candidates || inline_no_candidates) {
+    const bool style_changed=m_ostyle!=m_style;
+    const UINT previous_dpi=dpi;
     _InitFontRes();
     _CreateLayout();
 
@@ -163,8 +166,11 @@ void WeaselPanel::Refresh() {
     ReleaseDC(dc);
     _ResizeWindow();
     _RepositionWindow();
-    if (m_ctx != m_octx) {
+    if (m_ctx != m_octx || style_changed || dpi!=previous_dpi ||
+        !m_hasDrawStatus || !(m_lastDrawStatus==m_status)) {
       m_octx = m_ctx;
+      m_lastDrawStatus=m_status;
+      m_hasDrawStatus=true;
       RedrawWindow();
     }
   }
@@ -1104,6 +1110,8 @@ LRESULT WeaselPanel::OnDestroy(UINT uMsg,
                                BOOL& bHandled) {
   m_hoverIndex = -1;
   m_sticky = false;
+  m_hasCaret=false;
+  m_hasDrawStatus=false;
   delete m_layout;
   m_layout = NULL;
   return 0;
@@ -1121,6 +1129,13 @@ void WeaselPanel::MoveTo(RECT const& rc) {
   if (!m_layout)
     return;  // avoid handling nullptr in _RepositionWindow
   m_redraw_by_monitor_change = false;
+  const auto monitor=MonitorFromRect(&rc,MONITOR_DEFAULTTONEAREST);
+  const bool same=m_hasCaret && CreeSameCaret(rc.left,rc.top,rc.right,rc.bottom,
+       m_lastCaret.left,m_lastCaret.top,m_lastCaret.right,m_lastCaret.bottom);
+  if (same && monitor==m_hMonitor && !m_layout->ShouldDisplayStatusIcon() && m_ctx.aux.empty()) return;
+  const RECT previousCaret=m_lastCaret;
+  const bool hadCaret=m_hasCaret;
+  // Compare with last accepted position so slow movement cannot be suppressed forever.
   // if ascii_tip_follow_cursor set, move tip icon to mouse cursor
   if (m_style.ascii_tip_follow_cursor && m_ctx.empty() &&
       (!m_status.composing) && m_layout->ShouldDisplayStatusIcon()) {
@@ -1128,14 +1143,16 @@ void WeaselPanel::MoveTo(RECT const& rc) {
     POINT p;
     ::GetCursorPos(&p);
     RECT irc{p.x - STATUS_ICON_SIZE, p.y - STATUS_ICON_SIZE, p.x, p.y};
+    m_lastCaret=rc;m_hasCaret=true;
     m_inputPos = irc;
     _RepositionWindow(true);
     RedrawWindow();
-  } else if (!(rc.left == m_inputPos.left && rc.bottom != m_inputPos.bottom &&
-               abs(rc.bottom - m_inputPos.bottom) < 6) ||
+  } else if (!(hadCaret && monitor==m_hMonitor && rc.left == previousCaret.left && rc.bottom != previousCaret.bottom &&
+               abs(rc.bottom - previousCaret.bottom) < 3) ||
              m_layout->ShouldDisplayStatusIcon()) {
     // in some apps like word 2021, with inline_preedit set,
     // bottom of rc would flicker 1 px or 2, make the candidate flickering
+    m_lastCaret=rc;m_hasCaret=true;
     m_inputPos = rc;
     m_inputPos.OffsetRect(0, 6);
     // buffer current m_istorepos status
@@ -1218,8 +1235,9 @@ void WeaselPanel::_RepositionWindow(const bool& adj) {
     y = rcWorkArea.top;  // over workarea top
   // memorize adjusted position (to avoid window bouncing on height change)
   m_inputPos.bottom = y;
-  SetWindowPos(HWND_TOPMOST, x, y, 0, 0,
-               SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOREDRAW);
+  if (rcWindow.left!=x || rcWindow.top!=y)
+    SetWindowPos(HWND_TOPMOST, x, y, 0, 0,
+                 SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOREDRAW);
 }
 
 void WeaselPanel::_TextOut(const CRect& rc,

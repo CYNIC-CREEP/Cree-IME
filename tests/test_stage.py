@@ -47,7 +47,7 @@ class Stage(unittest.TestCase):
   self.assertEqual(len(records(OUT/'cree_professional.dict.yaml')),obj['added'])
  def test_phrases(self):
   rows=records(OUT/'custom_phrase.dict.yaml'); old=records(BASE/'custom_phrase.dict.yaml'); new=records(PRESETS/'custom_phrase.append.txt')
-  self.assertEqual(len(new),217); self.assertEqual(len(rows),len(old)+len(new))
+  self.assertEqual(len(new),218); self.assertEqual(len(rows),len(old)+len(new))
   self.assertEqual(rows,old+new); self.assertEqual(len({tuple(x[:2]) for x in rows}),len(rows))
   self.assertEqual(new,[[x['rime_text'],x['code'],str(x['weight'])] for x in json.loads((PRESETS/'phrases.json').read_text(encoding='utf-8-sig'))])
  def test_all_presets(self):
@@ -115,7 +115,7 @@ class Stage(unittest.TestCase):
   self.assertIn('CreeIMENamedPipe',(root/'include/WeaselIPC.h').read_text(encoding='utf-8-sig'))
   n=(root/'output/install-cree.nsi').read_text(encoding='utf-8-sig')
   self.assertNotIn('/CREE-TEST',n)
-  self.assertIn('Cree-IME-V0.14-Setup.exe',n)
+  self.assertIn('Cree-IME-V0.15-Setup.exe',n)
   self.assertIn('File "CreeIMESettings.exe"',n)
   self.assertIn('IfFileExists "$INSTDIR" existing',n)
   self.assertIn('Function un.onInit',n)

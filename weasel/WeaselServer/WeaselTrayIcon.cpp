@@ -263,9 +263,7 @@ void WeaselTrayIcon::Refresh() {
      empty(for initialize)
   */
   if (mode != m_mode || m_schema_zhung_icon != m_style.current_zhung_icon ||
-      (m_schema_zhung_icon.empty() && m_style.current_zhung_icon.empty()) ||
-      m_schema_ascii_icon != m_style.current_ascii_icon ||
-      (m_schema_ascii_icon.empty() && m_style.current_ascii_icon.empty())) {
+      m_schema_ascii_icon != m_style.current_ascii_icon) {
     ShowIcon();
     m_mode = mode;
     m_schema_zhung_icon = m_style.current_zhung_icon;

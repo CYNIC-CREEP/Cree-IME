@@ -1,6 +1,7 @@
 // Fixed synthetic text only. Run the IPC part against an installed CI instance.
 #include <windows.h>
 #include <utility>
+#include <algorithm>
 #include <string>
 #include <chrono>
 #include <iomanip>
@@ -122,6 +123,15 @@ static void ipc_tests(bool completion=true){
     ++total;
   }
   std::cout<<"Synthetic candidate coverage (substring within current menu): "<<hits<<"/"<<total<<"\n";
+  // IPC-only synthetic timing. Never equate this with real editor/paint latency.
+  std::vector<double> samples;
+  for(int run=0;run<30;++run){
+    const auto start=std::chrono::steady_clock::now();
+    require(candidate("nihao",L"你好"),"Repeated synthetic candidate");
+    samples.push_back(std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count());
+  }
+  std::sort(samples.begin(),samples.end());
+  std::cout<<"Synthetic nihao full-query IPC ms p50="<<samples[15]<<" p95="<<samples[28]<<" n=30\n";
   auto shift=[&](unsigned key){
     p.request(WEASEL_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(weasel::KeyEvent(key,0)),id,&r);
     p.request(WEASEL_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(weasel::KeyEvent(key,ibus::RELEASE_MASK)),id,&r);
@@ -133,6 +143,10 @@ static void ipc_tests(bool completion=true){
     require(!candidate("hell",L"hello"),"Disabled completion must not suggest English");
     shift(ibus::Shift_L);
     require(candidate("nihao",L"你好"),"Disabled completion: Chinese returns");
+    shift(ibus::Shift_R);
+    require(r.find(L"status.ascii_mode=1")!=std::wstring::npos,"Temporary raw English");
+    p.request(WEASEL_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(weasel::KeyEvent(ibus::space,0)),id,&r);
+    require(r.find(L"status.ascii_mode=0")!=std::wstring::npos,"Raw boundary restores Chinese");
     p.request(WEASEL_IPC_END_SESSION,0,id);
     return;
   }
@@ -147,10 +161,30 @@ static void ipc_tests(bool completion=true){
   shift(ibus::Shift_L);
   require(r.find(L"status.schema_id=wanxiang\n")!=std::wstring::npos,"Shift returns to Pinyin");
   require(candidate("nihao",L"你好"),"Pinyin candidate after English mode");
+  auto type=[&](const char* text){
+    for(const char* k=text;*k;++k)
+      p.request(WEASEL_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(weasel::KeyEvent(*k,0)),id,&r);
+  };
+  auto press=[&](unsigned key){
+    p.request(WEASEL_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(weasel::KeyEvent(key,0)),id,&r);
+  };
   shift(ibus::Shift_R);
-  require(candidate("hell",L"hello"),"Right Shift English candidate");
+  require(r.find(L"status.schema_id=wanxiang_english")!=std::wstring::npos,"Temporary English schema");
+  type("hell");
+  require(r.find(L"hello")!=std::wstring::npos,"Temporary English candidate");
+  press(ibus::space);
+  require(r.find(L"commit=")!=std::wstring::npos&&r.find(L"status.schema_id=wanxiang\n")!=std::wstring::npos,"Temporary English commits and restores Chinese");
+  shift(ibus::Shift_L);
   shift(ibus::Shift_R);
-  require(candidate("nihao",L"你好"),"Right Shift returns Chinese");
+  require(r.find(L"status.schema_id=wanxiang\n")!=std::wstring::npos,"Temporary Chinese schema");
+  type("nihao");
+  require(r.find(L"你好")!=std::wstring::npos,"Temporary Chinese candidate");
+  press(ibus::space);
+  require(r.find(L"commit=你好")!=std::wstring::npos&&r.find(L"status.schema_id=wanxiang_english")!=std::wstring::npos,"Temporary Chinese commits and restores English");
+  shift(ibus::Shift_R);type("nihao");press(ibus::Escape);
+  require(r.find(L"status.schema_id=wanxiang_english")!=std::wstring::npos,"Temporary Chinese cancel restores English");
+  shift(ibus::Shift_L);
+  require(candidate("nihao",L"你好"),"Stable Chinese after temporary tests");
   for(int i=0;i<4;++i){
     shift(ibus::Shift_L);
     require(candidate("hell",L"hello"),"Repeated toggle English");
@@ -162,8 +196,12 @@ static void ipc_tests(bool completion=true){
   for(char k:std::string("nihao"))
     p.request(WEASEL_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(weasel::KeyEvent(k,0)),id,&r);
   shift(ibus::Shift_R);
+  require(r.find(L"status.schema_id=wanxiang\n")!=std::wstring::npos,"Right Shift commits old composition and enters temporary Chinese");
+  type("nihao");
+  require(r.find(L"你好")!=std::wstring::npos,"Temporary Chinese after pending composition");
   p.request(WEASEL_IPC_CLEAR_COMPOSITION,0,id);
-  require(candidate("nihao",L"你好"),"Right Shift pending return after clearing English composition");
+  require(candidate("hell",L"hello"),"Cancel returns stable English");
+  shift(ibus::Shift_L);
   // Separate English application must not leak its schema into a Chinese session.
   DWORD chinese=id;
   id=p.request(WEASEL_IPC_START_SESSION,0,0,&r,L"action=session\nsession.client_app=cmd.exe\nsession.client_type=tsf\n.\n");
@@ -184,7 +222,24 @@ static void ipc_tests(bool completion=true){
   p.request(WEASEL_IPC_END_SESSION,0,id);
   std::cout<<"PASS: installed service IPC status, echo and session removal\n";
 }
+static void benchmark(){
+  TestPipe p;std::wstring r;
+  DWORD id=p.request(WEASEL_IPC_START_SESSION,0,0,&r,L"action=session\nsession.client_app=cree-benchmark.exe\nsession.client_type=tsf\n.\n");
+  require(id!=0,"benchmark session");
+  std::vector<double> samples;
+  for(int run=-5;run<100;++run){
+    auto begin=std::chrono::steady_clock::now();
+    p.request(WEASEL_IPC_CLEAR_COMPOSITION,0,id);
+    for(char k:std::string("nihao"))p.request(WEASEL_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(weasel::KeyEvent(k,0)),id,&r);
+    require(r.find(L"你好")!=std::wstring::npos,"benchmark candidate");
+    p.request(WEASEL_IPC_CLEAR_COMPOSITION,0,id);
+    if(run>=0)samples.push_back(std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-begin).count());
+  }
+  p.request(WEASEL_IPC_END_SESSION,0,id);
+  std::sort(samples.begin(),samples.end());
+  std::cout<<"Cree synthetic query IPC only: n=100 p50_ms="<<samples[49]<<" p95_ms="<<samples[94]<<" max_ms="<<samples.back()<<"\n";
+}
 int wmain(int argc,wchar_t** argv){
-  try {text_tests(); if(argc>1&&std::wstring(argv[1])==L"--ipc")ipc_tests();else if(argc>1&&std::wstring(argv[1])==L"--ipc-off")ipc_tests(false); return 0;}
+  try {text_tests(); if(argc>1&&std::wstring(argv[1])==L"--ipc")ipc_tests();else if(argc>1&&std::wstring(argv[1])==L"--ipc-off")ipc_tests(false);else if(argc>1&&std::wstring(argv[1])==L"--benchmark")benchmark(); return 0;}
   catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}
 }

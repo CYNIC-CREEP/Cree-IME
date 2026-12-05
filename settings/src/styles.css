@@ -71,3 +71,7 @@ button:focus:not(:focus-visible){outline:none}aside nav button:focus-visible,.co
 
 /* V0.14 lexicon workspace */
 .maintenance-results{display:grid;gap:6px;padding:12px 0;max-height:220px;overflow:auto;overflow-wrap:anywhere}.dict-pagination{justify-content:space-between;padding:10px 0}.pack-name{display:flex;align-items:center;gap:6px;text-align:left}.pack-browser{margin-top:16px;padding-bottom:12px}.pack-browser .search{margin:10px 0}.pack-browser .phrase-edit{margin:12px 0;padding:10px}.pack-browser small.block{display:block}.dict-dialog .search{margin:8px 0}
+
+/* V0.15 unified page actions */
+main{position:relative}.global-apply{position:sticky;top:0;z-index:10;float:right;margin:0 0 -42px auto;display:flex;justify-content:flex-end;pointer-events:none}.global-apply button{pointer-events:auto;min-width:80px;height:42px}.page>.page-heading:first-child,.page>h1:first-child{padding-right:96px;min-height:42px}.guide-actions{display:flex;justify-content:flex-end;margin:-8px 0 8px}.guide-detail{display:block;padding:6px 12px 12px;line-height:1.5}.phrase-row{min-height:46px}.phrase-row .row-actions{flex-shrink:0}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:0.01ms!important;transition-duration:0.01ms!important}}

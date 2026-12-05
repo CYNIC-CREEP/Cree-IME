@@ -7,26 +7,36 @@
 !include "StrFunc.nsh"
 ${UnStrStr}
 ${StrStr}
-Name "Cree IME V0.14 Beta"
-OutFile "archives\Cree-IME-V0.14-Setup.exe"
+Name "Cree IME V0.15 Beta"
+OutFile "archives\Cree-IME-V0.15-Setup.exe"
 InstallDir "$PROGRAMFILES64\Cree IME"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
-VIProductVersion "0.0.14.0"
+VIProductVersion "0.0.15.0"
 VIAddVersionKey "ProductName" "Cree IME"
-VIAddVersionKey "FileVersion" "0.0.14.0"
-VIAddVersionKey "FileDescription" "Cree IME V0.14 Beta installer"
+VIAddVersionKey "FileVersion" "0.0.15.0"
+VIAddVersionKey "FileDescription" "Cree IME V0.15 Beta installer"
 !define MUI_ICON "..\resource\weasel.ico"
 !define PRODUCTKEY "Software\CreeIME\InputMethod"
 !define UNINSTALLKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\CreeIME"
 !define RUNKEY "Software\Microsoft\Windows\CurrentVersion\Run"
 Var UpgradeFrom
+!define MUI_ABORTWARNING
+BrandingText "Cree IME"
+!define MUI_BGCOLOR "F4F6FA"
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipLicenseOnUpgrade
 !insertmacro MUI_PAGE_LICENSE "..\LICENSE.txt"
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "SimpChinese"
+
+Function SkipLicenseOnUpgrade
+  StrCmp $UpgradeFrom "" show_license
+  Abort
+show_license:
+FunctionEnd
 
 Function .onInit
   ; Beta: ordinary double-click installation, with the same isolation checks.
@@ -40,6 +50,7 @@ Function .onInit
   StrCpy $UpgradeFrom ""
   SetRegView 64
   ReadRegStr $R0 HKLM "${UNINSTALLKEY}" "DisplayVersion"
+  StrCmp $R0 "V0.14" upgrade_check
   StrCmp $R0 "V0.13" upgrade_check
   StrCmp $R0 "V0.12" upgrade_check
   StrCmp $R0 "V0.11" upgrade_check
@@ -63,7 +74,7 @@ Function .onInit
   StrCmp $R0 "" 0 existing
   IfFileExists "$INSTDIR" existing
   IfSilent allowed
-  MessageBox MB_OKCANCEL|MB_ICONINFORMATION "Cree IME V0.14 测试版，支持 Windows 10/11 x64。可与小狼毫共存。实际打字及 Typora 兼容性尚待验证。建议先备份重要输入法数据。继续安装？" IDOK allowed
+  MessageBox MB_OKCANCEL|MB_ICONINFORMATION "Cree IME V0.15 测试版，支持 Windows 10/11 x64。可与小狼毫共存。实际打字及 Typora 兼容性尚待验证。建议先备份重要输入法数据。继续安装？" IDOK allowed
   SetErrorLevel 3
   Abort
 incompatible:
@@ -84,10 +95,7 @@ upgrade_check:
   StrCmp $R1 "" upgrade_confirm
   StrCmp $R1 "$APPDATA\CreeIME" upgrade_confirm existing
 upgrade_confirm:
-  IfSilent allowed
-  MessageBox MB_OKCANCEL|MB_ICONINFORMATION "将升级 $UpgradeFrom 至 V0.14 Beta，保留用户数据并备份。请关闭 Cree 设置窗口，切换到其他输入法。继续？" IDOK allowed
-  SetErrorLevel 3
-  Abort
+  Goto allowed
 existing:
   SetErrorLevel 2
   IfSilent +2
@@ -98,6 +106,7 @@ FunctionEnd
 
 Section "Cree IME"
   StrCmp $UpgradeFrom "" install_new
+  DetailPrint "检查旧版本及运行状态"
   ; Do not force-close a GUI that may be saving user configuration.
   nsExec::ExecToStack '"$SYSDIR\tasklist.exe" /FI "IMAGENAME eq CreeIMESettings.exe" /FO CSV /NH'
   Pop $R0
@@ -126,6 +135,11 @@ Section "Cree IME"
   DetailPrint "用户备份：$R3"
 backup_done:
   InitPluginsDir
+  DetailPrint "备份原始内置模板"
+  ClearErrors
+  CreateDirectory "$PLUGINSDIR\cree-old-data"
+  CopyFiles /SILENT "$INSTDIR\data\custom_phrase.dict.yaml" "$PLUGINSDIR\cree-old-data"
+  IfErrors upgrade_failed
   ClearErrors
   CopyFiles /SILENT "$INSTDIR\uninstall.exe" "$PLUGINSDIR"
   IfErrors upgrade_failed
@@ -146,11 +160,14 @@ native_dll_clear:
   IfFileExists "$WINDIR\SysWOW64\creeime.dll" upgrade_failed
   Goto install_new
 upgrade_failed:
+  IfFileExists "$INSTDIR\CreeIMEServer.exe" 0 +2
+  Exec '"$INSTDIR\CreeIMEServer.exe"'
   SetErrorLevel 4
   IfSilent +2
   MessageBox MB_OK|MB_ICONSTOP "升级未完成。请关闭相关程序，必要时重启后重试。用户数据保留；若旧版已卸载，可重新安装旧版。"
   Abort
 install_new:
+  DetailPrint "更新程序文件"
   SetOutPath "$INSTDIR"
   SetOverwrite on
   File /oname=LICENSE.txt "..\LICENSE.txt"
@@ -175,8 +192,8 @@ install_new:
   ; Write a recoverable uninstall entry before registering native components.
   SetRegView 64
   WriteUninstaller "$INSTDIR\uninstall.exe"
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.14 Beta"
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.14"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.15 Beta"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.15"
   WriteRegStr HKLM "${UNINSTALLKEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
   WriteRegStr HKLM "${UNINSTALLKEY}" "InstallLocation" "$INSTDIR"
   WriteRegDWORD HKLM "${UNINSTALLKEY}" "NoModify" 1
@@ -185,6 +202,17 @@ install_new:
   ExecWait '"$INSTDIR\CreeIMESetup.exe" /s' $R0
   IfErrors failed
   StrCmp $R0 "0" 0 failed
+  DetailPrint "迁移用户配置及内置模板"
+  ClearErrors
+  StrCmp $UpgradeFrom "" migrate_fresh
+  ExecWait '"$INSTDIR\CreeIMESettings.exe" --merge-templates "$PLUGINSDIR\cree-old-data\custom_phrase.dict.yaml"' $R0
+  Goto migrate_check
+migrate_fresh:
+  ExecWait '"$INSTDIR\CreeIMESettings.exe" --merge-templates' $R0
+migrate_check:
+  IfErrors failed
+  StrCmp $R0 "0" 0 failed
+  DetailPrint "正在应用输入方案"
   ClearErrors
   ExecWait '"$INSTDIR\CreeIMEDeployer.exe" /deploy' $R0
   IfErrors failed
