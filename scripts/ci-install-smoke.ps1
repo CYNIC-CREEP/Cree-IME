@@ -117,6 +117,15 @@ try {
   # Verify the separate model on a disposable runner; never redistribute it.
   try {
     Invoke-Checked (Join-Path $dir 'CreeIMESettings.exe') @('--ci-model-test') 1500
+    $receiptPath=Join-Path $data 'cree-grammar-verified.json'
+    $modelPath=Join-Path $data 'wanxiang-lts-zh-hans.gram'
+    Assert-True (Test-Path -LiteralPath $receiptPath -PathType Leaf) 'Verified model version receipt exists'
+    $receipt=Get-Content -LiteralPath $receiptPath -Raw | ConvertFrom-Json
+    Assert-True ($receipt.id -gt 0 -and $receipt.sha256 -match '^[0-9a-f]{64}$') 'Official asset identity and SHA256 recorded'
+    Assert-True ((Get-Item -LiteralPath $modelPath).Length -eq $receipt.size) 'Model size independently verified'
+    Assert-True ((Get-FileHash -LiteralPath $modelPath -Algorithm SHA256).Hash -ieq $receipt.sha256) 'Model SHA256 independently verified'
+    Copy-Item -LiteralPath $receiptPath -Destination $log
+    Write-Host "Verified official asset $($receipt.id): $($receipt.size) bytes, SHA256 $($receipt.sha256)"
   } catch {
     $detail=Join-Path $env:RUNNER_TEMP 'cree-model-test-error.txt'
     if(Test-Path -LiteralPath $detail){Get-Content -LiteralPath $detail | Out-Host;Copy-Item -LiteralPath $detail -Destination $log}

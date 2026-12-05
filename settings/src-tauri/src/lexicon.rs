@@ -9,6 +9,65 @@ const MODEL:&str="wanxiang-lts-zh-hans.gram";
 const MODEL_SIZE:u64=382250028;
 const MODEL_SHA:&str="f01ab9c6343840d5e0a65f1397e1150e6d82a4c4521070a5264dfd7d59fe6aa7";
 const MODEL_URL:&str="https://github.com/amzxyz/rime-wanxiang-data/releases/download/LTS/wanxiang-lts-zh-hans.gram";
+const MODEL_API:&str="https://api.github.com/repos/amzxyz/rime-wanxiang-data/releases/tags/LTS";
+const MODEL_LIMIT:u64=1024*1024*1024;
+const MODEL_RECEIPT:&str="cree-grammar-verified.json";
+const PART_RECEIPT:&str="cree-grammar-partial.json";
+#[derive(Clone,Debug,Serialize,Deserialize,PartialEq,Eq)]
+struct ModelSpec { id:u64,size:u64,sha256:String }
+fn legacy_spec()->ModelSpec{ModelSpec{id:0,size:MODEL_SIZE,sha256:MODEL_SHA.into()}}
+fn same_model_bytes(a:&ModelSpec,b:&ModelSpec)->bool{a.size==b.size&&a.sha256==b.sha256}
+fn valid_model_spec(spec:&ModelSpec)->bool{
+ spec.size>=1024*1024 && spec.size<=MODEL_LIMIT && spec.sha256.len()==64 &&
+ spec.sha256.bytes().all(|c|c.is_ascii_digit()||(b'a'..=b'f').contains(&c)) &&
+ (spec.id!=0||*spec==legacy_spec())
+}
+fn model_spec_from_release(raw:&[u8])->Result<ModelSpec,String>{
+ if raw.len()>1024*1024{return Err("官方模型元数据过大".into())}
+ let release:serde_json::Value=serde_json::from_slice(raw).map_err(err)?;
+ if release["tag_name"].as_str()!=Some("LTS")||release["draft"].as_bool()!=Some(false){return Err("官方 LTS 发布信息无效".into())}
+ let assets=release["assets"].as_array().ok_or("官方模型资产列表缺失")?;
+ let mut matches=assets.iter().filter(|a|a["name"].as_str()==Some(MODEL));
+ let a=matches.next().ok_or("官方 LTS 中文语法模型不存在")?;
+ if matches.next().is_some()||a["browser_download_url"].as_str()!=Some(MODEL_URL)||a["state"].as_str()!=Some("uploaded"){return Err("官方模型资产信息无效".into())}
+ let spec=ModelSpec{
+  id:a["id"].as_u64().ok_or("官方模型 ID 缺失")?,
+  size:a["size"].as_u64().ok_or("官方模型大小缺失")?,
+  sha256:a["digest"].as_str().and_then(|s|s.strip_prefix("sha256:")).ok_or("官方 SHA256 缺失，拒绝下载")?.to_owned()
+ };
+ if spec.id==0||!valid_model_spec(&spec){return Err("官方模型大小或 SHA256 无效".into())}
+ Ok(spec)
+}
+fn read_spec(path:&Path)->Result<ModelSpec,String>{
+ plain(path,false)?;
+ if fs::metadata(path).map_err(err)?.len()>4096{return Err("模型版本记录过大".into())}
+ let spec:ModelSpec=serde_json::from_slice(&fs::read(path).map_err(err)?).map_err(err)?;
+ if !valid_model_spec(&spec){return Err("模型版本记录无效".into())}Ok(spec)
+}
+fn write_spec(user:&Path,name:&str,spec:&ModelSpec)->Result<(),String>{
+ let path=user.join(name);
+ if fs::symlink_metadata(&path).is_ok(){plain(&path,false)?;}
+ let mut tmp=tempfile::NamedTempFile::new_in(user).map_err(err)?;
+ tmp.write_all(&serde_json::to_vec(spec).map_err(err)?).map_err(err)?;
+ tmp.as_file().sync_all().map_err(err)?;
+ tmp.persist(&path).map_err(err)?;Ok(())
+}
+#[cfg(windows)]
+fn official_spec()->Result<ModelSpec,String>{
+ use std::os::windows::process::CommandExt;
+ let sys=PathBuf::from(std::env::var_os("SystemRoot").ok_or("SystemRoot 不存在")?).join("System32/curl.exe");
+ let out=Command::new(sys).creation_flags(0x08000000).args(["-q","-fsS","--proto","=https","--connect-timeout","15","--max-time","30","--max-filesize","1048576","-H","Accept: application/vnd.github+json","-H","Cache-Control: no-cache",MODEL_API]).output().map_err(err)?;
+ if !out.status.success(){return Err(format!("无法读取万象官方模型版本：{}",out.status))}
+ model_spec_from_release(&out.stdout)
+}
+fn stored_model_spec(user:&Path)->Result<ModelSpec,String>{
+ let receipt=user.join(MODEL_RECEIPT);
+ if fs::symlink_metadata(&receipt).is_ok(){read_spec(&receipt)}else{Ok(legacy_spec())}
+}
+fn stored_partial_spec(user:&Path)->Result<ModelSpec,String>{
+ let receipt=user.join(PART_RECEIPT);
+ if fs::symlink_metadata(&receipt).is_ok(){read_spec(&receipt)}else{Ok(legacy_spec())}
+}
 const MAX:usize=24*1024*1024;
 const MAX_PACK_TOTAL:usize=300_000;
 fn err(e:impl std::fmt::Display)->String{e.to_string()}
@@ -227,15 +286,17 @@ pub struct ModelInfo{present:bool,bytes:u64,expected_bytes:u64,sha256:String}
 #[tauri::command]
 pub fn model_info()->Result<ModelInfo,String>{
  let(_,u)=platform::paths()?;let p=u.join(MODEL);let bytes=if p.exists(){plain(&p,false)?;fs::metadata(&p).map_err(err)?.len()}else{0};
- Ok(ModelInfo{present:p.exists(),bytes,expected_bytes:MODEL_SIZE,sha256:MODEL_SHA.into()})
+ let spec=if p.exists(){stored_model_spec(&u)?}else if partial_path(&u).exists(){stored_partial_spec(&u)?}else{legacy_spec()};
+ Ok(ModelInfo{present:p.exists(),bytes,expected_bytes:spec.size,sha256:spec.sha256})
 }
-fn check_model(p:&Path)->Result<(),String>{check_model_with(p,||Ok(()))}
-fn check_model_with(p:&Path,mut check:impl FnMut()->Result<(),String>)->Result<(),String>{
- plain(p,false)?;if fs::metadata(p).map_err(err)?.len()!=MODEL_SIZE{return Err("模型大小与已固定的官方版本不符".into())}
+fn check_model(p:&Path)->Result<(),String>{check_model_with(p,&legacy_spec(),||Ok(()))}
+fn check_model_with(p:&Path,spec:&ModelSpec,mut check:impl FnMut()->Result<(),String>)->Result<(),String>{
+ plain(p,false)?;let size=fs::metadata(p).map_err(err)?.len();
+ if size!=spec.size{return Err(format!("模型大小与官方版本不符：实际 {size}，预期 {}",spec.size))}
  let mut h=Sha256::new();let mut f=fs::File::open(p).map_err(err)?;let mut buf=vec![0;1024*1024];
  loop{check()?;let n=f.read(&mut buf).map_err(err)?;if n==0{break}h.update(&buf[..n]);}
  check()?;
- if format!("{:x}",h.finalize())!=MODEL_SHA{return Err("SHA256 不匹配：上游可能已更新，暂不安装".into())}Ok(())
+ if format!("{:x}",h.finalize())!=spec.sha256{return Err("SHA256 不匹配：上游可能已更新，暂不安装".into())}Ok(())
 }
 // Transfers own their progress and cancellation state, not the configuration lock.
 #[derive(Serialize,Clone,Copy)]
@@ -248,12 +309,35 @@ pub fn model_progress()->ModelProgress{
  if !active_phase(p.phase) && p.phase!="complete" {
    if let Ok((_,u))=platform::paths(){
      let path=partial_path(&u);
-     if !u.join(MODEL).exists()&&plain(&path,false).is_ok(){if let Ok(m)=fs::metadata(path){p.phase="paused";p.bytes=m.len().min(MODEL_SIZE);p.pause_requested=false;p.cancel_requested=false;}}
+     let (path,spec)=if path.exists(){(path,stored_partial_spec(&u))}else{(legacy_partial_path(&u),Ok(legacy_spec()))};
+     if !u.join(MODEL).exists()&&plain(&path,false).is_ok(){if let (Ok(m),Ok(spec))=(fs::metadata(path),spec){p.phase="paused";p.total=spec.size;p.bytes=m.len().min(spec.size);p.pause_requested=false;p.cancel_requested=false;}}
      else if p.phase=="paused"{p.phase="idle";p.bytes=0;}
    }
  }p
 }
-fn partial_path(user:&Path)->PathBuf{user.join("wanxiang-lts-f01ab9c6.gram.part")}
+fn partial_path(user:&Path)->PathBuf{user.join("wanxiang-lts.gram.part")}
+fn legacy_partial_path(user:&Path)->PathBuf{user.join("wanxiang-lts-f01ab9c6.gram.part")}
+#[cfg(windows)]
+fn prepare_partial(user:&Path,spec:&ModelSpec)->Result<PathBuf,String>{
+ let path=partial_path(user);
+ // Legacy partial files are left untouched unless they match the old pin.
+ let old=legacy_partial_path(user);
+ if !path.exists()&&old.exists()&&same_model_bytes(spec,&legacy_spec()){
+   plain(&old,false)?;
+   // Commit the correct manifest before moving a legacy partial into the new path.
+   write_spec(user,PART_RECEIPT,spec)?;
+   fs::rename(&old,&path).map_err(err)?;
+ }
+ if fs::symlink_metadata(&path).is_ok(){
+   plain(&path,false)?;
+   let compatible=stored_partial_spec(user).is_ok_and(|prev|same_model_bytes(&prev,spec));
+   if !compatible||fs::metadata(&path).map_err(err)?.len()>spec.size{fs::remove_file(&path).map_err(err)?;}
+ }
+ // The version record is committed BEFORE writing any bytes of this version.
+ write_spec(user,PART_RECEIPT,spec)?;
+ if !path.exists(){fs::OpenOptions::new().write(true).create_new(true).open(&path).map_err(err)?;}
+ Ok(path)
+}
 #[cfg(windows)]
 fn transfer_file_lock(user:&Path)->Result<fs::File,String>{
  use std::os::windows::fs::OpenOptionsExt;
@@ -276,10 +360,15 @@ impl TransferGuard{
    if active_phase(p.phase){return Err("已有模型任务正在运行".into())}
    *p=ModelProgress{phase,bytes:0,total:MODEL_SIZE,cancel_requested:false,pause_requested:false};Ok(Self{finished:std::cell::Cell::new(false)})
  }
+ fn set_total(&self,total:u64)->Result<(),String>{
+   let mut p=TRANSFER.lock().map_err(err)?;
+   if p.cancel_requested{return Err("下载已取消".into())}
+   p.total=total;p.bytes=0;Ok(())
+ }
  fn update(&self,phase:&'static str,bytes:u64)->Result<(),String>{
    let mut p=TRANSFER.lock().map_err(err)?;
    if p.cancel_requested{return Err("下载已取消".into())}
-   p.phase=phase;p.bytes=bytes.min(MODEL_SIZE);Ok(())
+   p.phase=phase;p.bytes=bytes.min(p.total);Ok(())
  }
  fn check(&self)->Result<(),String>{if TRANSFER.lock().map_err(err)?.cancel_requested{Err("下载已取消".into())}else{Ok(())}}
  fn paused(&self,bytes:u64)->Result<(),String>{
@@ -287,7 +376,7 @@ impl TransferGuard{
   if p.cancel_requested{return Err("下载已取消".into())}
   self.finished.set(true);p.phase="paused";p.bytes=bytes;p.pause_requested=false;Ok(())
  }
- fn finish(&self){let mut p=TRANSFER.lock().unwrap_or_else(|e|e.into_inner());self.finished.set(true);p.phase="complete";p.bytes=MODEL_SIZE;}
+ fn finish(&self){let mut p=TRANSFER.lock().unwrap_or_else(|e|e.into_inner());self.finished.set(true);p.phase="complete";p.bytes=p.total;}
 }
 impl Drop for TransferGuard{
  fn drop(&mut self){if self.finished.get(){return}let mut p=TRANSFER.lock().unwrap_or_else(|e|e.into_inner());if active_phase(p.phase){p.phase=if p.cancel_requested{"cancelled"}else{"failed"};}}
@@ -296,14 +385,22 @@ impl Drop for TransferGuard{
 pub fn cancel_model()->Result<(),String>{
  let mut p=TRANSFER.lock().map_err(err)?;
  if matches!(p.phase,"downloading"|"verifying"){p.cancel_requested=true;return Ok(())}
- #[cfg(windows)] {if !active_phase(p.phase){let(_,u)=platform::paths()?;let _file=transfer_file_lock(&u)?;let path=partial_path(&u);plain(&path,false)?;fs::remove_file(path).map_err(err)?;p.phase="cancelled";p.bytes=0;p.pause_requested=false;p.cancel_requested=true;return Ok(())}}
+ #[cfg(windows)] {if !active_phase(p.phase){
+   let(_,u)=platform::paths()?;let _file=transfer_file_lock(&u)?;
+   for path in [partial_path(&u),legacy_partial_path(&u),u.join(PART_RECEIPT)]{
+     if fs::symlink_metadata(&path).is_ok(){plain(&path,false)?;fs::remove_file(path).map_err(err)?;}
+   }
+   p.phase="cancelled";p.bytes=0;p.pause_requested=false;p.cancel_requested=true;return Ok(())
+ }}
  Err("当前阶段不可取消".into())
 }
-fn install_verified(path:tempfile::TempPath,user:&Path,guard:&TransferGuard)->Result<(),String>{
+fn install_verified(path:tempfile::TempPath,user:&Path,guard:&TransferGuard,spec:&ModelSpec)->Result<(),String>{
  let _lock=WRITE_LOCK.lock().map_err(err)?;
- guard.update("installing",MODEL_SIZE)?;
+ guard.update("installing",spec.size)?;
  plain(user,true)?;
  fs::OpenOptions::new().write(true).open(&path).map_err(err)?.sync_all().map_err(err)?;
+ if user.join(MODEL).exists(){return Err("已有语法模型，不自动覆盖".into())}
+ write_spec(user,MODEL_RECEIPT,spec)?;
  path.persist_noclobber(user.join(MODEL)).map_err(err)?;
  guard.finish();Ok(())
 }
@@ -316,12 +413,13 @@ pub async fn import_model()->Result<bool,String>{
    tauri::async_runtime::spawn_blocking(move||{
      let(_,u)=platform::paths()?;plain(&u,true)?;let _file=transfer_file_lock(&u)?;
      if u.join(MODEL).exists(){return Err("已有语法模型，不自动覆盖".into())}
-     if partial_path(&u).exists(){return Err("请先继续或取消未完成的下载".into())}
-     check_model(&path)?;
+     if partial_path(&u).exists()||legacy_partial_path(&u).exists(){return Err("请先继续或取消未完成的下载".into())}
+     let spec=if check_model(&path).is_ok(){legacy_spec()}else{let s=official_spec()?;check_model_with(&path,&s,||guard.check())?;s};
+     guard.set_total(spec.size)?;
      let mut t=tempfile::NamedTempFile::new_in(&u).map_err(err)?;
-     std::io::copy(&mut fs::File::open(path).map_err(err)?.take(MODEL_SIZE+1),t.as_file_mut()).map_err(err)?;
-     check_model(t.path())?;
-     install_verified(t.into_temp_path(),&u,&guard)?;Ok(true)
+     std::io::copy(&mut fs::File::open(path).map_err(err)?.take(spec.size+1),t.as_file_mut()).map_err(err)?;
+     check_model_with(t.path(),&spec,||guard.check())?;
+     install_verified(t.into_temp_path(),&u,&guard,&spec)?;Ok(true)
    }).await.map_err(err)?
  }
  #[cfg(not(windows))] {Err("此平台暂不支持".into())}
@@ -335,55 +433,79 @@ async fn download_model_inner(test_throttle:bool)->Result<(),String>{
      use std::{os::windows::process::CommandExt,process::Stdio,time::Duration};
      let(_,u)=platform::paths()?;let _file=transfer_file_lock(&u)?;
      if u.join(MODEL).exists(){return Err("已有语法模型，不自动覆盖".into())}
-     let path=partial_path(&u);
-     if !path.exists(){fs::OpenOptions::new().write(true).create_new(true).open(&path).map_err(err)?;}
-     plain(&path,false)?;let offset=fs::metadata(&path).map_err(err)?.len();
-     if offset>MODEL_SIZE{return Err("部分文件过大，请取消后重新下载".into())}
-     let result=(||->Result<(),String>{
-       guard.update("downloading",offset)?;
-       if offset<MODEL_SIZE{
-         let sys=PathBuf::from(std::env::var_os("SystemRoot").ok_or("SystemRoot 不存在")?).join("System32/curl.exe");
-         let mut command=Command::new(sys);
-         command.creation_flags(0x08000000).args(["-q","-fL","--proto","=https","--proto-redir","=https","--connect-timeout","20","--max-time","1200","--speed-limit","1","--speed-time","30","--max-filesize","382250028"]);
-         if test_throttle{command.args(["--limit-rate","1M"]);}
-         if offset>0{command.args(["--continue-at","-"]);}
-         let mut child=command.arg("-o").arg(&path).arg(MODEL_URL).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(err)?;
-         let transfer=(||->Result<bool,String>{
-           loop{
-             let bytes=fs::metadata(&path).map_err(err)?.len();
-             guard.update("downloading",bytes)?;
-             if bytes>MODEL_SIZE{return Err("模型文件超出限制".into())}
-             if TRANSFER.lock().map_err(err)?.pause_requested{return Ok(false)}
-             if let Some(status)=child.try_wait().map_err(err)?{
-               if !status.success(){return Err(format!("下载失败：{status}；可继续下载，若服务器不支持续传请取消后重试"))}return Ok(true)
+     let mut spec=official_spec()?;
+     for attempt in 0..3{
+       guard.check()?;
+       guard.set_total(spec.size)?;
+       let path=prepare_partial(&u,&spec)?;
+       let offset=fs::metadata(&path).map_err(err)?.len();
+       let result=(||->Result<(),String>{
+         guard.update("downloading",offset)?;
+         if offset<spec.size{
+           let sys=PathBuf::from(std::env::var_os("SystemRoot").ok_or("SystemRoot 不存在")?).join("System32/curl.exe");
+           let mut command=Command::new(sys);
+           let limit=spec.size.to_string();
+           command.creation_flags(0x08000000).args(["-q","-fL","--proto","=https","--proto-redir","=https","--connect-timeout","20","--max-time","1200","--speed-limit","1","--speed-time","30","--max-filesize",&limit]);
+           if test_throttle{command.args(["--limit-rate","1M"]);}
+           if offset>0{command.args(["--continue-at","-"]);}
+           let mut child=command.arg("-o").arg(&path).arg(MODEL_URL).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(err)?;
+           let transfer=(||->Result<bool,String>{
+             loop{
+               let bytes=fs::metadata(&path).map_err(err)?.len();
+               guard.update("downloading",bytes)?;
+               if bytes>spec.size{return Err("模型文件超出限制".into())}
+               if TRANSFER.lock().map_err(err)?.pause_requested{return Ok(false)}
+               if let Some(status)=child.try_wait().map_err(err)?{
+                 if !status.success(){return Err(format!("下载失败：{status}；可继续下载，若服务器不支持续传请取消后重试"))}return Ok(true)
+               }
+               std::thread::sleep(Duration::from_millis(150));
              }
-             std::thread::sleep(Duration::from_millis(150));
-           }
-         })();
-         match transfer{
-           Ok(true)=>{},
-           other=>{
-             let _=child.kill();let _=child.wait();
-             match other{Ok(false)=>{let n=fs::metadata(&path).map_err(err)?.len();fs::OpenOptions::new().write(true).open(&path).map_err(err)?.sync_all().map_err(err)?;return guard.paused(n)},Err(e)=>return Err(e),_=>unreachable!()}
+           })();
+           match transfer{
+             Ok(true)=>{},
+             other=>{
+               let _=child.kill();let _=child.wait();
+               match other{Ok(false)=>{let n=fs::metadata(&path).map_err(err)?.len();fs::OpenOptions::new().write(true).open(&path).map_err(err)?.sync_all().map_err(err)?;return guard.paused(n)},Err(e)=>return Err(e),_=>unreachable!()}
+             }
            }
          }
+         guard.update("verifying",fs::metadata(&path).map_err(err)?.len())?;
+         if let Err(e)=check_model_with(&path,&spec,||guard.check()){
+           if e.contains("SHA256")||e.contains("模型大小"){fs::remove_file(&path).map_err(err)?;}
+           return Err(e)
+         }
+         let _lock=WRITE_LOCK.lock().map_err(err)?;
+         guard.update("installing",spec.size)?;
+         plain(&path,false)?;
+         fs::OpenOptions::new().write(true).open(&path).map_err(err)?.sync_all().map_err(err)?;
+         // Verified receipt is written before the atomic no-overwrite install.
+         if u.join(MODEL).exists(){return Err("已有语法模型，不自动覆盖".into())}
+         write_spec(&u,MODEL_RECEIPT,&spec)?;
+         fs::hard_link(&path,u.join(MODEL)).map_err(err)?;
+         let _=fs::remove_file(&path);
+         let _=fs::remove_file(u.join(PART_RECEIPT));
+         // The new model is verified and installed; obsolete incomplete legacy bytes are no longer needed.
+         let legacy=legacy_partial_path(&u);
+         if plain(&legacy,false).is_ok(){let _=fs::remove_file(legacy);}
+         guard.finish();Ok(())
+       })();
+       match result{
+         Ok(())=>return Ok(()),
+         Err(e)=>{
+           if TRANSFER.lock().map_err(err)?.cancel_requested{
+             if path.exists(){fs::remove_file(&path).map_err(err)?;}
+             return Err(e)
+           }
+           // Never bless the bytes just received. Retry only if official metadata
+           // independently confirms a new version. The partial is reset first.
+           if attempt<2&&(e.contains("SHA256")||e.contains("模型大小")||e.contains("模型文件超出")||e.contains("下载失败")){
+             if let Ok(next)=official_spec(){if next!=spec{spec=next;continue;}}
+           }
+           return Err(e)
+         }
        }
-       guard.update("verifying",MODEL_SIZE)?;
-       if let Err(e)=check_model_with(&path,||guard.check()){
-         if e.contains("SHA256")||e.contains("模型大小"){fs::remove_file(&path).map_err(err)?;}
-         return Err(e)
-       }
-       let _lock=WRITE_LOCK.lock().map_err(err)?;
-       guard.update("installing",MODEL_SIZE)?;
-       plain(&path,false)?;
-       fs::OpenOptions::new().write(true).open(&path).map_err(err)?.sync_all().map_err(err)?;
-       // Hard link is atomic and cannot replace an existing model. Same-volume NTFS.
-       fs::hard_link(&path,u.join(MODEL)).map_err(err)?;
-       let _=fs::remove_file(&path);
-       guard.finish();Ok(())
-     })();
-     if result.is_err()&&TRANSFER.lock().map_err(err)?.cancel_requested{if path.exists(){fs::remove_file(&path).map_err(err)?;}}
-     result
+     }
+     Err("官方模型连续更新，请稍后重新下载".into())
    }).await.map_err(err)?
  }
  #[cfg(not(windows))] {Err("此平台暂不支持".into())}
@@ -454,7 +576,7 @@ pub fn set_learning(value:bool)->Result<(),String>{let(_,u)=platform::paths()?;s
 #[tauri::command]
 pub async fn set_contextual(value:bool)->Result<(),String>{
  tauri::async_runtime::spawn_blocking(move||{
- let(_,u)=platform::paths()?;if value{check_model(&u.join(MODEL))?}
+ let(_,u)=platform::paths()?;if value{let spec=stored_model_spec(&u)?;check_model_with(&u.join(MODEL),&spec,||Ok(()))?;}
  safe_patch(&u,"wanxiang.custom.yaml","translator/contextual_suggestions",serde_yaml::Value::Bool(value))
  }).await.map_err(err)?
 }
@@ -495,6 +617,37 @@ mod tests{
  #[test]fn pause_state(){let mut p=ModelProgress{phase:"downloading",bytes:123,total:MODEL_SIZE,cancel_requested:false,pause_requested:true};assert!(active_phase(p.phase));p.phase="paused";assert!(!active_phase(p.phase));}
  #[test]fn pinyin_normalization(){assert_eq!(spelling("lü4"),("lü".into(),4));assert_eq!(spelling("lv4"),("lü".into(),4));assert_eq!(spelling("nǐ"),("ni".into(),3));assert_eq!(spelling("hǎo"),("hao".into(),3));}
  #[test]fn third_party_columns(){let y="---\nname: demo\ncolumns: [code, text, weight]\n...\nnǐ hǎo\t你好\t42\n";assert_eq!(external_rows(y).unwrap(),"你好\tnǐ hǎo\t42\n");assert!(external_rows("---\nname: demo\nimport_tables: [x]\n...\n").is_err());}
+ #[test]fn official_manifest_validation(){
+  let mut r=serde_json::json!({"tag_name":"LTS","draft":false,"assets":[{"id":836702967,"name":MODEL,"browser_download_url":MODEL_URL,"state":"uploaded","size":382088236,"digest":"sha256:09f39924b91a5b5b51dd14da7b0c5af8cc912964020f06200885fd22ee125cd5"}]});
+  let parse=|v:&serde_json::Value|model_spec_from_release(&serde_json::to_vec(v).unwrap());
+  let spec=parse(&r).unwrap();assert_eq!(spec.size,382088236);assert_ne!(spec,legacy_spec());
+  r["assets"][0]["size"]=serde_json::json!(2);assert!(parse(&r).is_err());
+  r["assets"][0]["size"]=serde_json::json!(382088236);r["assets"][0]["digest"]=serde_json::Value::Null;assert!(parse(&r).is_err());
+  r["assets"][0]["digest"]=serde_json::json!("sha256:bad");assert!(parse(&r).is_err());
+  r["assets"][0]["digest"]=serde_json::json!(format!("sha256:{}","a".repeat(64)));assert!(parse(&r).is_ok());
+  r["assets"][0]["browser_download_url"]=serde_json::json!("https://example.com/model.gram");assert!(parse(&r).is_err());
+ }
+ #[cfg(windows)]
+ #[test]fn partial_version_isolation(){
+  let d=tempfile::tempdir().unwrap();let u=d.path();
+  let a=ModelSpec{id:1,size:382088236,sha256:"a".repeat(64)};
+  let b=ModelSpec{id:2,size:382088237,sha256:"b".repeat(64)};
+  let path=prepare_partial(u,&a).unwrap();fs::write(&path,b"partial").unwrap();
+  assert_eq!(fs::metadata(prepare_partial(u,&a).unwrap()).unwrap().len(),7);
+  let mut same=a.clone();same.id=3;
+  assert_eq!(fs::metadata(prepare_partial(u,&same).unwrap()).unwrap().len(),7);
+  assert_eq!(fs::metadata(prepare_partial(u,&b).unwrap()).unwrap().len(),0);
+  assert_eq!(stored_partial_spec(u).unwrap(),b);
+  let legacy=legacy_partial_path(u);fs::write(&legacy,b"old").unwrap();
+  prepare_partial(u,&a).unwrap();assert!(legacy.exists());
+ }
+ #[test]fn model_receipt_roundtrip(){
+  let d=tempfile::tempdir().unwrap();let p=d.path();
+  assert_eq!(stored_model_spec(p).unwrap(),legacy_spec());
+  let spec=ModelSpec{id:42,size:382088236,sha256:"a".repeat(64)};
+  write_spec(p,MODEL_RECEIPT,&spec).unwrap();assert_eq!(stored_model_spec(p).unwrap(),spec);
+  write_spec(p,MODEL_RECEIPT,&legacy_spec()).unwrap();assert_eq!(stored_model_spec(p).unwrap(),legacy_spec());
+ }
  #[test]fn model_rejects_wrong_size(){let f=tempfile::NamedTempFile::new().unwrap();assert!(check_model(f.path()).is_err());}
 }
 
@@ -513,11 +666,15 @@ pub async fn ci_model_test()->Result<(),String>{
  }).await.map_err(err)?;
  if let Err(e)=paused{let _=cancel_model();let _=job.await;return Err(e)}
  job.await.map_err(err)??;
- let p=model_progress();if p.phase!="paused"||p.bytes==0||p.bytes>=MODEL_SIZE{return Err("暂停没有保留有效部分文件".into())}
+ let p=model_progress();if p.phase!="paused"||p.bytes==0||p.bytes>=p.total{return Err("暂停没有保留有效部分文件".into())}
  {let mut state=TRANSFER.lock().map_err(err)?;state.phase="idle";state.bytes=0;}
  if model_progress().phase!="paused"{return Err("重启状态无法识别部分文件".into())}
  download_model().await?;
  if !model_info()?.present{return Err("测试模型未安装".into())}
+ let(_,u)=platform::paths()?;
+ let verified=stored_model_spec(&u)?;
+ if verified.id==0{return Err("测试没有使用官方动态版本清单".into())}
+ check_model_with(&u.join(MODEL),&verified,||Ok(()))?;
  set_contextual(true).await?;
  crate::settings::deploy().await?;
  Ok(())

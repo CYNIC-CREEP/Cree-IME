@@ -1,6 +1,6 @@
 # Cree IME V0.16 Beta 候选
 
-仅使用全部四阶段 CI 成功的最终 artifact Cree IME V0.16。Windows 10/11 x64，未签名 Beta，需 WebView2。先退出设置、暂停模型下载、切换其他输入法并备份 `%APPDATA%\CreeIME`。运行 Cree-IME-V0.16-Setup.exe。V0.15 优先保持 TSF 注册原位覆盖；已知更早版本走兼容升级。升级成功前检查实际 Rime 会话就绪。旧进程仍加载旧 DLL 时关闭重开；失败时按提示修复或重启，用户备份位于 `%LOCALAPPDATA%\CreeIME-backups`。Windows SmartScreen 与 UAC 机制保持不变。
+仅使用安装、升级、共存及最终交付 CI 全部成功的最终 artifact Cree IME V0.16。Windows 10/11 x64，未签名 Beta，需 WebView2。先退出设置、暂停模型下载、切换其他输入法并备份 `%APPDATA%\CreeIME`。运行 Cree-IME-V0.16-Setup.exe。V0.15 优先保持 TSF 注册原位覆盖；已知更早版本走兼容升级。升级成功前检查实际 Rime 会话就绪。旧进程仍加载旧 DLL 时关闭重开；失败时按提示修复或重启，用户备份位于 `%LOCALAPPDATA%\CreeIME-backups`。Windows SmartScreen 与 UAC 机制保持不变。
 
 ## V0.16 Beta（候选，待完整 Windows CI）
 
@@ -13,3 +13,5 @@
 - 测试：本地 GCC/Clang 的启动状态 9 项、Shift 状态及公式光标 18 项均通过；TypeScript 严格编译并运行指南 10 项断言通过。CI 预检加入启动状态及完整 Vue 类型检查/构建，保留 Lua、SCEL；Windows 验收增加 V0.15→V0.16 注册快照、两架构 DLL 哈希、实际会话就绪、重复 /ensure PID 不变、隔离进程 TSF ActivateProfile API。API 返回成功不等同于真实任务栏/键盘切换，也不等同于图形界面截图或物理多屏体验。保留安装、卸载、共存、数据完整性测试；全部通过才交付。
 - SmartScreen：仍为未签名 Beta；不更改 Defender、安全策略、下载标记或信任存储。可信签名需独立发布者验证，参见 docs/SIGNING.md；未购证书或配置签名服务，不声称弹窗消失。
 - 限制：本地没有 MSVC、NSIS、Rust 工具链及完整 Vue 依赖，不能宣称原生编译或真实宿主测试通过。安装器仍是 MUI 原生窗口而非自定义 Tauri 安装前端。若旧版注册异常或 DLL 占用无法替换则明确失败；保留用户备份，可能需要重启/修复安装。未实现所有应用的端到端延迟测量、完整自动回滚或长期压力测试。
+
+语法模型：新版自动读取万象官方 LTS 资产元数据并验证大小与 SHA256，保留已安装旧模型，不自动覆盖；上游更新时不同版本的未完成下载不会混合。模型单独下载，不随安装包分发。
