@@ -14,7 +14,7 @@ def plain(s):
 
 def write_dict(path,name,records):
     with path.open('w',encoding='utf-8',newline='\n') as f:
-        f.write(f'---\nname: {name}\nversion: "0.17"\nsort: by_weight\n...\n')
+        f.write(f'---\nname: {name}\nversion: "0.18"\nsort: by_weight\n...\n')
         for r in records: f.write('\t'.join(map(str,r))+'\n')
 
 def lua_string(x):

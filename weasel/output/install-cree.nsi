@@ -1,6 +1,5 @@
 ﻿Unicode true
 !include "MUI2.nsh"
-!include "nsDialogs.nsh"
 !include "WinMessages.nsh"
 !include "LogicLib.nsh"
 !include "FileFunc.nsh"
@@ -9,15 +8,15 @@
 !include "StrFunc.nsh"
 ${UnStrStr}
 ${StrStr}
-Name "Cree IME V0.17 Beta"
-OutFile "archives\Cree-IME-V0.17-Setup.exe"
+Name "Cree IME V0.18 Beta"
+OutFile "archives\Cree-IME-V0.18-Setup.exe"
 InstallDir "$PROGRAMFILES64\Cree IME"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
-VIProductVersion "0.0.17.0"
+VIProductVersion "0.0.18.0"
 VIAddVersionKey "ProductName" "Cree IME"
-VIAddVersionKey "FileVersion" "0.0.17.0"
-VIAddVersionKey "FileDescription" "Cree IME V0.17 Beta installer"
+VIAddVersionKey "FileVersion" "0.0.18.0"
+VIAddVersionKey "FileDescription" "Cree IME V0.18 Beta installer"
 !define MUI_ICON "..\resource\weasel.ico"
 !define PRODUCTKEY "Software\CreeIME\InputMethod"
 !define UNINSTALLKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\CreeIME"
@@ -31,74 +30,84 @@ Var ChildResult
 Var StageDir
 Var PreviousDir
 Var LogDir
-Var FinishFont
-Var FinishTitle
-SetFont "Segoe UI" 9
+Var WelcomeMessage
+Var FinishMessage
+Var ProgressHandle
+ManifestDPIAware true
 !define MUI_ABORTWARNING
 BrandingText "Cree IME"
-!define MUI_BGCOLOR "F4F6FA"
+!define MUI_BGCOLOR "FFFFFF"
 !define MUI_HEADERIMAGE
 !define MUI_HEADERIMAGE_RIGHT
 !define MUI_HEADERIMAGE_BITMAP "cree-header.bmp"
-!define MUI_TEXTCOLOR "253548"
+!define MUI_TEXTCOLOR "243447"
+!define MUI_WELCOMEFINISHPAGE_BITMAP "cree-finish.bmp"
+!define MUI_WELCOMEPAGE_TITLE "Cree IME"
+!define MUI_WELCOMEPAGE_TEXT "$WelcomeMessage"
+!define MUI_FINISHPAGE_TITLE "Cree IME 已就绪"
+!define MUI_FINISHPAGE_TEXT "$FinishMessage"
+!define MUI_INSTFILESPAGE_PROGRESSBAR smooth
 ShowInstDetails hide
+!insertmacro MUI_PAGE_WELCOME
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipLicenseOnUpgrade
 !insertmacro MUI_PAGE_LICENSE "..\LICENSE.txt"
 !define MUI_PAGE_CUSTOMFUNCTION_SHOW ShowProgress
 !insertmacro MUI_PAGE_INSTFILES
-Page custom ShowCreeFinish LeaveCreeFinish
+!insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "SimpChinese"
 
-Function ShowCreeFinish
-  !insertmacro MUI_HEADER_TEXT "Cree IME" "V0.17 Beta"
-  nsDialogs::Create 1018
-  Pop $0
-  StrCmp $0 error finish_abort
-  ${NSD_CreateLabel} 0 26u 100% 24u "输入法已就绪"
-  Pop $FinishTitle
-  ${NSD_AddStyle} $FinishTitle ${SS_CENTER}
-  CreateFont $FinishFont "Segoe UI" 18 600
-  SendMessage $FinishTitle ${WM_SETFONT} $FinishFont 1
-  SetCtlColors $FinishTitle 253548 F4F6FA
-  ${NSD_CreateLabel} 0 65u 100% 20u "配置已部署，输入服务已通过就绪检查。"
-  Pop $0
-  ${NSD_AddStyle} $0 ${SS_CENTER}
-  SetCtlColors $0 536477 F4F6FA
-  ${NSD_CreateLabel} 0 91u 100% 32u "Win + Space 切换输入法。$\r$\n旧应用如仍使用旧组件，请关闭后重新打开。"
-  Pop $0
-  ${NSD_AddStyle} $0 ${SS_CENTER}
-  SetCtlColors $0 536477 F4F6FA
-  GetDlgItem $0 $HWNDPARENT 1
-  SendMessage $0 ${WM_SETTEXT} 0 "STR:完成"
-  GetDlgItem $0 $HWNDPARENT 3
-  ShowWindow $0 0
-  GetDlgItem $0 $HWNDPARENT 2
-  EnableWindow $0 0
-  nsDialogs::Show
-  Return
-finish_abort:
-  Abort
-FunctionEnd
-
-Function LeaveCreeFinish
-  ; The font is owned by this page; reset the control before releasing it.
-  StrCmp $FinishFont "" finish_leave_done
-  StrCmp $FinishFont "0" finish_leave_done
-  SendMessage $FinishTitle ${WM_SETFONT} 0 0
-  System::Call 'gdi32::DeleteObject(p $FinishFont)'
-  StrCpy $FinishFont "0"
-finish_leave_done:
-FunctionEnd
-
 Function ShowProgress
+  Push $0
+  FindWindow $0 "#32770" "" $HWNDPARENT
+  GetDlgItem $ProgressHandle $0 1004
+  Pop $0
   StrCmp $UpgradeFrom "" installing
   !insertmacro MUI_HEADER_TEXT "正在更新 Cree IME" "保留用户设置、词库与学习记录"
   Return
 installing:
   !insertmacro MUI_HEADER_TEXT "正在安装 Cree IME" "安装原生输入组件并部署输入方案"
 FunctionEnd
+
+Function BeginIndeterminate
+  IfSilent marquee_done
+  StrCmp $ProgressHandle "0" marquee_done
+  StrCmp $ProgressHandle "" marquee_done
+  Push $0
+  Push $1
+  StrCpy $0 $ProgressHandle
+  System::Call 'user32::GetWindowLongW(p r0, i -16)i.r1'
+  IntOp $1 $1 | 0x08
+  System::Call 'user32::SetWindowLongW(p r0, i -16, i r1)i'
+  SendMessage $0 0x040A 1 35
+  Pop $1
+  Pop $0
+marquee_done:
+FunctionEnd
+
+Function EndIndeterminate
+  IfSilent marquee_stop_done
+  StrCmp $ProgressHandle "0" marquee_stop_done
+  StrCmp $ProgressHandle "" marquee_stop_done
+  Push $0
+  Push $1
+  StrCpy $0 $ProgressHandle
+  SendMessage $0 0x040A 0 0
+  System::Call 'user32::GetWindowLongW(p r0, i -16)i.r1'
+  IntOp $1 $1 & 0xFFFFFFF7
+  System::Call 'user32::SetWindowLongW(p r0, i -16, i r1)i'
+  Pop $1
+  Pop $0
+marquee_stop_done:
+FunctionEnd
+
+; Header reflects actual stage transitions, never manufactured percentages.
+!macro CreeStage TITLE TEXT
+  ${IfNot} ${Silent}
+    !insertmacro MUI_HEADER_TEXT "${TITLE}" "${TEXT}"
+  ${EndIf}
+!macroend
 
 Function RecordInstallStage
   ; Only write after extraction creates the fixed application directory.
@@ -155,6 +164,7 @@ Function .onInit
   StrCpy $PreviousDir ""
   SetRegView 64
   ReadRegStr $R0 HKLM "${UNINSTALLKEY}" "DisplayVersion"
+  StrCmp $R0 "V0.17" upgrade_check
   StrCmp $R0 "V0.16" upgrade_check
   StrCmp $R0 "V0.15" upgrade_check
   StrCmp $R0 "V0.14" upgrade_check
@@ -207,11 +217,20 @@ existing:
   MessageBox MB_OK|MB_ICONSTOP "检测到不支持升级的版本或安装残留。请正常卸载旧版，必要时重启。"
   Abort
 allowed:
+  StrCmp $UpgradeFrom "" fresh_copy
+  StrCpy $WelcomeMessage "从 $UpgradeFrom 更新至 V0.18 Beta。$\r$\n$\r$\n将备份并保留词库、学习记录及个性化设置。请先关闭 Cree IME 设置窗口。"
+  StrCpy $FinishMessage "更新完成，输入服务已通过就绪检查。$\r$\n$\r$\nWin + Space 切换输入法。若旧应用仍加载旧组件，请重新打开该应用。"
+  Return
+fresh_copy:
+  StrCpy $WelcomeMessage "安装 Cree IME V0.18 Beta。$\r$\n$\r$\n安装原生输入组件并部署输入方案。原版小狼毫的独立配置不受影响。"
+  StrCpy $FinishMessage "安装完成，输入服务已通过就绪检查。$\r$\n$\r$\nWin + Space 切换至 Cree IME，开始输入。"
 FunctionEnd
 
 Section "Cree IME"
   StrCmp $UpgradeFrom "" install_new
   StrCpy $InstallStage "upgrade-stop-and-backup"
+  !insertmacro CreeStage "正在更新" "备份用户数据并检查旧版本"
+  Call BeginIndeterminate
   DetailPrint "检查旧版本及运行状态"
   ; Do not force-close a GUI that may be saving user configuration.
   nsExec::ExecToStack '"$SYSDIR\tasklist.exe" /FI "IMAGENAME eq CreeIMESettings.exe" /FO CSV /NH'
@@ -268,6 +287,7 @@ backup_done:
   CreateDirectory "$PLUGINSDIR\cree-old-data"
   CopyFiles /SILENT "$INSTDIR\data\custom_phrase.dict.yaml" "$PLUGINSDIR\cree-old-data"
   IfErrors upgrade_failed
+  StrCmp $UpgradeFrom "V0.17" inplace_eligible
   StrCmp $UpgradeFrom "V0.16" inplace_eligible
   StrCmp $UpgradeFrom "V0.15" 0 legacy_upgrade
 inplace_eligible:
@@ -325,12 +345,14 @@ native_dll_clear:
   IfFileExists "$WINDIR\SysWOW64\creeime.dll" upgrade_failed
   Goto install_new
 guard_busy:
+  Call EndIndeterminate
   Call ReleaseUpgradeGuard
   SetErrorLevel 4
   IfSilent +2
   MessageBox MB_OK|MB_ICONINFORMATION "输入法正在部署，请结束当前操作后重试。"
   Abort
 upgrade_failed:
+  Call EndIndeterminate
   StrCpy $ChildResult $R0
   Call RecordInstallStage
   Call ReleaseUpgradeGuard
@@ -339,6 +361,8 @@ upgrade_failed:
   MessageBox MB_OK|MB_ICONSTOP "升级未完成。请关闭相关程序，必要时重启后重试。用户数据保留；若旧版已卸载，可重新安装旧版。"
   Abort
 install_new:
+  Call EndIndeterminate
+  !insertmacro CreeStage "正在安装" "正在解压程序文件"
   StrCpy $InstallStage "extract"
   DetailPrint "更新程序文件"
   ; Prepare a complete new directory on the same volume BEFORE touching the
@@ -500,6 +524,8 @@ swap_rollback_failed:
   StrCpy $R0 "activate-staged-program-directory; restore-failed"
   Goto failed
 program_ready:
+  Call BeginIndeterminate
+  !insertmacro CreeStage "正在配置" "验证并更新原生输入组件"
   StrCpy $InstallStage "write-install-metadata"
   StrCpy $R0 "write-uninstall-registry"
   ClearErrors
@@ -508,8 +534,8 @@ program_ready:
   SetRegView 64
   ; Existing ARP version stays old until readiness passes, permitting repair retry.
   StrCmp $InPlace "1" arp_common
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.17 Beta"
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.17"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.18 Beta"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.18"
 arp_common:
   WriteRegStr HKLM "${UNINSTALLKEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
   WriteRegStr HKLM "${UNINSTALLKEY}" "InstallLocation" "$INSTDIR"
@@ -545,6 +571,7 @@ register_checked:
   StrCpy $InstallStage "template-migration"
   StrCpy $ChildResult "start"
   Call RecordInstallStage
+  !insertmacro CreeStage "正在配置" "迁移用户配置及内置模板"
   DetailPrint "迁移用户配置及内置模板"
   ClearErrors
   StrCpy $R0 "launch-error"
@@ -561,6 +588,7 @@ migrate_check:
   StrCpy $InstallStage "deploy"
   StrCpy $ChildResult "start"
   Call RecordInstallStage
+  !insertmacro CreeStage "正在部署" "正在应用输入方案，请稍候"
   DetailPrint "正在应用输入方案"
   Call ReleaseUpgradeGuard
   ClearErrors
@@ -590,6 +618,7 @@ migrate_check:
   StrCpy $InstallStage "service-launch"
   StrCpy $ChildResult "start"
   Call RecordInstallStage
+  !insertmacro CreeStage "正在验证" "启动输入服务并检查就绪状态"
   DetailPrint "启动输入服务并验证实际会话"
   ClearErrors
   StrCpy $R0 "launch-error"
@@ -609,9 +638,9 @@ migrate_check:
   StrCpy $R0 "commit-version"
   ClearErrors
   SetRegView 64
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.17 Beta"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.18 Beta"
   IfErrors failed
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.17"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.18"
   IfErrors failed
   StrCmp $InPlace "1" 0 done
   Delete "$INSTDIR\cree-upgrade-baseline\custom_phrase.dict.yaml"
@@ -624,6 +653,7 @@ migrate_check:
   Call RecordInstallStage
   Goto done
 failed:
+  Call EndIndeterminate
   StrCpy $ChildResult $R0
   Call RecordInstallStage
   Call ReleaseUpgradeGuard
@@ -643,10 +673,12 @@ failed:
   StrCmp $InstallStage "service-ready" 0 +2
   StrCpy $R6 38
   IfSilent +2
-  MessageBox MB_OK|MB_ICONSTOP "安装失败：$InstallStage ($ChildResult)。用户数据未删除。备份：$BackupRoot。旧程序：$PreviousDir"
+  MessageBox MB_OK|MB_ICONSTOP "安装未完成。$\r$\n$\r$\n阶段：$InstallStage$\r$\n结果：$ChildResult$\r$\n$\r$\n用户数据未删除。备份：$BackupRoot$\r$\n旧程序：$PreviousDir"
   SetErrorLevel $R6
   Quit
 done:
+  Call EndIndeterminate
+  !insertmacro CreeStage "安装完成" "输入服务已通过就绪检查"
   StrCpy $InstallStage "complete"
   StrCpy $ChildResult "0"
   Call RecordInstallStage

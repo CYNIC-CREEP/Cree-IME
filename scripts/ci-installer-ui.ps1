@@ -1,0 +1,157 @@
+﻿# Actual installer window captures; never substitute generated mockups.
+$ErrorActionPreference='Stop'
+if($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows'){throw 'Disposable hosted Windows runner required'}
+$root=Split-Path -Parent $PSScriptRoot
+$out=Join-Path $root 'installer-ui-evidence'
+New-Item -ItemType Directory -Force $out|Out-Null
+Start-Transcript -Path (Join-Path $out 'capture.log')
+Add-Type -AssemblyName System.Drawing
+Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
+using System;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Collections.Generic;
+using System.Text;
+using System.Runtime.InteropServices;
+public static class CreeWindow {
+ [StructLayout(LayoutKind.Sequential)] public struct RECT {public int L,T,R,B;}
+ public delegate bool EnumProc(IntPtr h, IntPtr data);
+ [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc p,IntPtr x);
+ [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h,EnumProc p,IntPtr x);
+ [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+ [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr h);
+ [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h,out uint pid);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr SendMessageTimeout(IntPtr h,uint m,UIntPtr w,StringBuilder l,uint f,uint t,out UIntPtr result);
+ [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l);
+ [DllImport("user32.dll")] static extern IntPtr GetDlgItem(IntPtr h,int id);
+ [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h,out RECT r);
+ [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h,IntPtr dc,uint f);
+ [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
+ [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+ public static void Init(){SetProcessDPIAware();}
+ public static string Text(IntPtr h){
+   var s=new StringBuilder(2048); UIntPtr n;
+   SendMessageTimeout(h,0x000D,(UIntPtr)2048,s,2,100,out n);
+   return s.ToString();
+ }
+ public static IntPtr[] Windows(int[] ids){
+   var list=new List<IntPtr>(); EnumWindows(delegate(IntPtr h,IntPtr x){
+     uint pid; GetWindowThreadProcessId(h,out pid);
+     if(IsWindowVisible(h)&&Array.IndexOf(ids,(int)pid)>=0) list.Add(h);
+     return true;
+   },IntPtr.Zero);return list.ToArray();
+ }
+ public static string Contents(IntPtr h){
+   var s=new StringBuilder(Text(h));
+   EnumChildWindows(h,delegate(IntPtr c,IntPtr x){if(IsWindowVisible(c))s.Append("\n").Append(Text(c));return true;},IntPtr.Zero);
+   return s.ToString();
+ }
+ public static void Click(IntPtr h,int id){
+   var b=GetDlgItem(h,id);
+   if(b==IntPtr.Zero||!IsWindowEnabled(b))throw new Exception("Button unavailable: "+id);
+   if(!PostMessage(h,0x0111,(IntPtr)id,b))throw new Exception("Cannot post button command");
+ }
+ public static void Capture(IntPtr h,string path){
+   RECT r;if(!GetWindowRect(h,out r)||r.R-r.L<120||r.B-r.T<80)throw new Exception("Invalid window rectangle");
+   using(var bmp=new Bitmap(r.R-r.L,r.B-r.T)){
+     using(var g=Graphics.FromImage(bmp)){IntPtr dc=g.GetHdc();bool ok;
+       try{ok=PrintWindow(h,dc,2);}finally{g.ReleaseHdc(dc);}
+       if(!ok)throw new Exception("PrintWindow failed");}
+     var colors=new HashSet<int>();
+     for(int y=0;y<bmp.Height;y+=8)for(int x=0;x<bmp.Width;x+=8)colors.Add(bmp.GetPixel(x,y).ToArgb());
+     if(colors.Count<8)throw new Exception("Blank or invalid screenshot");
+     bmp.Save(path,ImageFormat.Png);
+   }
+ }
+}
+'@
+[CreeWindow]::Init()
+$exe=Join-Path $root 'smoke-input/Cree-IME-V0.18-Setup.exe'
+$old=Join-Path $root 'upgrade-old/Cree-IME-V0.17-Setup.exe'
+$dir=Join-Path $env:ProgramFiles 'Cree IME'
+$meta=@()
+function GetInstallerWindows {
+  $ids=@(Get-Process -Name 'Cree-IME-V0.18-Setup' -ErrorAction SilentlyContinue|ForEach-Object {$_.Id})
+  if($ids.Count){[CreeWindow]::Windows([int[]]$ids)}
+}
+function FindPage([string]$pattern,[int]$seconds=60){
+  $until=(Get-Date).AddSeconds($seconds)
+  do {
+    foreach($h in @(GetInstallerWindows)){
+      $s=[CreeWindow]::Contents($h)
+      if($s -match $pattern){return $h}
+    }
+    Start-Sleep -Milliseconds 120
+  }while((Get-Date) -lt $until)
+  throw "Actual installer window not found: $pattern (runner may not expose an interactive desktop)"
+}
+function SavePage([IntPtr]$h,[string]$name){
+  $file=Join-Path $out ($name+'.png')
+  [CreeWindow]::Capture($h,$file)
+  $script:meta += [pscustomobject]@{page=$name;dpi=[CreeWindow]::GetDpiForWindow($h);text=[CreeWindow]::Contents($h);sha256=(Get-FileHash -LiteralPath $file).Hash}
+  Write-Host "Captured $name"
+}
+function RunSilent([string]$file){
+  $p=Start-Process -FilePath $file -ArgumentList '/S' -PassThru
+  if(!$p.WaitForExit(420000)){throw "Timeout: $file"}
+  if($p.ExitCode -ne 0){throw "Exit $($p.ExitCode): $file"}
+}
+function RunInteractive([bool]$upgrade){
+  $p=Start-Process -FilePath $exe -PassThru
+  $prefix=if($upgrade){'upgrade'}else{'fresh'}
+  $pattern=if($upgrade){'从 V0\.17 更新至 V0\.18'}else{'安装 Cree IME V0\.18 Beta'}
+  $h=FindPage $pattern
+  SavePage $h ($prefix+'-welcome')
+  [CreeWindow]::Click($h,1)
+  if(!$upgrade){
+    $h=FindPage '许可证|许可协议|License Agreement'
+    SavePage $h 'fresh-license'
+    [CreeWindow]::Click($h,1)
+  }
+  $seen=@{}
+  $until=(Get-Date).AddMinutes(8)
+  $finished=$false
+  do{
+    foreach($h in @(GetInstallerWindows)){
+      $s=[CreeWindow]::Contents($h)
+      if($s -match 'Cree IME 已就绪'){
+        SavePage $h ($prefix+'-finish')
+        [CreeWindow]::Click($h,1)
+        $finished=$true
+        break
+      }
+      $stage=$null
+      if($s -match '正在验证'){$stage='verify'}
+      elseif($s -match '正在部署'){$stage='deploy'}
+      elseif($s -match '正在配置'){$stage='configure'}
+      elseif($s -match '正在更新'){$stage='backup'}
+      elseif($s -match '正在安装'){$stage='extract'}
+      if($stage -and !$seen.ContainsKey($stage)){
+        SavePage $h ($prefix+'-progress-'+$stage)
+        $seen[$stage]=$true
+      }
+    }
+    if($finished){break}
+    if($p.HasExited){throw "Interactive installer exited unexpectedly ($($p.ExitCode))"}
+    Start-Sleep -Milliseconds 150
+  }while((Get-Date) -lt $until)
+  if(!$finished -or $seen.Count -lt 1){throw 'Missing actual progress or finish screenshot'}
+  if(!$p.WaitForExit(60000) -or $p.ExitCode -ne 0){throw 'Interactive installation did not finish successfully'}
+}
+try{
+  if(Test-Path -LiteralPath $dir){throw 'Expected clean disposable runner'}
+  RunInteractive $false
+  $p=Start-Process -FilePath $exe -PassThru
+  $h=FindPage '检测到不支持升级的版本或安装残留'
+  SavePage $h 'duplicate-install-refused'
+  [CreeWindow]::Click($h,1)
+  if(!$p.WaitForExit(60000) -or $p.ExitCode -ne 2){throw 'Duplicate refusal did not return expected error'}
+  RunSilent (Join-Path $dir 'uninstall.exe')
+  RunSilent $old
+  RunInteractive $true
+  RunSilent (Join-Path $dir 'uninstall.exe')
+  Write-Host 'PASS: actual welcome, license, observed progress, finish, duplicate refusal and upgrade screenshots'
+}finally{
+  ConvertTo-Json -InputObject $meta -Depth 4|Set-Content -LiteralPath (Join-Path $out 'capture.json') -Encoding UTF8
+  Stop-Transcript
+}

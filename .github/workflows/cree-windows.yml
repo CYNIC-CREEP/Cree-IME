@@ -1,8 +1,13 @@
-name: Cree IME V0.17 Beta build and tests
+name: Cree IME V0.18 Beta build and tests
 on:
   push:
-    branches: [main, v0.17-beta]
+    branches: [main, v0.18-beta]
   workflow_dispatch:
+    inputs:
+      sign:
+        description: "Request trusted signing (requires configured release-signing environment)"
+        type: boolean
+        default: false
 permissions:
   contents: read
   actions: read
@@ -62,6 +67,11 @@ jobs:
           /tmp/cree-scel-test
   native:
     needs: preflight
+    environment: ${{ inputs.sign && 'release-signing' || 'beta-build' }}
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
     runs-on: windows-2022
     timeout-minutes: 90
     env:
@@ -141,6 +151,38 @@ jobs:
               if (!(Test-Path -LiteralPath $path -PathType Leaf) -or (Get-Item -LiteralPath $path).Length -eq 0) { throw "Missing native product: $path" }
             }
           } finally { Pop-Location }
+      - name: Azure OIDC login for optional trusted signing
+        if: ${{ inputs.sign == true }}
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Sign project-owned PE binaries before packaging
+        if: ${{ inputs.sign == true }}
+        uses: azure/artifact-signing-action@v2
+        with:
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          files: |
+            ${{ github.workspace }}/weasel/output/weasel.dll
+            ${{ github.workspace }}/weasel/output/weaselx64.dll
+            ${{ github.workspace }}/weasel/output/weasel.ime
+            ${{ github.workspace }}/weasel/output/weaselx64.ime
+            ${{ github.workspace }}/weasel/output/WeaselSetup.exe
+            ${{ github.workspace }}/weasel/output/WeaselServer.exe
+            ${{ github.workspace }}/weasel/output/WeaselDeployer.exe
+            ${{ github.workspace }}/weasel/output/CreeIMESettings.exe
+            ${{ github.workspace }}/weasel/output/Win32/WeaselServer.exe
+            ${{ github.workspace }}/weasel/output/Win32/WeaselDeployer.exe
+      - name: Verify project binary signatures
+        if: ${{ inputs.sign == true }}
+        shell: pwsh
+        run: ./scripts/verify-signatures.ps1 -Paths @('weasel/output/weasel.dll','weasel/output/weaselx64.dll','weasel/output/weasel.ime','weasel/output/weaselx64.ime','weasel/output/WeaselSetup.exe','weasel/output/WeaselServer.exe','weasel/output/WeaselDeployer.exe','weasel/output/CreeIMESettings.exe','weasel/output/Win32/WeaselServer.exe','weasel/output/Win32/WeaselDeployer.exe') -RequireTrusted
       - name: Build ordinary Beta installer
         shell: pwsh
         run: |
@@ -149,21 +191,37 @@ jobs:
           New-Item -ItemType Directory -Force weasel/output/archives | Out-Null
           & $nsis weasel/output/install-cree.nsi
           if ($LASTEXITCODE -ne 0) { throw 'NSIS build failed' }
-          $installer = 'weasel/output/archives/Cree-IME-V0.17-Setup.exe'
+          $installer = 'weasel/output/archives/Cree-IME-V0.18-Setup.exe'
           if (!(Test-Path $installer -PathType Leaf)) { throw 'Installer missing' }
           Get-FileHash $installer -Algorithm SHA256
+      - name: Sign final installer
+        if: ${{ inputs.sign == true }}
+        uses: azure/artifact-signing-action@v2
+        with:
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          files: ${{ github.workspace }}/weasel/output/archives/Cree-IME-V0.18-Setup.exe
+      - name: Verify final Authenticode status and digest
+        shell: pwsh
+        run: |
+          $required = '${{ inputs.sign }}' -eq 'true'
+          ./scripts/verify-signatures.ps1 -Paths @('weasel/output/archives/Cree-IME-V0.18-Setup.exe') -RequireTrusted:$required
       # Internal diagnostic artifact, never a final release. Preserve compiled input
       # if the runtime smoke test fails; only the gated artifact is delivered.
       - uses: actions/upload-artifact@v6
         with:
           name: cree-UNVERIFIED-installer-${{ github.sha }}
-          path: weasel/output/archives/Cree-IME-V0.17-Setup.exe
+          path: weasel/output/archives/Cree-IME-V0.18-Setup.exe
           if-no-files-found: error
           retention-days: 3
       - uses: actions/upload-artifact@v6
         with:
-          name: cree-v017-beta-staging-${{ github.sha }}
-          path: weasel/output/archives/Cree-IME-V0.17-Setup.exe
+          name: cree-v018-beta-staging-${{ github.sha }}
+          path: weasel/output/archives/Cree-IME-V0.18-Setup.exe
           if-no-files-found: error
           retention-days: 7
       - name: Collect compile-only artifacts
@@ -207,7 +265,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v7
         with:
-          name: cree-v017-beta-staging-${{ github.sha }}
+          name: cree-v018-beta-staging-${{ github.sha }}
           path: smoke-input
       - uses: actions/download-artifact@v7
         with:
@@ -219,7 +277,7 @@ jobs:
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: cree-v017-install-diagnostics
+          name: cree-v018-install-diagnostics
           path: smoke-diagnostics/
           if-no-files-found: warn
           retention-days: 7
@@ -233,7 +291,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v7
         with:
-          name: cree-v017-beta-staging-${{ github.sha }}
+          name: cree-v018-beta-staging-${{ github.sha }}
           path: smoke-input
       - name: Install verified upstream Weasel 0.17.4 on disposable runner
         shell: pwsh
@@ -260,12 +318,12 @@ jobs:
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: cree-v017-coexistence-diagnostics
+          name: cree-v018-coexistence-diagnostics
           path: smoke-diagnostics/
           if-no-files-found: warn
           retention-days: 7
   delivery:
-    needs: [install, upgrade, coexistence]
+    needs: [install, upgrade, coexistence, installer-ui]
     runs-on: windows-2022
     timeout-minutes: 10
     steps:
@@ -274,21 +332,23 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v7
         with:
-          name: cree-v017-beta-staging-${{ github.sha }}
+          name: cree-v018-beta-staging-${{ github.sha }}
           path: smoke-input
       - name: Prepare verified Beta delivery
         if: success()
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force delivery | Out-Null
-          Copy-Item smoke-input/Cree-IME-V0.17-Setup.exe delivery/
+          Copy-Item smoke-input/Cree-IME-V0.18-Setup.exe delivery/
           Copy-Item docs/INSTALL_BETA.md delivery/README.md
-          $hash = (Get-FileHash delivery/Cree-IME-V0.17-Setup.exe -Algorithm SHA256).Hash
-          "$hash  Cree-IME-V0.17-Setup.exe" | Set-Content delivery/SHA256.txt
+          $required = '${{ inputs.sign }}' -eq 'true'
+          ./scripts/verify-signatures.ps1 -Paths @('delivery/Cree-IME-V0.18-Setup.exe') -RequireTrusted:$required -Report 'delivery/SIGNATURE.json'
+          $hash = (Get-FileHash delivery/Cree-IME-V0.18-Setup.exe -Algorithm SHA256).Hash
+          "$hash  Cree-IME-V0.18-Setup.exe" | Set-Content delivery/SHA256.txt
       - uses: actions/upload-artifact@v6
         if: success()
         with:
-          name: Cree IME V0.17
+          name: Cree IME V0.18
           path: delivery/
           if-no-files-found: error
           retention-days: 7
@@ -302,25 +362,54 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v7
         with:
-          name: Cree IME V0.16
-          run-id: 47526878176
+          name: Cree IME V0.17
+          run-id: 47535403727
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: upgrade-old
       - uses: actions/download-artifact@v7
         with:
-          name: cree-v017-beta-staging-${{ github.sha }}
+          name: cree-v018-beta-staging-${{ github.sha }}
           path: upgrade-new
       - uses: actions/download-artifact@v7
         with:
           name: cree-ipc-benchmark-${{ github.sha }}
           path: benchmark
-      - name: Install V0.16 and upgrade in place to V0.17
+      - name: Install V0.17 and upgrade in place to V0.18
         shell: pwsh
         run: ./scripts/ci-upgrade-smoke.ps1
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: cree-v017-upgrade-diagnostics
+          name: cree-v018-upgrade-diagnostics
           path: upgrade-diagnostics/
           if-no-files-found: warn
+          retention-days: 7
+
+  installer-ui:
+    needs: native
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: cree-v018-beta-staging-${{ github.sha }}
+          path: smoke-input
+      - uses: actions/download-artifact@v7
+        with:
+          name: Cree IME V0.17
+          run-id: 47535403727
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: upgrade-old
+      - name: Capture actual interactive installer windows
+        shell: powershell
+        run: ./scripts/ci-installer-ui.ps1
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: cree-v018-installer-ui-evidence
+          path: installer-ui-evidence/
+          if-no-files-found: error
           retention-days: 7

@@ -12,3 +12,10 @@
 
 ## V0.17 调研
 Microsoft Artifact Signing Basic 公开价格 US$9.99/月；个人身份验证存在地区限制，当前公开资料为美国/加拿大，不能假定中国大陆个人可申请。传统 OV/EV 证书费用和个人申请资格取决于 CA；SignPath Foundation 免费签名要求符合公开开源项目条件，当前私有仓库不可直接假定符合。Microsoft Store MSIX 签名不等同于当前 EXE/TSF 安装方案。未来自动化应采用独立受保护 release 工作流、OIDC 最小权限、可信时间戳、签名 DLL/EXE 和最终 installer，验证 Authenticode 与哈希后再验收。当前无证书/服务授权，不购买或伪造签名。参考 https://learn.microsoft.com/en-us/azure/artifact-signing/overview 、https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options 、https://signpath.org/ 。
+
+
+## V0.18 复核与接入
+- 当前私有仓库不能直接获得 SignPath Foundation 免费证书。公开开源、OSI 许可、无私有组件、已发布、可验证信誉、MFA、审批及明确上游 fork 签名范围均须核查；未经用户授权不得公开仓库。政策 https://signpath.org/terms 。
+- Microsoft Artifact Signing 个人资格有地区限制，免费商店 MSIX 签名不是本项目 EXE/TSF 的直接替代；https://learn.microsoft.com/windows/apps/package-and-deploy/code-signing-options 。商业 IV/OV/EV 可评估，不自动购买。
+- 手动 workflow_dispatch 输入 sign=true 时使用受保护 release-signing 环境与 Azure OIDC。管理员须预先配置审批人、允许分支、联邦凭据、证书配置和最小 Certificate Profile Signer 权限；环境 secrets AZURE_CLIENT_ID/AZURE_TENANT_ID/AZURE_SUBSCRIPTION_ID；vars AZURE_SIGNING_ENDPOINT/AZURE_SIGNING_ACCOUNT/AZURE_SIGNING_PROFILE。普通 push 默认未签名。官方 https://github.com/Azure/artifact-signing-action 。
+- 项目自建 PE 文件先签名并验证，再生成并签名安装器；要求 Valid 及时间戳，重新运行安装/升级/共存/界面验收，交付记录 SHA256 和 SIGNATURE.json。第三方 DLL 不代签；NSIS 运行时生成的卸载器未覆盖此签名流程，不声称所有文件已签名。未配置真实身份/账号，签名分支尚未实测。
