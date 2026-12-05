@@ -24,7 +24,11 @@ jobs:
           persist-credentials: false
       - name: Check installer staging and rollback structure
         run: python3 tests/test_installer_upgrade.py
+      - name: Test metadata authentication and bounded retry contracts
+        run: python3 tests/test_model_source.py
       - name: Check official model metadata before expensive build
+        env:
+          CREE_MODEL_API_TOKEN: ${{ github.token }}
         run: python3 scripts/check_model_source.py
       - name: Compile and run portable template caret tests
         run: |

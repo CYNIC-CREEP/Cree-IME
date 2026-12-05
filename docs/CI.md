@@ -183,3 +183,7 @@ V0.16 模型修复验证：预检读取实际官方元数据；Rust 测试覆盖
 
 ## V0.18 Beta — 安装体验
 基线 33c6ead；不改输入引擎与用户词库逻辑。恢复原生 MUI2 欢迎/完成页，统一白色页面与品牌图；系统 DPI 感知；真实阶段标题与部署阶段不定进度条。V0.17 原位升级保留配置、学习数据与旧程序目录。真实 GUI 截图任务要求捕获实际窗口并记录 DPI、页面文字及哈希，失败不可视为通过。100%、125%、150%、200% 缩放及动画质量仍需实际桌面验证；无虚假进度。签名默认关闭，只有获授权且签名及时间戳有效时才标记签名成功。
+
+
+### V0.18 metadata preflight
+Only the live metadata step receives the short-lived Actions token. HTTP redirects are rejected. Retryable network failures, 5xx and rate limits use a bounded retry budget, honoring Retry-After and reset headers; permanent failures or a reset beyond the budget fail closed. Offline tests cover credentials, rate limits, redirect rejection and unchanged asset integrity. No model checksum or source check is skipped.
