@@ -1,3 +1,7 @@
+## V0.14 预检门禁
+
+preflight（Ubuntu，独立 C++ 与 SCEL 测试）成功后才启动 native（Windows）；Windows 原生回归、Vue、Rust 提前到 Boost/原生全量编译之前。升级和共存测试不变，最终 artifact 仍需全部成功。
+
 # 当前 CI — V0.14
 
 Windows 三阶段工作流保持不变，V0.13 运行 47473010043 作为升级测试基线，最终 artifact Cree IME V0.14；新构建结果待确认。新增 Rust SCEL/词库单元测试、C++ 光标偏移及 IPC 模板检查。不可将测试新增等同于通过。

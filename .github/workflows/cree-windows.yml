@@ -10,7 +10,23 @@ concurrency:
   group: cree-windows-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Compile and run portable template caret tests
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -Iweasel/include tests/template_caret_regression.cpp -o /tmp/cree-template-test
+          /tmp/cree-template-test
+      - name: Test standalone SCEL parser
+        run: |
+          rustc --edition=2021 --test settings/src-tauri/src/scel.rs -o /tmp/cree-scel-test
+          /tmp/cree-scel-test
   native:
+    needs: preflight
     runs-on: windows-2022
     timeout-minutes: 90
     env:
@@ -40,20 +56,6 @@ jobs:
       - name: Check C++ environment and prepare SDKs
         shell: pwsh
         run: ./scripts/ci-prepare-windows.ps1
-      - name: Compile Boost and native input method (no installation)
-        shell: pwsh
-        run: |
-          Push-Location weasel
-          try {
-            cmd.exe /d /c 'build.bat boost'
-            if ($LASTEXITCODE -ne 0) { throw 'Boost build failed' }
-            cmd.exe /d /c 'build.bat weasel'
-            if ($LASTEXITCODE -ne 0) { throw 'Native build failed' }
-            $required = @('output/weasel.dll','output/weaselx64.dll','output/weasel.ime','output/weaselx64.ime','output/WeaselSetup.exe','output/WeaselServer.exe','output/WeaselDeployer.exe','output/Win32/WeaselServer.exe','output/Win32/WeaselDeployer.exe','output/rime.dll','output/Win32/rime.dll')
-            foreach ($path in $required) {
-              if (!(Test-Path -LiteralPath $path -PathType Leaf) -or (Get-Item -LiteralPath $path).Length -eq 0) { throw "Missing native product: $path" }
-            }
-          } finally { Pop-Location }
       - name: Compile and run native text transport regression
         shell: pwsh
         run: ./scripts/ci-native-regression.ps1
@@ -79,6 +81,20 @@ jobs:
           cargo build --release --features custom-protocol
           if ($LASTEXITCODE -ne 0) { throw 'Tauri build failed' }
           Copy-Item target/release/cree-ime-settings.exe ../../weasel/output/CreeIMESettings.exe
+      - name: Compile Boost and native input method (no installation)
+        shell: pwsh
+        run: |
+          Push-Location weasel
+          try {
+            cmd.exe /d /c 'build.bat boost'
+            if ($LASTEXITCODE -ne 0) { throw 'Boost build failed' }
+            cmd.exe /d /c 'build.bat weasel'
+            if ($LASTEXITCODE -ne 0) { throw 'Native build failed' }
+            $required = @('output/weasel.dll','output/weaselx64.dll','output/weasel.ime','output/weaselx64.ime','output/WeaselSetup.exe','output/WeaselServer.exe','output/WeaselDeployer.exe','output/Win32/WeaselServer.exe','output/Win32/WeaselDeployer.exe','output/rime.dll','output/Win32/rime.dll')
+            foreach ($path in $required) {
+              if (!(Test-Path -LiteralPath $path -PathType Leaf) -or (Get-Item -LiteralPath $path).Length -eq 0) { throw "Missing native product: $path" }
+            }
+          } finally { Pop-Location }
       - name: Build ordinary Beta installer
         shell: pwsh
         run: |

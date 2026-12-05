@@ -398,7 +398,7 @@ static void CreePlaceTemplateCaret(TfEditCookie ec, ITfContext* ctx,
   std::wstring observed(actual,count);
   const LONG observedBack=CreeTemplateCaretBack(observed);
   if (!observedBack || (observed!=text &&
-      !(text==L"$\n\n$"&&observed==L"$\r\n\r\n$") &&
+      !(text==L"$$\n\n$$"&&observed==L"$$\r\n\r\n$$") &&
       !(text==L"\\[\n\n\\]"&&observed==L"\\[\r\n\r\n\\]"))) return;
   com_ptr<ITfRange> caret;
   if (FAILED(inserted->Clone(&caret))||!caret) return;
