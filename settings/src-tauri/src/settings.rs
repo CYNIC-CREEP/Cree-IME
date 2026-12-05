@@ -158,16 +158,16 @@ pub fn set_input_option(key:String,value:Value)->Result<(),String>{
             (format!("cree_shift/{key}"),Value::String(v.into())),
             (format!("ascii_composer/switch_key/{key}"),Value::String(native_shift(v).into()))]);
     }
-    let (file,path)=match key.as_str(){
-        "global_ascii" if value.as_bool().is_some()=>("weasel.custom.yaml","global_ascii".into()),
-        "english_completion" if value.as_bool().is_some()=>("weasel.custom.yaml","cree_english_completion".into()),
-        "cree_emoji" if value.as_bool().is_some()=>("wanxiang.custom.yaml","cree_extras/emoji".into()),
-        "cree_kaomoji" if value.as_bool().is_some()=>("wanxiang.custom.yaml","cree_extras/kaomoji".into()),
-        "cree_extra_count" if matches!(value.as_u64(),Some(1)|Some(2))=>("wanxiang.custom.yaml","cree_extras/count".into()),
-        "typora_inline" if value.as_bool().is_some()=>("weasel.custom.yaml","app_options/typora.exe/inline_preedit".into()),
+    let (file,path): (&str,&str)=match key.as_str(){
+        "global_ascii" if value.as_bool().is_some()=>("weasel.custom.yaml","global_ascii"),
+        "english_completion" if value.as_bool().is_some()=>("weasel.custom.yaml","cree_english_completion"),
+        "cree_emoji" if value.as_bool().is_some()=>("wanxiang.custom.yaml","cree_extras/emoji"),
+        "cree_kaomoji" if value.as_bool().is_some()=>("wanxiang.custom.yaml","cree_extras/kaomoji"),
+        "cree_extra_count" if matches!(value.as_u64(),Some(1)|Some(2))=>("wanxiang.custom.yaml","cree_extras/count"),
+        "typora_inline" if value.as_bool().is_some()=>("weasel.custom.yaml","app_options/typora.exe/inline_preedit"),
         _=>return Err("不支持的输入设置".into())
     };
-    let(_,u)=platform::paths()?;safe_patch(&u,file,&path,value)
+    let(_,u)=platform::paths()?;safe_patch(&u,file,path,value)
 }
 fn deployer(root:PathBuf)->PathBuf{root.join("CreeIMEDeployer.exe")}
 // A fast deployment is permitted only after a verified full deployment of the
