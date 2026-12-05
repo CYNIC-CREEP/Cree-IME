@@ -7,7 +7,7 @@ $log = Join-Path $root 'smoke-diagnostics'
 New-Item -ItemType Directory -Force $log | Out-Null
 $dir = Join-Path $env:ProgramFiles 'Cree IME'
 $data = Join-Path $env:APPDATA 'CreeIME'
-$installer = Join-Path $root 'smoke-input/Cree-IME-V0.18-Setup.exe'
+$installer = Join-Path $root 'smoke-input/Cree-IME-V0.19-Setup.exe'
 $clsid = '{E2390AC5-899F-4F8C-9D15-B3F780B6A127}'
 $profile = '{A9F405E1-6325-4B2D-87AF-BA2981D4E730}'
 $originalClsid = '{A3F4CDED-B1E9-41EE-9CA6-7B4D0DE6CB0A}'
@@ -101,6 +101,14 @@ try {
   Assert-True ((Snapshot-Original) -ceq $before) 'Original Weasel registry and DLL snapshot unchanged after install'
   Invoke-Checked (Join-Path $env:RUNNER_TEMP 'cree-native-regression.exe') @('--ipc-off') 120
   Invoke-Checked (Join-Path $env:RUNNER_TEMP 'cree-native-regression.exe') @('--isolation') 120
+  # Check supported Windows default override API and restore the original user preference.
+  try {
+    Invoke-Checked (Join-Path $dir 'CreeIMESettings.exe') @('--ci-system-input') 120
+  } catch {
+    $detail=Join-Path $env:RUNNER_TEMP 'cree-system-input-error.txt'
+    if(Test-Path -LiteralPath $detail){Get-Content -LiteralPath $detail | Out-Host;Copy-Item -LiteralPath $detail -Destination $log}
+    throw
+  }
   # Self-test runs installed Rust configuration access without displaying a window.
   Invoke-Checked (Join-Path $dir 'CreeIMESettings.exe') @('--self-test') 30
   try {

@@ -110,7 +110,13 @@ int WINAPI _tWinMain(HINSTANCE hInstance,
     return 5;
   }
   // /ensure is idempotent: never stop an existing instance.
-  const bool ensure=!wcscmp(L"/ensure",lpstrCmdLine);
+  const bool autostart=!wcscmp(L"/autostart",lpstrCmdLine);
+  if (autostart) {
+    DWORD enabled=1, bytes=sizeof(enabled);
+    if (RegGetValueW(HKEY_CURRENT_USER,L"Software\\CreeIME\\SystemInput",L"AutoStart",
+                     RRF_RT_REG_DWORD,nullptr,&enabled,&bytes)==ERROR_SUCCESS && enabled==0) return 0;
+  }
+  const bool ensure=autostart||!wcscmp(L"/ensure",lpstrCmdLine);
   if(ensure){
     const std::wstring name=L"Local\\CreeIMEEnsure-"+getUsername();
     HANDLE gate=CreateMutexW(nullptr,FALSE,name.c_str());

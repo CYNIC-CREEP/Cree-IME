@@ -14,7 +14,7 @@ def plain(s):
 
 def write_dict(path,name,records):
     with path.open('w',encoding='utf-8',newline='\n') as f:
-        f.write(f'---\nname: {name}\nversion: "0.18"\nsort: by_weight\n...\n')
+        f.write(f'---\nname: {name}\nversion: "0.19"\nsort: by_weight\n...\n')
         for r in records: f.write('\t'.join(map(str,r))+'\n')
 
 def lua_string(x):
@@ -98,6 +98,9 @@ def build(data,presets):
     for k,v in {'jia':['+'],'jiajia':['+'],'jiahao':['+'],'jian':['−','-'],'jianhao':['−','-'],'jianqu':['−','-'],'cheng':['×'],'chengyi':['×'],'chenghao':['×'],'chu':['÷'],'chuyi':['÷'],'chuhao':['÷'],'jiajianchengchu':['+','−','×','÷','+ − × ÷']}.items(): extras[k]=v
     lua=data/'lua'/'cree';lua.mkdir(exist_ok=True)
     (lua/'english_prefix.lua').write_text(lua_table(prefix),encoding='utf-8')
+    # Exact common words are protected in mixed Chinese mode; retain all rare
+    # entries in the extension, but do not treat every rare Latin token as a word.
+    (lua/'english_common.lua').write_text('return {\n' + ''.join('  ['+lua_string(w)+']=true,\n' for w in sorted(curated)) + '}\n',encoding='utf-8')
     (lua/'chinese_priority.lua').write_text(lua_table(cn),encoding='utf-8')
     (lua/'pinyin_extras.lua').write_text(lua_table(extras),encoding='utf-8')
     for f in (presets/'lua').glob('*.lua'):

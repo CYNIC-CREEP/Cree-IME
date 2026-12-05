@@ -123,6 +123,7 @@ class WeaselTSF : public ITfTextInputProcessorEx,
   BOOL _UpdateCompositionWindow(com_ptr<ITfContext> pContext);
   void _FinalizeComposition(ITfComposition* expected);
   bool _OwnsComposition(ITfComposition* expected) const { return expected && _pComposition.p == expected; }
+  bool _MatchesPositionComposition(ITfComposition* expected) const { return _pComposition.p == expected; }
   bool _IsCurrentEditContext(ITfContext* ctx) const { return _pThreadMgr && ctx && _pEditSessionContext.p == ctx; }
   HRESULT _ApplyEditResponse(TfEditCookie ec, com_ptr<ITfContext> ctx,
     const std::wstring& commit, const std::shared_ptr<weasel::Context>& response,

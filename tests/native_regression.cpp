@@ -10,6 +10,8 @@
 #include <cstring>
 #include <stdexcept>
 #include <WeaselIPC.h>
+#include <boost/archive/text_wiarchive.hpp>
+#include <sstream>
 #include "template_caret_cases.h"
 
 static void require(bool ok,const char* label) {
@@ -84,6 +86,45 @@ static void isolation_test(){
   b.request(WEASEL_IPC_END_SESSION,0,y);
   std::cout<<"PASS: independent sessions while first reply is unread\n";
 }
+static std::vector<std::wstring> candidate_page(TestPipe& p,DWORD id,const char* code){
+  std::wstring r;
+  p.request(WEASEL_IPC_CLEAR_COMPOSITION,0,id);
+  for(const char* k=code;*k;++k)
+    p.request(WEASEL_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(weasel::KeyEvent(*k,0)),id,&r);
+  auto begin=r.find(L"ctx.cand=");
+  auto end=r.find(L'\n',begin);
+  std::vector<std::wstring> list;
+  if(begin!=std::wstring::npos){
+    const size_t start=begin+9;
+    std::wistringstream stream(r.substr(start,end==std::wstring::npos?end:end-start));
+    boost::archive::text_wiarchive archive(stream);
+    weasel::CandidateInfo info;
+    archive >> info;
+    for(const auto& c:info.candies)list.push_back(unescape_string(c.str));
+  }
+  p.request(WEASEL_IPC_CLEAR_COMPOSITION,0,id);
+  return list;
+}
+static void quality(){
+  TestPipe p;std::wstring r;
+  DWORD id=p.request(WEASEL_IPC_START_SESSION,0,0,&r,L"action=session\nsession.client_app=cree-quality.exe\nsession.client_type=tsf\n.\n");
+  require(id!=0,"quality session");
+  unsigned top1=0,top5=0,total=0;
+  for(const auto& sample:std::vector<std::pair<const char*,const wchar_t*>>{
+    {"mor",L"默认"},{"nihao",L"你好"},{"xiexie",L"谢谢"},{"women",L"我们"},
+    {"meiyou",L"没有"},{"ranhou",L"然后"},{"zuijin",L"最近"},{"queding",L"确定"},
+    {"shiyong",L"使用"},{"shujuku",L"数据库"},{"shagnxin",L"伤心"},
+    {"womenjintianquxuexiao",L"我们今天去学校"},{"woxiangxuexibiancheng",L"我想学习编程"}}){
+    const auto words=candidate_page(p,id,sample.first);
+    const bool first=!words.empty()&&words.front()==sample.second;
+    const auto fifth=words.begin()+std::min<size_t>(5,words.size());
+    const bool five=std::find(words.begin(),fifth,sample.second)!=fifth;
+    top1+=first;top5+=five;++total;
+    std::cout<<sample.first<<" top1="<<first<<" top5="<<five<<" candidates="<<words.size()<<"\n";
+  }
+  p.request(WEASEL_IPC_END_SESSION,0,id);
+  std::cout<<"Synthetic quality exact matches: top1="<<top1<<"/"<<total<<" top5="<<top5<<"/"<<total<<"\n";
+}
 static void ipc_tests(bool completion=true){
   TestPipe p;
   std::wstring r;
@@ -94,22 +135,17 @@ static void ipc_tests(bool completion=true){
   require(p.request(WEASEL_IPC_ECHO,1,id,&r)==id,"read-only status");
   require(r.find(L"status.ascii_mode=")!=std::wstring::npos,"status field");
   require(r.find(L"\ncommit=")==std::wstring::npos,"status query must not return commit");
-  auto menu=[&](const char* code){
-    p.request(WEASEL_IPC_CLEAR_COMPOSITION,0,id);
-    for(const char* k=code;*k;++k)
-      p.request(WEASEL_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(weasel::KeyEvent(*k,0)),id,&r);
-    auto begin=r.find(L"ctx.cand=");
-    auto end=r.find(L'\n',begin);
-    auto list=begin==std::wstring::npos?L"":r.substr(begin,end-begin);
-    p.request(WEASEL_IPC_CLEAR_COMPOSITION,0,id);
-    return list;
+  auto menu=[&](const char* code){return candidate_page(p,id,code);};
+  auto candidate=[&](const char* code,const wchar_t* expected){
+    auto list=menu(code);return std::find(list.begin(),list.end(),expected)!=list.end();
   };
-  auto candidate=[&](const char* code,const wchar_t* expected){return menu(code).find(expected)!=std::wstring::npos;};
   auto ordered=[&](const char* code,std::initializer_list<const wchar_t*> values){
-    auto list=menu(code);size_t pos=0;
-    for(auto v:values){pos=list.find(v,pos);if(pos==std::wstring::npos)return false;pos+=wcslen(v);}
+    auto list=menu(code);auto pos=list.begin();
+    for(auto v:values){pos=std::find(pos,list.end(),v);if(pos==list.end())return false;++pos;}
     return true;
   };
+  auto mor=menu("mor");
+  require(!mor.empty() && mor.front()==L"默认","Chinese mor must prefer 默认 on a clean profile");
   require(candidate("nihao",L"你好"),"Initial Chinese session: nihao");
   require(candidate("zzbiggamma",L"Γ"),"Expanded Greek alphabet");
   require(candidate("zzrustlet",L"let mut value = 0;"),"Rust template");
@@ -131,7 +167,7 @@ static void ipc_tests(bool completion=true){
   require(candidate("meiyou",L"没有"),"Common phrase meiyou");
   require(candidate("nininininini",L"你你你你你你"),"personal word missing from real candidates");
   require(candidate("ciyuanyusuan",L"词元预算"),"domain word missing from real candidates");
-  unsigned hits=0,total=0;
+  unsigned hits=0,top1=0,top5=0,total=0;
   for(const auto& sample:std::vector<std::pair<const char*,const wchar_t*>>{
     {"nihao",L"你好"},{"xiexie",L"谢谢"},{"renzhigongneng",L"认知功能"},
     {"shujuku",L"数据库"},{"jiansuozengqiangshengcheng",L"检索增强生成"},
@@ -141,10 +177,15 @@ static void ipc_tests(bool completion=true){
     {"ruguoniyoushijian",L"如果你有时间"},{"wozaikandianying",L"我在看电影"},
     {"yinweixiayusuoyimeiqu",L"因为下雨所以没去"},
     {"chongxinanzhuangshurufa",L"重新安装输入法"}}) {
-    if(candidate(sample.first,sample.second))++hits;
+    auto words=menu(sample.first);
+    if(!words.empty()&&words.front()==sample.second)++top1;
+    auto fifth=words.begin()+std::min<size_t>(5,words.size());
+    if(std::find(words.begin(),fifth,sample.second)!=fifth)++top5;
+    if(std::find(words.begin(),words.end(),sample.second)!=words.end())++hits;
     ++total;
   }
-  std::cout<<"Synthetic candidate coverage (substring within current menu): "<<hits<<"/"<<total<<"\n";
+  std::cout<<"Synthetic corpus exact matches: top1="<<top1<<"/"<<total
+           <<" top5="<<top5<<"/"<<total<<" current_page="<<hits<<"/"<<total<<"\n";
   // IPC-only synthetic timing. Never equate this with real editor/paint latency.
   std::vector<double> samples;
   for(int run=0;run<30;++run){
@@ -305,6 +346,6 @@ static void stress(bool long_only){
   report(long_only?"synthetic_long_sentence_keys":"synthetic_10000_keydowns",key_samples);
 }
 int wmain(int argc,wchar_t** argv){
-  try {text_tests(); if(argc>1&&std::wstring(argv[1])==L"--ipc")ipc_tests();else if(argc>1&&std::wstring(argv[1])==L"--ipc-off")ipc_tests(false);else if(argc>1&&std::wstring(argv[1])==L"--isolation")isolation_test();else if(argc>1&&std::wstring(argv[1])==L"--benchmark")benchmark();else if(argc>1&&std::wstring(argv[1])==L"--stress")stress(false);else if(argc>1&&std::wstring(argv[1])==L"--long-benchmark")stress(true); return 0;}
+  try {text_tests(); if(argc>1&&std::wstring(argv[1])==L"--ipc")ipc_tests();else if(argc>1&&std::wstring(argv[1])==L"--ipc-off")ipc_tests(false);else if(argc>1&&std::wstring(argv[1])==L"--isolation")isolation_test();else if(argc>1&&std::wstring(argv[1])==L"--quality")quality();else if(argc>1&&std::wstring(argv[1])==L"--benchmark")benchmark();else if(argc>1&&std::wstring(argv[1])==L"--stress")stress(false);else if(argc>1&&std::wstring(argv[1])==L"--long-benchmark")stress(true); return 0;}
   catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}
 }

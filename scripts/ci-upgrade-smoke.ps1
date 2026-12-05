@@ -17,8 +17,8 @@ function Run([string]$exe,[int]$want=0){
     throw "$exe exit $($p.ExitCode), expected $want"}
 }
 try {
-Run (Join-Path $root 'upgrade-old/Cree-IME-V0.17-Setup.exe')
-if((Get-ItemProperty $key).DisplayVersion -ne 'V0.17'){throw 'Wrong old version'}
+Run (Join-Path $root 'upgrade-old/Cree-IME-V0.18-Setup.exe')
+if((Get-ItemProperty $key).DisplayVersion -ne 'V0.18'){throw 'Wrong old version'}
 $marker=Join-Path $data 'upgrade-test-marker.txt'
 Set-Content -LiteralPath $marker 'preserve original user data'
 $custom=Join-Path $data 'weasel.custom.yaml'
@@ -61,6 +61,25 @@ sort: by_weight
 你好	nǐ hǎo	100
 '@ | Set-Content -LiteralPath $personal -Encoding utf8
 $personalHash=(Get-FileHash -LiteralPath $personal).Hash
+$defaultCustom=Join-Path $data 'default.custom.yaml'
+@'
+patch:
+  "ascii_composer/switch_key/Shift_L": commit_text
+'@ | Set-Content -LiteralPath $defaultCustom -Encoding utf8
+$defaultHash=(Get-FileHash -LiteralPath $defaultCustom).Hash
+$imported=Join-Path $data 'cree_imported.dict.yaml'
+@'
+---
+name: cree_imported
+version: "1"
+sort: by_weight
+...
+默认	mò rèn	735
+'@ | Set-Content -LiteralPath $imported -Encoding utf8
+$importedHash=(Get-FileHash -LiteralPath $imported).Hash
+$startupKey='HKCU:\Software\CreeIME\SystemInput'
+New-Item -Path $startupKey -Force | Out-Null
+New-ItemProperty -LiteralPath $startupKey -Name AutoStart -PropertyType DWord -Value 0 -Force | Out-Null
 $oldProgramSentinel=Join-Path $dir 'ci-manually-placed-file.txt'
 Set-Content -LiteralPath $oldProgramSentinel 'preserve extra program-directory files'
 $phrase=Join-Path $data 'custom_phrase.dict.yaml'
@@ -75,13 +94,15 @@ $ensureOld=Start-Process -FilePath (Join-Path $dir 'CreeIMEServer.exe') -Argumen
 $readyOld=Start-Process -FilePath (Join-Path $dir 'CreeIMEServer.exe') -ArgumentList '/ready' -PassThru
 if(!$readyOld.WaitForExit(60000) -or $readyOld.ExitCode -ne 0){throw 'Old baseline service not ready'}
 $bench=Join-Path $root 'benchmark/cree-native-regression.exe'
-Write-Host 'V0.17 synthetic IPC baseline'
+Write-Host 'V0.18 synthetic IPC baseline'
 & $bench --benchmark
 if($LASTEXITCODE -ne 0){throw 'Old IPC benchmark failed'}
-& $bench --stress | Tee-Object -FilePath (Join-Path $log 'perf-V0.17.txt')
+& $bench --stress | Tee-Object -FilePath (Join-Path $log 'perf-V0.18.txt')
 if($LASTEXITCODE -ne 0){throw 'Old IPC stress failed'}
-Run (Join-Path $root 'upgrade-new/Cree-IME-V0.18-Setup.exe')
-if((Get-ItemProperty $key).DisplayVersion -ne 'V0.18'){throw 'Upgrade version mismatch'}
+& $bench --quality | Tee-Object -FilePath (Join-Path $log 'quality-V0.18.txt')
+if($LASTEXITCODE -ne 0){throw 'Old candidate quality probe failed'}
+Run (Join-Path $root 'upgrade-new/Cree-IME-V0.19-Setup.exe')
+if((Get-ItemProperty $key).DisplayVersion -ne 'V0.19'){throw 'Upgrade version mismatch'}
 $stageLog=Join-Path $dir 'cree-install-stage.log'
 $stageText=Get-Content -LiteralPath $stageLog
 $stageText | Out-Host
@@ -94,6 +115,9 @@ if((Get-Content -LiteralPath (Join-Path $previousPath 'ci-manually-placed-file.t
 if((Get-Content -LiteralPath $marker -Raw).Trim() -ne 'preserve original user data'){throw 'User data not preserved'}
 if((Get-FileHash -LiteralPath $custom).Hash -ne $customHash){throw 'User configuration changed during upgrade'}
 if((Get-FileHash -LiteralPath $personal).Hash -ne $personalHash){throw 'Personal dictionary changed during upgrade'}
+if((Get-FileHash -LiteralPath $defaultCustom).Hash -ne $defaultHash){throw 'Shift configuration changed during upgrade'}
+if((Get-FileHash -LiteralPath $imported).Hash -ne $importedHash){throw 'Imported dictionary or weight changed during upgrade'}
+if((Get-ItemProperty -LiteralPath $startupKey).AutoStart -ne 0){throw 'User startup preference changed during upgrade'}
 $rows=Get-Content -LiteralPath $phrase -Raw -Encoding utf8
 if($rows -match '\tzzbiggamma\t'){throw 'Deleted old template resurrected'}
 if($rows -notmatch 'My custom Rust template\tzzrustlet\t100'){throw 'User template changed'}
@@ -128,13 +152,15 @@ if(!$ready.WaitForExit(60000) -or $ready.ExitCode -ne 0){throw 'Post-upgrade rea
 $activation=Start-Process -FilePath (Join-Path $dir 'CreeIMESetup.exe') -ArgumentList '/ci-activate-profile' -PassThru
 if(!$activation.WaitForExit(30000) -or $activation.ExitCode -ne 0){throw 'TSF activation API failed in isolated process'}
 Write-Host 'PASS: registration unchanged, both DLL hashes, idempotent service startup, actual IPC readiness and TSF activation API'
-Write-Host 'V0.18 synthetic IPC comparison'
+Write-Host 'V0.19 synthetic IPC comparison'
 & $bench --benchmark
 if($LASTEXITCODE -ne 0){throw 'New IPC benchmark failed'}
-& $bench --stress | Tee-Object -FilePath (Join-Path $log 'perf-V0.18.txt')
+& $bench --stress | Tee-Object -FilePath (Join-Path $log 'perf-V0.19.txt')
 if($LASTEXITCODE -ne 0){throw 'New IPC stress failed'}
-Run (Join-Path $root 'upgrade-new/Cree-IME-V0.18-Setup.exe') 2
-Write-Host 'PASS: V0.17 to V0.18 upgrade, data and backup marker preserved, duplicate install refused'
+& $bench --quality | Tee-Object -FilePath (Join-Path $log 'quality-V0.19.txt')
+if($LASTEXITCODE -ne 0){throw 'New candidate quality probe failed'}
+Run (Join-Path $root 'upgrade-new/Cree-IME-V0.19-Setup.exe') 2
+Write-Host 'PASS: V0.18 to V0.19 upgrade, data and backup marker preserved, duplicate install refused'
 
 } finally {
   $stage=Join-Path $dir 'cree-install-stage.log'

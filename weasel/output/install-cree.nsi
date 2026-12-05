@@ -8,15 +8,15 @@
 !include "StrFunc.nsh"
 ${UnStrStr}
 ${StrStr}
-Name "Cree IME V0.18 Beta"
-OutFile "archives\Cree-IME-V0.18-Setup.exe"
+Name "Cree IME V0.19 Beta"
+OutFile "archives\Cree-IME-V0.19-Setup.exe"
 InstallDir "$PROGRAMFILES64\Cree IME"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
-VIProductVersion "0.0.18.0"
+VIProductVersion "0.0.19.0"
 VIAddVersionKey "ProductName" "Cree IME"
-VIAddVersionKey "FileVersion" "0.0.18.0"
-VIAddVersionKey "FileDescription" "Cree IME V0.18 Beta installer"
+VIAddVersionKey "FileVersion" "0.0.19.0"
+VIAddVersionKey "FileDescription" "Cree IME V0.19 Beta installer"
 !define MUI_ICON "..\resource\weasel.ico"
 !define PRODUCTKEY "Software\CreeIME\InputMethod"
 !define UNINSTALLKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\CreeIME"
@@ -42,9 +42,12 @@ BrandingText "Cree IME"
 !define MUI_HEADERIMAGE_BITMAP "cree-header.bmp"
 !define MUI_TEXTCOLOR "243447"
 !define MUI_WELCOMEFINISHPAGE_BITMAP "cree-finish.bmp"
-!define MUI_WELCOMEPAGE_TITLE "Cree IME"
+SetFont "Microsoft YaHei UI" 9
+!define MUI_WELCOMEPAGE_TITLE_3LINES
+!define MUI_WELCOMEPAGE_TITLE "$\r$\nCree IME"
 !define MUI_WELCOMEPAGE_TEXT "$WelcomeMessage"
-!define MUI_FINISHPAGE_TITLE "Cree IME 已就绪"
+!define MUI_FINISHPAGE_TITLE_3LINES
+!define MUI_FINISHPAGE_TITLE "$\r$\nCree IME 已就绪"
 !define MUI_FINISHPAGE_TEXT "$FinishMessage"
 !define MUI_INSTFILESPAGE_PROGRESSBAR smooth
 ShowInstDetails hide
@@ -164,6 +167,7 @@ Function .onInit
   StrCpy $PreviousDir ""
   SetRegView 64
   ReadRegStr $R0 HKLM "${UNINSTALLKEY}" "DisplayVersion"
+  StrCmp $R0 "V0.18" upgrade_check
   StrCmp $R0 "V0.17" upgrade_check
   StrCmp $R0 "V0.16" upgrade_check
   StrCmp $R0 "V0.15" upgrade_check
@@ -218,11 +222,11 @@ existing:
   Abort
 allowed:
   StrCmp $UpgradeFrom "" fresh_copy
-  StrCpy $WelcomeMessage "从 $UpgradeFrom 更新至 V0.18 Beta。$\r$\n$\r$\n将备份并保留词库、学习记录及个性化设置。请先关闭 Cree IME 设置窗口。"
+  StrCpy $WelcomeMessage "从 $UpgradeFrom 更新至 V0.19 Beta。$\r$\n$\r$\n将备份并保留词库、学习记录及个性化设置。请先关闭 Cree IME 设置窗口。"
   StrCpy $FinishMessage "更新完成，输入服务已通过就绪检查。$\r$\n$\r$\nWin + Space 切换输入法。若旧应用仍加载旧组件，请重新打开该应用。"
   Return
 fresh_copy:
-  StrCpy $WelcomeMessage "安装 Cree IME V0.18 Beta。$\r$\n$\r$\n安装原生输入组件并部署输入方案。原版小狼毫的独立配置不受影响。"
+  StrCpy $WelcomeMessage "安装 Cree IME V0.19 Beta。$\r$\n$\r$\n安装原生输入组件并部署输入方案。原版小狼毫的独立配置不受影响。"
   StrCpy $FinishMessage "安装完成，输入服务已通过就绪检查。$\r$\n$\r$\nWin + Space 切换至 Cree IME，开始输入。"
 FunctionEnd
 
@@ -287,6 +291,7 @@ backup_done:
   CreateDirectory "$PLUGINSDIR\cree-old-data"
   CopyFiles /SILENT "$INSTDIR\data\custom_phrase.dict.yaml" "$PLUGINSDIR\cree-old-data"
   IfErrors upgrade_failed
+  StrCmp $UpgradeFrom "V0.18" inplace_eligible
   StrCmp $UpgradeFrom "V0.17" inplace_eligible
   StrCmp $UpgradeFrom "V0.16" inplace_eligible
   StrCmp $UpgradeFrom "V0.15" 0 legacy_upgrade
@@ -534,8 +539,8 @@ program_ready:
   SetRegView 64
   ; Existing ARP version stays old until readiness passes, permitting repair retry.
   StrCmp $InPlace "1" arp_common
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.18 Beta"
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.18"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.19 Beta"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.19"
 arp_common:
   WriteRegStr HKLM "${UNINSTALLKEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
   WriteRegStr HKLM "${UNINSTALLKEY}" "InstallLocation" "$INSTDIR"
@@ -605,7 +610,7 @@ migrate_check:
   IfFileExists "$APPDATA\CreeIME\build\weasel.yaml" +2
   Goto failed
   SetRegView 64
-  WriteRegStr HKLM "${RUNKEY}" "CreeIMEServer" '"$INSTDIR\CreeIMEServer.exe" /ensure'
+  WriteRegStr HKLM "${RUNKEY}" "CreeIMEServer" '"$INSTDIR\CreeIMEServer.exe" /autostart'
   SetShellVarContext all
   CreateDirectory "$SMPROGRAMS\Cree IME"
   CreateShortCut "$SMPROGRAMS\Cree IME\Cree IME.lnk" "$INSTDIR\CreeIMEServer.exe" "/ensure"
@@ -638,9 +643,9 @@ migrate_check:
   StrCpy $R0 "commit-version"
   ClearErrors
   SetRegView 64
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.18 Beta"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.19 Beta"
   IfErrors failed
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.18"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.19"
   IfErrors failed
   StrCmp $InPlace "1" 0 done
   Delete "$INSTDIR\cree-upgrade-baseline\custom_phrase.dict.yaml"
@@ -712,6 +717,14 @@ Section "Uninstall"
   ${EndIf}
   ${UnStrStr} $R2 $R1 "CreeIMESettings.exe"
   StrCmp $R2 "" 0 settings_open
+  ; Restore only a default override explicitly managed by Cree for this user.
+  ClearErrors
+  ReadRegStr $R0 HKCU "Software\CreeIME\SystemInput" "PreviousOverride"
+  IfErrors skip_default_restore
+  ExecWait '"$INSTDIR\CreeIMESettings.exe" --restore-system-default' $R0
+  IfErrors default_restore_failed
+  StrCmp $R0 "0" 0 default_restore_failed
+skip_default_restore:
   DetailPrint "Stopping Cree IME service"
   ClearErrors
   ExecWait '"$INSTDIR\CreeIMEServer.exe" /quit' $R0
@@ -744,6 +757,9 @@ settings_open:
   StrCpy $R1 24
   IfSilent +2
   MessageBox MB_OK|MB_ICONINFORMATION "请先关闭 Cree IME 设置窗口，再卸载。"
+  Goto report_failed
+default_restore_failed:
+  StrCpy $R1 25
   Goto report_failed
 stop_failed:
   StrCpy $R1 21

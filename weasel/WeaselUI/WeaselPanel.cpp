@@ -1156,6 +1156,9 @@ void WeaselPanel::MoveTo(RECT const& rc) {
     m_lastCaret=rc;m_hasCaret=true;
     m_inputPos = rc;
     m_inputPos.OffsetRect(0, 6);
+    if (!hadCaret || monitor!=m_hMonitor) m_sticky=false;
+    // Recreate font metrics and layout on the destination monitor before showing.
+    if (monitor!=m_hMonitor) { Refresh(); return; }
     // buffer current m_istorepos status
     bool m_istorepos_buf = m_istorepos;
     // with parameter to avoid vertical flicker

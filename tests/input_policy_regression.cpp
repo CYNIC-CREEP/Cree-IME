@@ -7,6 +7,11 @@ int main(){
  tap.press(false); tap.other_key(false); assert(!tap.release(false));
  tap.press(true); assert(!tap.release(false)); tap.press(false);tap.reset();assert(!tap.release(false));
  tap.press(false);tap.other_key(true);assert(tap.release(false));
+ tap.press(false,100);tap.press(false,400);assert(!tap.release(false,650));
+ tap.press(false,100);assert(tap.release(false,300));
+ CreeRightShiftTap left,right;
+ left.press(false,1);right.press(left.down,2);left.other_key(false);
+ assert(!left.release(right.down,3));assert(!right.release(left.down,4));
  CreeTemporaryLanguage temp;
  assert(temp.toggle(false)); assert(temp.active());assert(!temp.should_restore(true,false,false,false));
  assert(!temp.should_restore(false,false,false,false));assert(temp.should_restore(true,true,false,false));
@@ -16,5 +21,10 @@ int main(){
  assert(temp.toggle(false));assert(temp.should_restore(true,false,false,true));
  temp.reset();assert(!temp.should_restore(true,true,true,true));
  assert(CreeSameCaret(1,2,3,4,1,2,3,4));assert(!CreeSameCaret(1,2,3,4,1,2,3,5));
+ assert(!CreeValidCaret(0,0,0,0));assert(!CreeValidCaret(10,20,9,30));
+ assert(CreeValidCaret(0,0,0,16));assert(CreeValidCaret(-500,10,-500,28));
+ CreeCandidateVisibility visibility;visibility.request(true);assert(!visibility.visible());
+ visibility.located();assert(visibility.visible());visibility.request(false);assert(!visibility.visible());
+ visibility.request(true);assert(!visibility.visible());visibility.located();visibility.reset();assert(!visibility.visible());
  std::cout<<"PASS: shift tap, temporary language and caret equality\n";
 }

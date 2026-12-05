@@ -1,5 +1,6 @@
 #pragma once
 #include <WeaselUI.h>
+#include <CreeInputPolicy.h>
 #include "ctffunc.h"
 
 class WeaselTSF;
@@ -86,6 +87,7 @@ class CCandidateList : public ITfIntegratableCandidateListUIElement,
       STYLE_ACTIVE_SELECTION;
 
   BOOL _pbShow;
+  CreeCandidateVisibility _visibility;
   weasel::UIStyle _style;
 
   com_ptr<ITfContext> _pContextDocument;

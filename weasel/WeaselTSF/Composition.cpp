@@ -4,6 +4,7 @@
 #include "ResponseParser.h"
 #include "CandidateList.h"
 #include <CreeTemplateCaret.h>
+#include <CreeInputPolicy.h>
 
 /* Start Composition */
 class CStartCompositionEditSession : public CEditSession {
@@ -156,6 +157,8 @@ class CGetTextExtentEditSession : public CEditSession {
   com_ptr<ITfContextView> _pContextView;
   com_ptr<ITfComposition> _pComposition;
   bool _enhancedPosition;
+ public:
+  bool positioned = false;
 };
 
 STDAPI CGetTextExtentEditSession::DoEditSession(TfEditCookie ec) {
@@ -167,6 +170,8 @@ STDAPI CGetTextExtentEditSession::DoEditSession(TfEditCookie ec) {
   TF_SELECTION selection{};
   ULONG nSelection = 0;
   if (!_pTextService->_IsCurrentEditContext(_pContext)) return S_OK;
+  // A queued read from a completed composition must not move the next one.
+  if (!_pTextService->_MatchesPositionComposition(_pComposition)) return S_OK;
 
   if (FAILED(_pContext->QueryInterface(IID_ITfInsertAtSelection,
                                        (LPVOID*)&pInsertAtSelection)))
@@ -183,7 +188,7 @@ STDAPI CGetTextExtentEditSession::DoEditSession(TfEditCookie ec) {
   }
 
   if ((_pContextView->GetTextExt(ec, pRange, &rc, &fClipped)) == S_OK &&
-      (rc.left != 0 || rc.top != 0)) {
+      CreeValidCaret(rc.left,rc.top,rc.right,rc.bottom)) {
     // get the foreground window pos and check if rc from GetTextExt is out of
     // window
     if (_enhancedPosition) {
@@ -195,17 +200,27 @@ STDAPI CGetTextExtentEditSession::DoEditSession(TfEditCookie ec) {
           rc.left > rcForegroundWindow.right ||
           rc.top < rcForegroundWindow.top ||
           rc.top > rcForegroundWindow.bottom)) {
-        POINT pt{};
-        bool hasCaret = ::GetCaretPos(&pt);
-        int offsetx = rcForegroundWindow.left - rc.left + (hasCaret ? pt.x : 0);
-        int offsety = rcForegroundWindow.top - rc.top + (hasCaret ? pt.y : 0);
-        rc.left += offsetx;
-        rc.right += offsetx;
-        rc.top += offsety;
-        rc.bottom += offsety;
+        // The old window-corner fallback could visibly jump across monitors.
+        // Use only a real caret in the current view; otherwise wait for layout.
+        HWND viewWindow = nullptr;
+        if (FAILED(_pContextView->GetWnd(&viewWindow)) || !viewWindow) return S_OK;
+        GUITHREADINFO info{};
+        info.cbSize = sizeof(info);
+        const DWORD tid = GetWindowThreadProcessId(viewWindow, nullptr);
+        if (!tid || !GetGUIThreadInfo(tid, &info) || !info.hwndCaret ||
+            (info.hwndCaret != viewWindow && !IsChild(viewWindow, info.hwndCaret)))
+          return S_OK;
+        rc = info.rcCaret;
+        POINT pt{rc.left,rc.top}, end{rc.right,rc.bottom};
+        if (!ClientToScreen(info.hwndCaret,&pt) || !ClientToScreen(info.hwndCaret,&end))
+          return S_OK;
+        rc = RECT{pt.x,pt.y,end.x,end.y};
       }
     }
-    _pTextService->_SetCompositionPosition(rc);
+    if (CreeValidCaret(rc.left,rc.top,rc.right,rc.bottom)) {
+      _pTextService->_SetCompositionPosition(rc);
+      positioned = rc.top != rc.bottom;
+    }
   }
   return S_OK;
 }
@@ -488,7 +503,22 @@ HRESULT WeaselTSF::_ApplyEditResponse(TfEditCookie ec, com_ptr<ITfContext> ctx,
     if (FAILED(hr)) return hr;
   }
   _UpdateUI(*response, _status);
-  _UpdateCompositionWindow(ctx);
+  // Already hold a valid TSF edit cookie. Position the hidden first frame
+  // synchronously without requesting a second lock. OnLayoutChange retries
+  // when the host has not yet calculated its layout.
+  if (_status.composing) {
+    com_ptr<ITfContextView> view;
+    if (ctx->GetActiveView(&view)==S_OK && view) {
+      CGetTextExtentEditSession extent(this,ctx,view,_pComposition,
+                                       _cand->style().enhanced_position);
+      extent.DoEditSession(ec);
+      if (!extent.positioned) _UpdateCompositionWindow(ctx);
+    } else {
+      _UpdateCompositionWindow(ctx);
+    }
+  } else {
+    _UpdateCompositionWindow(ctx);
+  }
   return S_OK;
 }
 

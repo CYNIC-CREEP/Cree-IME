@@ -8,7 +8,7 @@ $exe=Join-Path $env:RUNNER_TEMP 'cree-native-regression.exe'
 @"
 @echo off
 call "$vs\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
-cl /nologo /EHsc /std:c++17 /utf-8 /DUNICODE /D_UNICODE /I"$env:GITHUB_WORKSPACE\weasel\include" /I"$env:BOOST_ROOT" /Fo"$env:RUNNER_TEMP\cree-native-regression.obj" /Fe"$exe" "$env:GITHUB_WORKSPACE\tests\native_regression.cpp" advapi32.lib user32.lib || exit /b 1
+cl /nologo /EHsc /MT /std:c++17 /utf-8 /DUNICODE /D_UNICODE /I"$env:GITHUB_WORKSPACE\weasel\include" /I"$env:BOOST_ROOT" /Fo"$env:RUNNER_TEMP\cree-native-regression.obj" /Fe"$exe" "$env:GITHUB_WORKSPACE\tests\native_regression.cpp" advapi32.lib user32.lib /link /LIBPATH:"$env:BOOST_ROOT\stage\lib" || exit /b 1
 "$exe"
 "@ | Set-Content -LiteralPath $batch -Encoding ascii
 & cmd.exe /d /c $batch

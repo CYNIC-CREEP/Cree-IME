@@ -4,7 +4,17 @@ mod settings;
 mod lexicon;
 mod scel;
 mod app_icons;
+mod system_input;
 fn main() {
+    if std::env::args().nth(1).as_deref()==Some("--ci-system-input"){
+        if std::env::var("GITHUB_ACTIONS").ok().as_deref()!=Some("true") || std::env::var("RUNNER_ENVIRONMENT").ok().as_deref()!=Some("github-hosted") || std::env::var("RUNNER_OS").ok().as_deref()!=Some("Windows"){std::process::exit(2)}
+        let result=system_input::ci_test();
+        if let Err(e)=&result {if let Some(dir)=std::env::var_os("RUNNER_TEMP"){let _=std::fs::write(std::path::PathBuf::from(dir).join("cree-system-input-error.txt"),e);}}
+        std::process::exit(if result.is_ok(){0}else{1});
+    }
+    if std::env::args().nth(1).as_deref()==Some("--restore-system-default"){
+        std::process::exit(if system_input::restore_for_uninstall().is_ok(){0}else{1});
+    }
     if std::env::args().nth(1).as_deref()==Some("--merge-templates"){
         let old=std::env::args_os().nth(2).map(std::path::PathBuf::from);
         let result=settings::migrate_templates(old.as_deref());
@@ -35,7 +45,7 @@ fn main() {
         std::process::exit(if result.is_ok(){0}else{1});
     }
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![settings::read_status,settings::set_horizontal,settings::set_page_size,settings::deploy,settings::deploy_full,settings::deployment_progress,lexicon::inspect_pack,settings::open_user_dir,settings::open_legacy_settings,settings::copy_phrase,settings::set_app_rule,settings::app_preedit,settings::set_app_preedit,settings::app_english_completion,settings::set_app_english_completion,settings::read_phrases,settings::save_phrase,settings::maintenance,settings::remove_app_rule,settings::running_apps,app_icons::app_icons,app_icons::choose_exe_icon,settings::choose_exe,settings::remove_phrase,settings::set_candidate_style,settings::candidate_theme,settings::set_candidate_theme,settings::export_candidate_theme,settings::import_candidate_theme,settings::app_theme,settings::set_app_theme,settings::set_input_option,settings::panel_hotkey,settings::set_panel_hotkey,lexicon::inventory,lexicon::list_packs,lexicon::import_pack,lexicon::update_pack,lexicon::delete_pack,lexicon::personal_words,lexicon::read_import,lexicon::import_words,lexicon::export_words,lexicon::remove_word,lexicon::model_info,lexicon::import_model,lexicon::download_model,lexicon::model_progress,lexicon::cancel_model,lexicon::pause_model,lexicon::inspect_import,lexicon::preview_dictionary,lexicon::open_dictionary,lexicon::set_contextual,lexicon::open_model_source,lexicon::set_learning,lexicon::system_fonts,lexicon::search_dictionary,lexicon::search_pack,lexicon::edit_word,lexicon::dictionary_conflicts,lexicon::rename_pack,lexicon::export_pack,lexicon::backup_vocab])
+        .invoke_handler(tauri::generate_handler![settings::read_status,settings::set_horizontal,settings::set_page_size,settings::deploy,settings::deploy_full,settings::deployment_progress,lexicon::inspect_pack,settings::open_user_dir,settings::open_legacy_settings,settings::copy_phrase,settings::set_app_rule,settings::app_preedit,settings::set_app_preedit,settings::app_english_completion,settings::set_app_english_completion,settings::read_phrases,settings::save_phrase,settings::maintenance,settings::remove_app_rule,settings::running_apps,app_icons::app_icons,app_icons::choose_exe_icon,settings::choose_exe,settings::remove_phrase,settings::set_candidate_style,settings::candidate_theme,settings::set_candidate_theme,settings::export_candidate_theme,settings::import_candidate_theme,settings::app_theme,settings::set_app_theme,settings::set_input_option,settings::panel_hotkey,settings::set_panel_hotkey,lexicon::inventory,lexicon::list_packs,lexicon::import_pack,lexicon::update_pack,lexicon::delete_pack,lexicon::personal_words,lexicon::read_import,lexicon::import_words,lexicon::export_words,lexicon::remove_word,lexicon::model_info,lexicon::import_model,lexicon::download_model,lexicon::model_progress,lexicon::cancel_model,lexicon::pause_model,lexicon::inspect_import,lexicon::preview_dictionary,lexicon::open_dictionary,lexicon::set_contextual,lexicon::open_model_source,lexicon::set_learning,lexicon::system_fonts,lexicon::search_dictionary,lexicon::search_pack,lexicon::edit_word,lexicon::dictionary_conflicts,lexicon::rename_pack,lexicon::export_pack,lexicon::backup_vocab,system_input::system_input_status,system_input::set_system_default,system_input::set_autostart])
         .on_window_event(|_window,event| {
             if let tauri::WindowEvent::CloseRequested { api, .. }=event {
                 if lexicon::model_active(){api.prevent_close();}

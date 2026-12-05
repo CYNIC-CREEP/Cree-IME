@@ -65,10 +65,18 @@ pub fn read_status()->Result<Status,String>{
     let shadow_radius=num_style("layout/shadow_radius",8,30)?;
     let dc=user.join("default.custom.yaml");
     let shift=|key:&str,fallback:&str|->Result<String,String>{
-        Ok(patch_value(&dc,&format!("ascii_composer/switch_key/{key}"))?.and_then(|v|v.as_str().map(str::to_owned)).or_else(||d["ascii_composer"]["switch_key"][key].as_str().map(str::to_owned)).unwrap_or_else(||fallback.into()))
+        let mode=patch_value(&dc,&format!("cree_shift/{key}"))?.and_then(|v|v.as_str().map(str::to_owned)).or_else(||d["cree_shift"][key].as_str().map(str::to_owned));
+        if let Some(v)=mode{if valid_shift(&v){return Ok(v)}}
+        let legacy=patch_value(&dc,&format!("ascii_composer/switch_key/{key}"))?.and_then(|v|v.as_str().map(str::to_owned)).or_else(||d["ascii_composer"]["switch_key"][key].as_str().map(str::to_owned));
+        Ok(match legacy.as_deref(){
+            Some("inline_ascii")=>"temporary".into(),
+            Some("noop") if key=="Shift_R"=>"temporary".into(),
+            Some(v) if valid_shift(v)=>v.into(),
+            _=>fallback.into()
+        })
     };
     let shift_l=shift("Shift_L","commit_code")?;
-    let shift_r=shift("Shift_R","inline_ascii")?;
+    let shift_r=shift("Shift_R","temporary")?;
     let global_ascii=patch_value(&p,"global_ascii")?.and_then(|v|v.as_bool()).or_else(||w["global_ascii"].as_bool()).unwrap_or(false);
     let english_completion=patch_value(&p,"cree_english_completion")?.and_then(|v|v.as_bool()).or_else(||w["cree_english_completion"].as_bool()).unwrap_or(false);
     let chinese_custom=user.join("wanxiang.custom.yaml");
@@ -139,10 +147,18 @@ pub fn set_candidate_style(key:String,value:Value)->Result<(),String>{
     };
     let (_,u)=platform::paths()?;safe_patch(&u,"weasel.custom.yaml",path,value)
 }
+fn valid_shift(v:&str)->bool{matches!(v,"toggle"|"temporary"|"commit_code"|"commit_text"|"clear"|"noop")}
+fn native_shift(v:&str)->&str{if matches!(v,"toggle"|"temporary"){"noop"}else{v}}
 #[tauri::command]
 pub fn set_input_option(key:String,value:Value)->Result<(),String>{
+    if matches!(key.as_str(),"Shift_L"|"Shift_R"){
+        let v=value.as_str().filter(|v|valid_shift(v)).ok_or("不支持的 Shift 行为")?;
+        let(_,u)=platform::paths()?;
+        return safe_patch_many(&u,"default.custom.yaml",vec![
+            (format!("cree_shift/{key}"),Value::String(v.into())),
+            (format!("ascii_composer/switch_key/{key}"),Value::String(native_shift(v).into()))]);
+    }
     let (file,path)=match key.as_str(){
-        "Shift_L" if value.as_str().is_some_and(|v|["commit_code","commit_text","clear"].contains(&v))=>("default.custom.yaml",format!("ascii_composer/switch_key/{key}")),
         "global_ascii" if value.as_bool().is_some()=>("weasel.custom.yaml","global_ascii".into()),
         "english_completion" if value.as_bool().is_some()=>("weasel.custom.yaml","cree_english_completion".into()),
         "cree_emoji" if value.as_bool().is_some()=>("wanxiang.custom.yaml","cree_extras/emoji".into()),
@@ -430,7 +446,7 @@ fn verify_deployed(user:&Path)->Result<(),String>{
                 "weasel"=>matches!(key,"style/color_scheme"|"style/color_scheme_dark"|"style/horizontal"|"style/font_point"|"style/font_face"|"style/layout/corner_radius"|"style/label_font_face"|"style/comment_font_face"|"style/label_font_point"|"style/comment_font_point"|"style/layout/round_corner"|"style/layout/candidate_spacing"|"style/layout/margin_x"|"style/layout/margin_y"|"style/layout/shadow_radius"|"global_ascii"|"cree_english_completion"|"app_options/typora.exe/inline_preedit") || (key.starts_with("app_options/")&&(key.ends_with("/ascii_mode")||key.ends_with("/inline_preedit")||key.ends_with("/cree_english_completion")||key.ends_with("/cree_theme"))),
                 "wanxiang"=>matches!(key,"translator/enable_user_dict"|"translator/contextual_suggestions"|"cree_rank/chinese"|"cree_extras/emoji"|"cree_extras/kaomoji"|"cree_extras/count"),
                 "wanxiang_english"=>matches!(key,"cree_rank/high_frequency"|"cree_rank/common_only"),
-                _=>matches!(key,"switcher/hotkeys"|"menu/page_size"|"ascii_composer/switch_key/Shift_L"|"ascii_composer/switch_key/Shift_R")
+                _=>matches!(key,"switcher/hotkeys"|"menu/page_size"|"ascii_composer/switch_key/Shift_L"|"ascii_composer/switch_key/Shift_R"|"cree_shift/Shift_L"|"cree_shift/Shift_R")
             };
             if !tracked{continue}
             let mut cur=&actual;
@@ -467,6 +483,7 @@ pub fn ci_config_test()->Result<(),String>{
     set_app_rule("cree-ci-check.exe".into(),true)?;
     set_page_size(8)?;
     set_input_option("Shift_L".into(),Value::String("commit_text".into()))?;
+    set_input_option("Shift_R".into(),Value::String("noop".into()))?;
     set_input_option("global_ascii".into(),Value::Bool(false))?;
     set_input_option("english_completion".into(),Value::Bool(true))?;
     set_input_option("cree_emoji".into(),Value::Bool(false))?;
@@ -479,13 +496,14 @@ pub fn ci_config_test()->Result<(),String>{
     save_phrase("".into(),"".into(),"zzcreecitest".into(),"Cree CI".into(),100,"测试".into())?;
     deploy_once()?;
     crate::lexicon::ci_verify_word()?;
-    if read_status()?.shift_l!="commit_text" || read_status()?.typora_inline {return Err("输入设置读取不一致".into())}
+    if read_status()?.shift_l!="commit_text" || read_status()?.shift_r!="noop" || read_status()?.typora_inline {return Err("输入设置读取不一致".into())}
     let extras=read_status()?;
     if extras.cree_emoji || !extras.cree_kaomoji || extras.cree_extra_count!=1 {return Err("排序或表情设置读取不一致".into())}
     set_input_option("cree_emoji".into(),Value::Bool(true))?;
     set_input_option("cree_kaomoji".into(),Value::Bool(true))?;
     set_input_option("cree_extra_count".into(),serde_yaml::to_value(2).map_err(err)?)?;
     set_input_option("Shift_L".into(),Value::String("commit_code".into()))?;
+    set_input_option("Shift_R".into(),Value::String("temporary".into()))?;
     set_input_option("typora_inline".into(),Value::Bool(true))?;
     if !read_phrases()?.iter().any(|p|p.code=="zzcreecitest"&&p.group.as_deref()==Some("测试")){return Err("短语分类读取失败".into())}
     remove_phrase("zzcreecitest".into(),"Cree CI".into())?;
@@ -600,23 +618,7 @@ pub fn migrate_templates(old_path:Option<&Path>)->Result<(),String>{
   if output!=local{replace_with_backup(&user,&path,output.as_bytes())?}
  }else{history.extend(phrase_rows(&new).into_iter().map(|p|p.code));}
  replace_with_backup(&user,&hist,&serde_json::to_vec(&history).map_err(err)?)?;
- // Remove only the explicitly retired options. No full reset of user YAML.
- for (file,keys) in [
-  ("wanxiang.custom.yaml",&["cree_rank/chinese"][..]),
-  ("wanxiang_english.custom.yaml",&["cree_rank/high_frequency","cree_rank/common_only"][..]),
-  ("default.custom.yaml",&["ascii_composer/switch_key/Shift_R"][..])
- ]{
-  let p=user.join(file);if !p.exists(){continue}
-  check_regular(&p,false)?;
-  let mut doc=yaml(&p)?;if let Some(patch)=doc.get_mut("patch").and_then(Value::as_mapping_mut){
-   let mut changed=false;for key in keys{changed|=patch.remove(&Value::String((*key).into())).is_some();}
-   if file=="default.custom.yaml"{
-    let left=Value::String("ascii_composer/switch_key/Shift_L".into());
-    if matches!(patch.get(&left).and_then(Value::as_str),Some("inline_ascii"|"noop")){patch.insert(left,Value::String("commit_code".into()));changed=true;}
-   }
-   if changed{let content=serde_yaml::to_string(&doc).map_err(err)?;replace_with_backup(&user,&p,content.as_bytes())?;}
-  }
- }
+ // Keep all existing user YAML keys. V0.19 no longer retires Shift or ranking preferences.
  let _=fs::remove_file(user.join("cree-deploy-fingerprint-v011"));
  Ok(())
 }
@@ -701,3 +703,6 @@ pub fn set_panel_hotkey(key:String)->Result<(),String>{
  if values.is_empty(){values.push(Value::String(key))}else{values[0]=Value::String(key)}
  safe_patch(&u,"default.custom.yaml","switcher/hotkeys",Value::Sequence(values))
 }
+
+#[cfg(test)]
+mod shift_tests {use super::*;#[test]fn validates_shift_modes(){for v in ["toggle","temporary","commit_code","commit_text","clear","noop"]{assert!(valid_shift(v));}assert!(!valid_shift("unknown"));assert_eq!(native_shift("temporary"),"noop");assert_eq!(native_shift("toggle"),"noop");assert_eq!(native_shift("commit_text"),"commit_text");}}

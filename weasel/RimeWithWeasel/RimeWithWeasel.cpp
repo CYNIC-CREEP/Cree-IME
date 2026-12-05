@@ -248,6 +248,32 @@ void RimeWithWeaselHandler::Initialize() {
     _LoadAppOptions(&config, m_app_options);
     rime_api->config_close(&config);
   }
+  // Read the deployed default configuration once per service initialization.
+  // Legacy V0.18 used Rime noop for right Shift because Cree handled it.
+  m_shift_left="commit_code";
+  m_shift_right="temporary";
+  RimeConfig defaults={NULL};
+  if (rime_api->config_open("default",&defaults)) {
+    auto read_shift=[&](const char* key, std::string& mode, bool right) {
+      char value[64]{};
+      const std::string custom=std::string("cree_shift/")+key;
+      if (rime_api->config_get_string(&defaults,custom.c_str(),value,sizeof(value))) {
+        const std::string v(value);
+        if (v=="temporary" || v=="toggle" || v=="commit_code" ||
+            v=="commit_text" || v=="clear" || v=="noop") mode=v;
+      } else {
+        const std::string legacy=std::string("ascii_composer/switch_key/")+key;
+        if (rime_api->config_get_string(&defaults,legacy.c_str(),value,sizeof(value))) {
+          const std::string v(value);
+          if (v=="inline_ascii") mode="temporary";
+          else if (v=="commit_code" || v=="commit_text" || v=="clear" || (!right && v=="noop")) mode=v;
+        }
+      }
+    };
+    read_shift("Shift_L",m_shift_left,false);
+    read_shift("Shift_R",m_shift_right,true);
+    rime_api->config_close(&defaults);
+  }
   m_last_schema_id.clear();
 }
 
@@ -397,28 +423,49 @@ BOOL RimeWithWeaselHandler::ProcessKeyEvent(KeyEvent keyEvent,
     }
   }
   const bool release=(keyEvent.mask & ibus::RELEASE_MASK)!=0;
-  const bool chord=(keyEvent.mask & (ibus::CONTROL_MASK|ibus::ALT_MASK))!=0;
-  if (keyEvent.keycode==ibus::Shift_R) {
-    if (!release) {state.right_shift.press(chord);_Respond(ipc_id,eat);return FALSE;}
-    if (!state.right_shift.release(chord)) {_Respond(ipc_id,eat);return FALSE;}
-    const bool current=CreeLogicalAscii(session_id);
-    // Keep preexisting text: consume the commit in _Respond before changing schema.
-    if (!CreeIdle(session_id)) {
-      rime_api->commit_composition(session_id);
-      if (!CreeIdle(session_id)) {_Respond(ipc_id,eat);return FALSE;}
+  const bool chord=(keyEvent.mask & (ibus::CONTROL_MASK|ibus::ALT_MASK|ibus::SUPER_MASK|ibus::META_MASK|ibus::HYPER_MASK))!=0;
+  const bool left=keyEvent.keycode==ibus::Shift_L;
+  const bool right=keyEvent.keycode==ibus::Shift_R;
+  if (left || right) {
+    auto& tap=left?state.left_shift:state.right_shift;
+    auto& other=left?state.right_shift:state.left_shift;
+    const auto& mode=left?m_shift_left:m_shift_right;
+    const bool both=other.down;
+    const auto now=GetTickCount64();
+    if (!release) {
+      tap.press(chord||both,now);
+      other.other_key(false);
+      _Respond(ipc_id,eat);return FALSE;
     }
-    const bool target=state.temporary.toggle(current);
-    state.pending_ascii=target?1:0;
-    m_active_session=ipc_id;
-    _Respond(ipc_id,eat);
-    _UpdateUI(ipc_id);
-    return TRUE;
-  }
-  state.right_shift.other_key(release);
-  // Left Shift while temporary cancels the transient state first; normal Rime
-  // bindings then apply to the current composition.
-  if (!release && keyEvent.keycode==ibus::Shift_L && state.temporary.active()) {
-    state.temporary.reset();
+    const bool tapped=tap.release(chord||both,now);
+    // A single physical tap is the only trigger, for all six behaviors.
+    // Do not let librime's shared Shift latch observe simultaneous Shift keys.
+    if (!tapped || mode=="noop") {_Respond(ipc_id,eat);return FALSE;}
+    if (mode=="temporary" || mode=="toggle") {
+      if (mode=="toggle" && !CreeIdle(session_id)) {
+        _Respond(ipc_id,eat);return FALSE;
+      }
+      const bool current=CreeLogicalAscii(session_id);
+      if (!CreeIdle(session_id)) {
+        rime_api->commit_composition(session_id);
+        if (!CreeIdle(session_id)) {_Respond(ipc_id,eat);return FALSE;}
+      }
+      bool target;
+      if (mode=="temporary") target=state.temporary.toggle(current);
+      else { state.temporary.reset();target=!current; }
+      state.pending_ascii=target?1:0;
+      m_active_session=ipc_id;
+      _Respond(ipc_id,eat);
+      _UpdateUI(ipc_id);
+      return TRUE;
+    }
+    // Replay only the validated tap into librime (no OS keyboard injection).
+    // The actual key-up below applies the configured native commit semantics.
+    if (state.temporary.active()) state.temporary.reset();
+    rime_api->process_key(session_id,keyEvent.keycode,0);
+  } else {
+    state.left_shift.other_key(release);
+    state.right_shift.other_key(release);
   }
   const bool was_english_schema=CreeIsEnglishSchema(session_id);
   const bool was_raw_ascii=rime_api->get_option(session_id,"ascii_mode");
@@ -482,7 +529,8 @@ void RimeWithWeaselHandler::ClearComposition(WeaselSessionId ipc_id) {
   if (!id) return;
   rime_api->clear_composition(id);
   auto& state=get_session_status(ipc_id);
-  state.right_shift.reset();
+  state.left_shift.reset();
+    state.right_shift.reset();
   if (state.temporary.active()) {
     state.pending_ascii=state.temporary.origin;
     state.temporary.reset();
@@ -545,6 +593,7 @@ void RimeWithWeaselHandler::FocusOut(DWORD param, WeaselSessionId ipc_id) {
   auto it=m_session_status_map.find(ipc_id);
   if (it!=m_session_status_map.end()) {
     auto& state=it->second;
+    state.left_shift.reset();
     state.right_shift.reset();
     if (state.temporary.active() && CreeIdle(state.session_id)) {
       state.pending_ascii=state.temporary.origin;

@@ -72,7 +72,8 @@ STDMETHODIMP CCandidateList::GetGUID(GUID* pguid) {
 }
 
 STDMETHODIMP CCandidateList::Show(BOOL showCandidateWindow) {
-  if (showCandidateWindow)
+  _visibility.request(showCandidateWindow != FALSE && _pbShow != FALSE);
+  if (_visibility.visible())
     _ui->Show();
   else
     _ui->Hide();
@@ -221,7 +222,12 @@ void CCandidateList::UpdateStyle(const UIStyle& sty) {
 }
 
 void CCandidateList::UpdateInputPosition(RECT const& rc) {
+  if (!CreeValidCaret(rc.left,rc.top,rc.right,rc.bottom)) return;
   _ui->UpdateInputPosition(rc);
+  if (_uiElementBegun && _pbShow) {
+    _visibility.located();
+    if (_visibility.visible()) _ui->Show();
+  }
 }
 
 void CCandidateList::Destroy() {
@@ -284,6 +290,7 @@ HRESULT CCandidateList::_UpdateUIElement() {
 
 void CCandidateList::StartUI() {
   if (_uiElementBegun) return;
+  _visibility.reset();
   com_ptr<ITfThreadMgr> pThreadMgr = _tsf->_GetThreadMgr();
   if (!pThreadMgr) {
     return;
@@ -313,6 +320,7 @@ void CCandidateList::StartUI() {
 }
 
 void CCandidateList::EndUI() {
+  _visibility.reset();
   com_ptr<ITfThreadMgr> pThreadMgr = _tsf->_GetThreadMgr();
   if (_uiElementBegun) {
     _uiElementBegun=false;
@@ -331,6 +339,7 @@ com_ptr<ITfContext> CCandidateList::GetContextDocument() {
 }
 
 void CCandidateList::_DisposeUIWindow() {
+  _visibility.reset();
   if (_ui == nullptr) {
     return;
   }
@@ -339,6 +348,7 @@ void CCandidateList::_DisposeUIWindow() {
 }
 
 void CCandidateList::_DisposeUIWindowAll() {
+  _visibility.reset();
   if (_ui == nullptr) {
     return;
   }

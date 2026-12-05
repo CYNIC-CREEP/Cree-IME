@@ -1,6 +1,7 @@
 -- Cree scoped candidate ranking. Keep genuine candidates when available.
 local cn=require("cree.chinese_priority")
 local en
+local common=require("cree.english_common")
 local extras=require("cree.extra_options")
 local learning=require("cree.english_learning")
 local wx=require("wanxiang/wanxiang")
@@ -18,6 +19,9 @@ end
 function M.fini(env) if env.english then learning.fini(env) end end
 local function passthrough(input) for c in input:iter() do yield(c) end end
 local function full(c,n) return c.start==0 and c._end==n end
+local function raw_latin(c,raw)
+  return (c.text or ""):match("^%s*(.-)%s*$")==raw
+end
 local function has_han(text)
   for _,u in utf8.codes(text) do
     if (u>=0x3400 and u<=0x9fff) or (u>=0x20000 and u<=0x323af) then return true end
@@ -42,17 +46,23 @@ function M.func(input,env)
   if english then order=en[code] elseif env.chinese_rank then order=cn[code] end
   local special=not english and extras.values(code,env) or nil
   if english and not env.high_frequency and not env.common_only then passthrough(input);return end
-  if not order and not special and not english then passthrough(input);return end
+  -- Only inspect ordinary short lowercase pinyin when an exact rare Latin
+  -- candidate might mask a genuine Chinese candidate. Never touch mixed/long input.
+  local raw_guard=not english and #code>=2 and #code<=8 and not common[code]
+  if not order and not special and not english and not raw_guard then passthrough(input);return end
   local it,state,var=input:iter()
   local pool,by,pool_keys={},{},{}
   -- Bounded lookahead; not a full candidate materialization.
   -- Unknown English prefixes need only preserve the exact raw spelling;
   -- avoid materializing 96 candidates for every additional letter.
-  local lookahead=english and (not order and 12 or 96) or 96
+  local lookahead=english and (order and 24 or 8) or ((order or special) and 96 or 16)
   for i=1,lookahead do
     local c=it(state,var);if not c then break end;var=c
     pool[#pool+1]=c
     if full(c,#raw) then local k=key(c,english);pool_keys[#pool]=k;if not by[k] then by[k]=c end end
+    if raw_guard and not order and not special and i==1 and (not full(c,#raw) or not raw_latin(c,raw) or c.type=="user_table" or c.type=="user_phrase" or c.type=="custom_phrase") then
+      yield(c);for rest in it,state,var do yield(rest) end;return
+    end
   end
   local seen={}
   local function emit(c,cached_key)
@@ -66,23 +76,33 @@ function M.func(input,env)
   end
   if english then
     local learned=learning.lookup(env,code)
+    -- Keep complete common words exact, preserve case via native candidate.
+    if common[code] or not order then emit(by[code] or make(raw,"completion")) end
+    -- User choices outrank fixed suggestions, except an exact common word.
+    for _,v in ipairs(learned) do emit(by[v:lower()] or make(v,"completion")) end
     local n=0
     for _,w in ipairs(order or {}) do
       if w~=code or n==0 then
         if n>=math.max(1,4-#learned) then break end
         emit(by[w] or make(w,"completion"));n=n+1
-        if n==1 then for _,v in ipairs(learned) do emit(by[v:lower()] or make(v,"completion")) end end
       end
     end
     -- Preserve the exact typed word before any remaining completion entries.
     emit(by[code] or make(raw,"completion"))
-    if n==0 then for _,v in ipairs(learned) do emit(by[v:lower()] or make(v,"completion")) end end
     for _,w in ipairs(order or {}) do emit(by[w] or make(w,"completion")) end
     if env.common_only then return end
   else
     -- Explicit custom phrases retain priority. Rank only a few validated entries;
     -- other original candidates and manual sort filter remain available.
     for _,c in ipairs(pool) do if full(c,#raw) and c.type=="custom_phrase" then emit(c) end end
+    -- Do not override a leading learned word, even at a single-letter entry.
+    local first=pool[1]
+    if first and full(first,#raw) and (first.type=="user_phrase" or first.type=="user_table") then emit(first) end
+    if raw_guard and first and full(first,#raw) and raw_latin(first,raw) and first.type~="user_table" and first.type~="user_phrase" and first.type~="custom_phrase" then
+      for _,c in ipairs(pool) do
+        if full(c,#raw) and c.type~="cree_symbol" and has_han(c.text) then emit(c);break end
+      end
+    end
     -- Preserve the leading complete native Chinese candidate for multi-letter inputs.
     -- Keep learned/model ranking ahead of static suggestions.
     if #code>1 and (order or special) then
