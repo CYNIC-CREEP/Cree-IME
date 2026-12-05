@@ -187,3 +187,7 @@ V0.16 模型修复验证：预检读取实际官方元数据；Rust 测试覆盖
 
 ### V0.18 metadata preflight
 Only the live metadata step receives the short-lived Actions token. HTTP redirects are rejected. Retryable network failures, 5xx and rate limits use a bounded retry budget, honoring Retry-After and reset headers; permanent failures or a reset beyond the budget fail closed. Offline tests cover credentials, rate limits, redirect rejection and unchanged asset integrity. No model checksum or source check is skipped.
+
+
+### V0.18 installer UI follow-up
+The first interactive run captured the fresh welcome, license, extract, configure, deploy, verify, finish and duplicate refusal windows. It failed clicking a fixed ID on the refusal dialog. The automation now distinguishes wizard navigation from modal confirmation; requires a unique visible enabled confirmation control in the matching dialog, uses its actual control ID, re-resolves after capture, and logs controls on failure. The original exit code 2, interactive upgrade, uninstall and screenshot gates remain mandatory. No production installer or payload change.

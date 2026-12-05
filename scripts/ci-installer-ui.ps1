@@ -24,6 +24,64 @@ public static class CreeWindow {
  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr SendMessageTimeout(IntPtr h,uint m,UIntPtr w,StringBuilder l,uint f,uint t,out UIntPtr result);
  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l);
  [DllImport("user32.dll")] static extern IntPtr GetDlgItem(IntPtr h,int id);
+ [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr h);
+ [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr h);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h,StringBuilder name,int capacity);
+ [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
+ public static string ClassName(IntPtr h){
+   var name=new StringBuilder(128);
+   GetClassName(h,name,name.Capacity);
+   return name.ToString();
+ }
+ static bool ReadyButton(IntPtr h,IntPtr b){
+   return IsWindow(h)&&IsWindowVisible(h)&&IsWindowEnabled(h)&&b!=IntPtr.Zero&&
+     IsWindow(b)&&IsWindowVisible(b)&&IsWindowEnabled(b)&&
+     String.Equals(ClassName(b),"Button",StringComparison.OrdinalIgnoreCase);
+ }
+ public static bool CanClick(IntPtr h,int id){
+   return ReadyButton(h,GetDlgItem(h,id));
+ }
+ // Modal refusal and wizard pages are different dialogs. Identify the actual
+ // visible confirmation button by role and caption instead of assuming ID 1.
+ static bool IsConfirmationCaption(string caption){
+   string t=caption.Replace("&","").Trim();
+   // Standard localized mnemonic suffix, e.g. 确定(O).
+   if(t.Length>=3&&t[t.Length-1]==')'&&t[t.Length-3]=='(')
+     t=t.Substring(0,t.Length-3).Trim();
+   return String.Equals(t,"OK",StringComparison.OrdinalIgnoreCase)||
+     t=="确定"||t=="確認"||t=="確定"||t=="确认";
+ }
+ static IntPtr Confirmation(IntPtr h){
+   if(!IsWindow(h)||!IsWindowVisible(h)||!IsWindowEnabled(h)||
+      ClassName(h)!="#32770")return IntPtr.Zero;
+   var buttons=new List<IntPtr>();
+   EnumChildWindows(h,delegate(IntPtr b,IntPtr x){
+     if(ReadyButton(h,b)&&GetParent(b)==h&&IsConfirmationCaption(Text(b)))
+       buttons.Add(b);
+     return true;
+   },IntPtr.Zero);
+   return buttons.Count==1?buttons[0]:IntPtr.Zero;
+ }
+ public static bool CanConfirm(IntPtr h){return Confirmation(h)!=IntPtr.Zero;}
+ public static string DescribeButtons(IntPtr h){
+   var s=new StringBuilder();
+   EnumChildWindows(h,delegate(IntPtr b,IntPtr x){
+     if(String.Equals(ClassName(b),"Button",StringComparison.OrdinalIgnoreCase))
+       s.Append(" id=").Append(GetDlgCtrlID(b)).Append(" caption=").Append(Text(b))
+        .Append(" visible=").Append(IsWindowVisible(b)).Append(" enabled=").Append(IsWindowEnabled(b));
+     return true;
+   },IntPtr.Zero);
+   return s.ToString();
+ }
+ public static void Confirm(IntPtr h){
+   var b=Confirmation(h);
+   if(b==IntPtr.Zero)throw new Exception("No unique enabled confirmation button:"+DescribeButtons(h));
+   int id=GetDlgCtrlID(b);
+   if(id<=0||id>65535)throw new Exception("Invalid confirmation control ID: "+id);
+   // BN_CLICKED=0; send the actual control identifier to its own dialog.
+   // Unlike BM_CLICK this does not require activation of another thread's window.
+   if(!PostMessage(h,0x0111,(IntPtr)id,b))throw new Exception("Cannot post confirmation command");
+ }
  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h,out RECT r);
  [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h,IntPtr dc,uint f);
  [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
@@ -48,7 +106,7 @@ public static class CreeWindow {
  }
  public static void Click(IntPtr h,int id){
    var b=GetDlgItem(h,id);
-   if(b==IntPtr.Zero||!IsWindowEnabled(b))throw new Exception("Button unavailable: "+id);
+   if(!ReadyButton(h,b))throw new Exception("Button unavailable: "+id+"; "+DescribeButtons(h));
    if(!PostMessage(h,0x0111,(IntPtr)id,b))throw new Exception("Cannot post button command");
  }
  public static void Capture(IntPtr h,string path){
@@ -74,16 +132,22 @@ function GetInstallerWindows {
   $ids=@(Get-Process -Name 'Cree-IME-V0.18-Setup' -ErrorAction SilentlyContinue|ForEach-Object {$_.Id})
   if($ids.Count){[CreeWindow]::Windows([int[]]$ids)}
 }
-function FindPage([string]$pattern,[int]$seconds=60){
+function FindPage([string]$pattern,[int]$seconds=60,[ValidateSet('wizard','confirmation')][string]$kind='wizard'){
   $until=(Get-Date).AddSeconds($seconds)
   do {
     foreach($h in @(GetInstallerWindows)){
       $s=[CreeWindow]::Contents($h)
-      if($s -match $pattern){return $h}
+      if($s -notmatch $pattern){continue}
+      if($kind -eq 'confirmation'){
+        if([CreeWindow]::CanConfirm($h)){return $h}
+      }elseif([CreeWindow]::CanClick($h,1)){return $h}
     }
     Start-Sleep -Milliseconds 120
   }while((Get-Date) -lt $until)
-  throw "Actual installer window not found: $pattern (runner may not expose an interactive desktop)"
+  foreach($h in @(GetInstallerWindows)){
+    Write-Host ("Window diagnostics: class="+[CreeWindow]::ClassName($h)+" text="+[CreeWindow]::Contents($h)+" buttons="+[CreeWindow]::DescribeButtons($h))
+  }
+  throw "Actual installer window with enabled $kind control not found: $pattern"
 }
 function SavePage([IntPtr]$h,[string]$name){
   $file=Join-Path $out ($name+'.png')
@@ -114,7 +178,7 @@ function RunInteractive([bool]$upgrade){
   do{
     foreach($h in @(GetInstallerWindows)){
       $s=[CreeWindow]::Contents($h)
-      if($s -match 'Cree IME 已就绪'){
+      if(($s -match 'Cree IME 已就绪') -and [CreeWindow]::CanClick($h,1)){
         SavePage $h ($prefix+'-finish')
         [CreeWindow]::Click($h,1)
         $finished=$true
@@ -142,9 +206,12 @@ try{
   if(Test-Path -LiteralPath $dir){throw 'Expected clean disposable runner'}
   RunInteractive $false
   $p=Start-Process -FilePath $exe -PassThru
-  $h=FindPage '检测到不支持升级的版本或安装残留'
+  $h=FindPage '检测到不支持升级的版本或安装残留' -kind confirmation
   SavePage $h 'duplicate-install-refused'
-  [CreeWindow]::Click($h,1)
+  # Capture may take time; resolve the dialog/button again after the capture.
+  $h=FindPage '检测到不支持升级的版本或安装残留' -kind confirmation
+  Write-Host ("Refusal dialog controls:"+[CreeWindow]::DescribeButtons($h))
+  [CreeWindow]::Confirm($h)
   if(!$p.WaitForExit(60000) -or $p.ExitCode -ne 2){throw 'Duplicate refusal did not return expected error'}
   RunSilent (Join-Path $dir 'uninstall.exe')
   RunSilent $old
