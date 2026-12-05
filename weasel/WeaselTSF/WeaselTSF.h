@@ -1,4 +1,5 @@
 #pragma once
+#include <CreePendingKey.h>
 
 #include "Globals.h"
 #include <WeaselIPC.h>
@@ -208,6 +209,7 @@ class WeaselTSF : public ITfTextInputProcessorEx,
   DWORD _dwTextEditSinkCookie, _dwTextLayoutSinkCookie;
   BYTE _lpbKeyState[256];
   BOOL _fTestKeyDownPending, _fTestKeyUpPending;
+  CreePendingKey _pendingDown, _pendingUp;
   weasel::KeyEvent _prevKeyEvent{};
   BOOL _prevfEaten = FALSE;
   int _keyCountToSimulate = 0;

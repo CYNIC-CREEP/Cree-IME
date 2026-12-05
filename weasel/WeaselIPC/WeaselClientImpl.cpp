@@ -1,6 +1,7 @@
 ﻿#include "stdafx.h"
 #include "WeaselClientImpl.h"
 #include <StringAlgorithm.hpp>
+#include <CreePerfTrace.h>
 
 using namespace weasel;
 
@@ -131,11 +132,13 @@ void ClientImpl::UpdateInputPosition(RECT const& rc) {
 }
 
 void ClientImpl::FocusIn() {
+  if (!_Active()) return;
   DWORD client_caps = 0; /* TODO */
   _SendMessage(WEASEL_IPC_FOCUS_IN, client_caps, session_id);
 }
 
 void ClientImpl::FocusOut() {
+  if (!_Active()) return;
   _SendMessage(WEASEL_IPC_FOCUS_OUT, 0, session_id);
 }
 
@@ -153,6 +156,7 @@ void ClientImpl::StartSession() {
 }
 
 void ClientImpl::EndSession() {
+  if (!_Active()) {session_id=0;return;}
   _SendMessage(WEASEL_IPC_END_SESSION, 0, session_id);
   session_id = 0;
 }
@@ -201,6 +205,7 @@ bool ClientImpl::_WriteClientInfo() {
 LRESULT ClientImpl::_SendMessage(WEASEL_IPC_COMMAND Msg,
                                  DWORD wParam,
                                  DWORD lParam) {
+  CreePerfScope trace(L"ipc.roundtrip");
   try {
     PipeMessage req{Msg, wParam, lParam};
     return channel.Transact(req);

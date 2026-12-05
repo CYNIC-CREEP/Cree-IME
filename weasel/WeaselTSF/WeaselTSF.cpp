@@ -8,6 +8,7 @@
 #include "LanguageBar.h"
 #include "Compartment.h"
 #include "ResponseParser.h"
+#include <CreePerfTrace.h>
 
 static void error_message(const WCHAR* msg) {
   static DWORD next_tick = 0;
@@ -95,8 +96,11 @@ STDAPI WeaselTSF::Activate(ITfThreadMgr* pThreadMgr, TfClientId tfClientId) {
 }
 
 STDAPI WeaselTSF::Deactivate() {
+  CreePerfScope trace(L"tsf.deactivate",0);
   ++_editEpoch;
-  m_client.EndSession();
+  m_client.Disconnect();
+  _nextReconnect=0;
+  _nextServiceLaunch=0;
   _pComposition = nullptr;
   _compositionContext = nullptr;
   _pEditSessionContext = nullptr;
@@ -116,6 +120,7 @@ STDAPI WeaselTSF::Deactivate() {
 
   _UninitThreadFocusSink();
 
+  _cand->EndUI();
   _pThreadMgr = NULL;
 
   _tfClientId = TF_CLIENTID_NULL;
@@ -128,6 +133,10 @@ STDAPI WeaselTSF::Deactivate() {
 STDAPI WeaselTSF::ActivateEx(ITfThreadMgr* pThreadMgr,
                              TfClientId tfClientId,
                              DWORD dwFlags) {
+  CreePerfScope trace(L"tsf.activate",0);
+  _nextReconnect=0;
+  _nextServiceLaunch=0;
+  _fTestKeyDownPending = _fTestKeyUpPending = FALSE;
   com_ptr<ITfDocumentMgr> pDocMgrFocus;
   _activateFlags = dwFlags;
 
@@ -175,6 +184,7 @@ ExitError:
 }
 
 STDMETHODIMP WeaselTSF::OnSetThreadFocus() {
+  CreePerfScope trace(L"tsf.thread_focus",0);
   std::wstring _ToggleImeOnOpenClose{};
   RegGetStringValue(HKEY_CURRENT_USER, L"Software\\CreeIME\\InputMethod",
                     L"ToggleImeOnOpenClose", _ToggleImeOnOpenClose);
@@ -233,6 +243,7 @@ bool WeaselTSF::_RefreshStatus() {
   return true;
 }
 void WeaselTSF::_Reconnect() {
+  CreePerfScope trace(L"tsf.reconnect",0);
   m_client.Disconnect();
   if (!m_client.Connect(NULL)) return;
   m_client.StartSession();
@@ -245,6 +256,7 @@ void WeaselTSF::_Reconnect() {
 }
 
 bool WeaselTSF::_EnsureServerConnected() {
+  CreePerfScope trace(L"tsf.ensure");
   if (m_client.Echo()) {_nextReconnect=0;return true;}
   const auto retryNow=GetTickCount64();
   if(retryNow<_nextReconnect) return false;

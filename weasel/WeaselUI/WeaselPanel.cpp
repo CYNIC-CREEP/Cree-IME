@@ -1143,6 +1143,7 @@ void WeaselPanel::MoveTo(RECT const& rc) {
     POINT p;
     ::GetCursorPos(&p);
     RECT irc{p.x - STATUS_ICON_SIZE, p.y - STATUS_ICON_SIZE, p.x, p.y};
+    if(hadCaret && monitor==m_hMonitor && EqualRect(&irc,&m_inputPos) && m_ctx.aux.empty()) return;
     m_lastCaret=rc;m_hasCaret=true;
     m_inputPos = irc;
     _RepositionWindow(true);

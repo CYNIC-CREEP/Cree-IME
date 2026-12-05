@@ -1,4 +1,5 @@
 ﻿#include "stdafx.h"
+#include <CreePerfTrace.h>
 #include <logging.h>
 #include <RimeWithWeasel.h>
 #include <StringAlgorithm.hpp>
@@ -378,6 +379,7 @@ void RimeWithWeaselHandler::UpdateColorTheme(BOOL darkMode) {
 BOOL RimeWithWeaselHandler::ProcessKeyEvent(KeyEvent keyEvent,
                                             WeaselSessionId ipc_id,
                                             EatLine eat) {
+  CreePerfScope trace(L"server.process_key");
   DLOG(INFO) << "Process key event: keycode = " << keyEvent.keycode
              << ", mask = " << keyEvent.mask << ", ipc_id = " << ipc_id;
   if (m_disabled)
@@ -420,8 +422,12 @@ BOOL RimeWithWeaselHandler::ProcessKeyEvent(KeyEvent keyEvent,
   }
   const bool was_english_schema=CreeIsEnglishSchema(session_id);
   const bool was_raw_ascii=rime_api->get_option(session_id,"ascii_mode");
-  Bool handled = rime_api->process_key(session_id, keyEvent.keycode,
+  Bool handled;
+  {
+    CreePerfScope engineTrace(L"rime.process_key");
+    handled = rime_api->process_key(session_id, keyEvent.keycode,
                                        expand_ibus_modifier(keyEvent.mask));
+  }
   // vim_mode when keydown only
   if (!handled && !(keyEvent.mask & ibus::Modifier::RELEASE_MASK)) {
     bool isVimBackInCommandMode =
@@ -742,6 +748,7 @@ bool RimeWithWeaselHandler::_IsDeployerRunning() {
 }
 
 void RimeWithWeaselHandler::_UpdateUI(WeaselSessionId ipc_id) {
+  CreePerfScope trace(L"server.candidate_ui");
   // if m_ui nullptr, _UpdateUI meaningless
   if (!m_ui)
     return;
@@ -987,6 +994,7 @@ bool RimeWithWeaselHandler::QueryStatus(DWORD ipc_id, EatLine eat) {
   return FindSession(ipc_id) && _Respond(ipc_id, eat, false);
 }
 bool RimeWithWeaselHandler::_Respond(WeaselSessionId ipc_id, EatLine eat, bool takeCommit) {
+  CreePerfScope trace(L"server.response");
   std::set<std::string> actions;
   std::list<std::string> messages;
 

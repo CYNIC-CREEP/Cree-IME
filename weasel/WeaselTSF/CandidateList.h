@@ -80,7 +80,8 @@ class CCandidateList : public ITfIntegratableCandidateListUIElement,
   std::unique_ptr<weasel::UI> _ui;
   DWORD _cRef;
   com_ptr<WeaselTSF> _tsf;
-  DWORD uiid;
+  DWORD uiid=0;
+  bool _uiElementBegun=false;
   TfIntegratableCandidateListSelectionStyle _selectionStyle =
       STYLE_ACTIVE_SELECTION;
 

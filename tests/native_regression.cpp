@@ -40,13 +40,16 @@ class TestPipe {
     require(SetNamedPipeHandleState(p,&mode,nullptr,nullptr)!=0,"message mode");
   }
   ~TestPipe(){if(p!=INVALID_HANDLE_VALUE)CloseHandle(p);}
-  DWORD request(WEASEL_IPC_COMMAND cmd,DWORD w,DWORD l,std::wstring* result=nullptr,const std::wstring& body=L""){
+  void send_only(WEASEL_IPC_COMMAND cmd,DWORD w,DWORD l,const std::wstring& body=L""){
     weasel::PipeMessage msg{cmd,w,l};
     std::vector<char> packet(sizeof(msg)+(body.empty()?0:(body.size()+1)*sizeof(wchar_t)),0);
     memcpy(packet.data(),&msg,sizeof(msg));
     if(!body.empty())memcpy(packet.data()+sizeof(msg),body.c_str(),(body.size()+1)*sizeof(wchar_t));
     DWORD n=0;
     require(WriteFile(p,packet.data(),static_cast<DWORD>(packet.size()),&n,nullptr)&&n==packet.size(),"pipe write");
+  }
+  DWORD receive(std::wstring* result=nullptr){
+    DWORD n=0;
     DWORD reply=0;
     BOOL ok=ReadFile(p,&reply,sizeof(reply),&n,nullptr);
     DWORD error=GetLastError();
@@ -61,7 +64,26 @@ class TestPipe {
     }
     return reply;
   }
+  DWORD request(WEASEL_IPC_COMMAND cmd,DWORD w,DWORD l,std::wstring* result=nullptr,const std::wstring& body=L""){
+    send_only(cmd,w,l,body);
+    return receive(result);
+  }
 };
+static void isolation_test(){
+  TestPipe a,b;
+  std::wstring r;
+  const std::wstring hello=L"action=session\nsession.client_app=cree-regression.exe\nsession.client_type=tsf\n.\n";
+  DWORD x=a.request(WEASEL_IPC_START_SESSION,0,0,&r,hello);
+  DWORD y=b.request(WEASEL_IPC_START_SESSION,0,0,&r,hello);
+  require(x && y && x!=y,"distinct sessions");
+  a.send_only(WEASEL_IPC_ECHO,1,x);
+  Sleep(100);
+  require(b.request(WEASEL_IPC_ECHO,1,y,&r)==y,"unread client must not hold engine lock");
+  require(a.receive(&r)==x,"first response preserved");
+  a.request(WEASEL_IPC_END_SESSION,0,x);
+  b.request(WEASEL_IPC_END_SESSION,0,y);
+  std::cout<<"PASS: independent sessions while first reply is unread\n";
+}
 static void ipc_tests(bool completion=true){
   TestPipe p;
   std::wstring r;
@@ -239,7 +261,50 @@ static void benchmark(){
   std::sort(samples.begin(),samples.end());
   std::cout<<"Cree synthetic query IPC only: n=100 p50_ms="<<samples[49]<<" p95_ms="<<samples[94]<<" max_ms="<<samples.back()<<"\n";
 }
+static void report(const char* label,std::vector<double> values){
+  require(!values.empty(),"no timing samples");
+  std::sort(values.begin(),values.end());
+  auto percentile=[&](size_t n){return values[(values.size()*n+99)/100-1];};
+  const auto slow=std::count_if(values.begin(),values.end(),[](double ms){return ms>=50.0;});
+  std::cout<<label<<" n="<<values.size()<<" p50_ms="<<percentile(50)
+    <<" p95_ms="<<percentile(95)<<" p99_ms="<<percentile(99)
+    <<" max_ms="<<values.back()<<" over_50ms="<<slow<<"\n";
+}
+static void stress(bool long_only){
+  TestPipe p;
+  std::wstring r;
+  DWORD id=p.request(WEASEL_IPC_START_SESSION,0,0,&r,L"action=session\nsession.client_app=cree-benchmark.exe\nsession.client_type=tsf\n.\n");
+  require(id!=0,"stress session");
+  std::vector<double> key_samples,switch_samples;
+  const std::string query=long_only?"jinriwoxiwangnenggouzaidian naoshangshuruzhongwenbingqiebuchuxiankadun":"nihaozhong";
+  const std::string code=[&]{std::string t=query;t.erase(std::remove(t.begin(),t.end(),' '),t.end());return t;}();
+  const int rounds=long_only?20:1000;
+  for(int run=0;run<rounds;++run){
+    p.request(WEASEL_IPC_CLEAR_COMPOSITION,0,id);
+    for(char ch:code){
+      const auto begin=std::chrono::steady_clock::now();
+      p.request(WEASEL_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(weasel::KeyEvent(ch,0)),id,&r);
+      key_samples.push_back(std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-begin).count());
+    }
+    require(r.find(L"status.ascii_mode=0")!=std::wstring::npos,"Chinese status during stress");
+    if(run%50==0)require(p.request(WEASEL_IPC_ECHO,0,id)==id,"stress session lost");
+  }
+  if(!long_only){
+    require(key_samples.size()==10000,"10k input sample count");
+    p.request(WEASEL_IPC_CLEAR_COMPOSITION,0,id);
+    for(int i=0;i<1000;++i){
+      const auto begin=std::chrono::steady_clock::now();
+      p.request(WEASEL_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(weasel::KeyEvent(ibus::Shift_L,0)),id,&r);
+      p.request(WEASEL_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(weasel::KeyEvent(ibus::Shift_L,ibus::RELEASE_MASK)),id,&r);
+      switch_samples.push_back(std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-begin).count());
+      require(r.find(i%2==0?L"status.ascii_mode=1":L"status.ascii_mode=0")!=std::wstring::npos,"language state after Shift");
+    }
+    report("synthetic_language_switch",switch_samples);
+  }
+  p.request(WEASEL_IPC_END_SESSION,0,id);
+  report(long_only?"synthetic_long_sentence_keys":"synthetic_10000_keydowns",key_samples);
+}
 int wmain(int argc,wchar_t** argv){
-  try {text_tests(); if(argc>1&&std::wstring(argv[1])==L"--ipc")ipc_tests();else if(argc>1&&std::wstring(argv[1])==L"--ipc-off")ipc_tests(false);else if(argc>1&&std::wstring(argv[1])==L"--benchmark")benchmark(); return 0;}
+  try {text_tests(); if(argc>1&&std::wstring(argv[1])==L"--ipc")ipc_tests();else if(argc>1&&std::wstring(argv[1])==L"--ipc-off")ipc_tests(false);else if(argc>1&&std::wstring(argv[1])==L"--isolation")isolation_test();else if(argc>1&&std::wstring(argv[1])==L"--benchmark")benchmark();else if(argc>1&&std::wstring(argv[1])==L"--stress")stress(false);else if(argc>1&&std::wstring(argv[1])==L"--long-benchmark")stress(true); return 0;}
   catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}
 }

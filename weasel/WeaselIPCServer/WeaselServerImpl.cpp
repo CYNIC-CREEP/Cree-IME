@@ -1,5 +1,6 @@
 ﻿#include "stdafx.h"
 #include "WeaselServerImpl.h"
+#include <CreePipeReply.h>
 #include <mutex>
 #include <vector>
 #include <cstring>
@@ -434,6 +435,9 @@ PipeServer::ServerRunner PipeServer::GetServerRunner(
 
 void PipeServer::_ProcessPipeThread(HANDLE pipe, ServerHandler const& handler) {
   try {
+    // Reuse per-connection response storage; the engine lock only covers
+    // shared Rime request/response construction, never the client pipe write.
+    std::vector<char> reply;
     for (;;) {
       Res msg{};
       // Blocking receive uses per-connection storage. Previously every client
@@ -455,12 +459,24 @@ void PipeServer::_ProcessPipeThread(HANDLE pipe, ServerHandler const& handler) {
         memset(buffer.get(), 0, buff_size);
         if (!request_body.empty())
           memcpy(buffer.get(), request_body.data(), count);
-        handler(msg, [this, pipe](Msg resp) { _Send(pipe, resp); });
+        reply.clear();
+        handler(msg, [this, &reply](Msg resp) {
+          static_assert(sizeof(Msg)==sizeof(std::uint32_t), "wire reply header");
+          CreeBuildPipeReply(reply, static_cast<std::uint32_t>(resp),
+                             buffer.get(), buff_size, has_body);
+          ClearBufferStream();
+        });
       }
+      if(reply.empty())break;
+      // One message, same header/body layout as _Send. A non-reading client
+      // can no longer block every other client while holding g_api_mutex.
+      _WritePipe(pipe,reply.size(),reply.data());
     }
   } catch (...) {
-    _FinalizePipe(pipe);
+    // Transport errors close this connection; no key/commit replay.
   }
+  // Normal EOF and malformed messages must release the handle too.
+  _FinalizePipe(pipe);
 }
 
 // weasel::Server

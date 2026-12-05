@@ -3,8 +3,10 @@
 #include "WeaselTSF.h"
 #include <KeyEvent.h>
 #include "CandidateList.h"
+#include <CreePerfTrace.h>
 
 void WeaselTSF::_ProcessKeyEvent(WPARAM wParam, LPARAM lParam, BOOL* pfEaten) {
+  CreePerfScope trace(L"tsf.process_key");
   *pfEaten = FALSE;
   // when _IsKeyboardDisabled don't eat the key,
   // when keyboard closable and keyboard closed, don't eat the key
@@ -13,17 +15,14 @@ void WeaselTSF::_ProcessKeyEvent(WPARAM wParam, LPARAM lParam, BOOL* pfEaten) {
     return;
   }
 
-  // if server connection is Not OK, don't eat it.
-  if (!_EnsureServerConnected()) {
-    *pfEaten = FALSE;
-    return;
-  }
   weasel::KeyEvent ke;
   GetKeyboardState(_lpbKeyState);
   if (!ConvertKeyEvent(static_cast<UINT>(wParam), lParam, _lpbKeyState, ke)) {
     /* Unknown key event */
     *pfEaten = FALSE;
   } else {
+    // Unknown keys do not need a blocking Echo or reconnection.
+    if (!_EnsureServerConnected()) return;
     // cheet key code when vertical auto reverse happened, swap up and down
     if (_cand->GetIsReposition()) {
       if (ke.keycode == ibus::Up)
@@ -92,14 +91,17 @@ STDAPI WeaselTSF::OnTestKeyDown(ITfContext* pContext,
                                 LPARAM lParam,
                                 BOOL* pfEaten) {
   _fTestKeyUpPending = FALSE;
-  if (_fTestKeyDownPending) {
+  if (_fTestKeyDownPending && _pendingDown.matches(wParam,reinterpret_cast<std::uintptr_t>(pContext),static_cast<std::uint32_t>(lParam))) {
     *pfEaten = TRUE;
     return S_OK;
   }
+  _fTestKeyDownPending=FALSE;
   _ProcessKeyEvent(wParam, lParam, pfEaten);
   _UpdateComposition(pContext);
-  if (*pfEaten)
+  if (*pfEaten) {
     _fTestKeyDownPending = TRUE;
+    _pendingDown.remember(wParam,reinterpret_cast<std::uintptr_t>(pContext),static_cast<std::uint32_t>(lParam));
+  }
   return S_OK;
 }
 
@@ -108,10 +110,11 @@ STDAPI WeaselTSF::OnKeyDown(ITfContext* pContext,
                             LPARAM lParam,
                             BOOL* pfEaten) {
   _fTestKeyUpPending = FALSE;
-  if (_fTestKeyDownPending) {
+  if (_fTestKeyDownPending && _pendingDown.matches(wParam,reinterpret_cast<std::uintptr_t>(pContext),static_cast<std::uint32_t>(lParam))) {
     _fTestKeyDownPending = FALSE;
     *pfEaten = TRUE;
   } else {
+    _fTestKeyDownPending=FALSE;
     _ProcessKeyEvent(wParam, lParam, pfEaten);
     _UpdateComposition(pContext);
   }
@@ -123,14 +126,17 @@ STDAPI WeaselTSF::OnTestKeyUp(ITfContext* pContext,
                               LPARAM lParam,
                               BOOL* pfEaten) {
   _fTestKeyDownPending = FALSE;
-  if (_fTestKeyUpPending) {
+  if (_fTestKeyUpPending && _pendingUp.matches(wParam,reinterpret_cast<std::uintptr_t>(pContext),static_cast<std::uint32_t>(lParam))) {
     *pfEaten = TRUE;
     return S_OK;
   }
+  _fTestKeyUpPending=FALSE;
   _ProcessKeyEvent(wParam, lParam, pfEaten);
   _UpdateComposition(pContext);
-  if (*pfEaten)
+  if (*pfEaten) {
     _fTestKeyUpPending = TRUE;
+    _pendingUp.remember(wParam,reinterpret_cast<std::uintptr_t>(pContext),static_cast<std::uint32_t>(lParam));
+  }
   return S_OK;
 }
 
@@ -139,10 +145,11 @@ STDAPI WeaselTSF::OnKeyUp(ITfContext* pContext,
                           LPARAM lParam,
                           BOOL* pfEaten) {
   _fTestKeyDownPending = FALSE;
-  if (_fTestKeyUpPending) {
+  if (_fTestKeyUpPending && _pendingUp.matches(wParam,reinterpret_cast<std::uintptr_t>(pContext),static_cast<std::uint32_t>(lParam))) {
     _fTestKeyUpPending = FALSE;
     *pfEaten = TRUE;
   } else {
+    _fTestKeyUpPending=FALSE;
     _ProcessKeyEvent(wParam, lParam, pfEaten);
     if (!_async_edit)
       _UpdateComposition(pContext);

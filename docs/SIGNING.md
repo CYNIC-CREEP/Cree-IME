@@ -9,3 +9,6 @@
 官方资料：
 - https://learn.microsoft.com/windows/apps/package-and-deploy/code-signing-options
 - https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation
+
+## V0.17 调研
+Microsoft Artifact Signing Basic 公开价格 US$9.99/月；个人身份验证存在地区限制，当前公开资料为美国/加拿大，不能假定中国大陆个人可申请。传统 OV/EV 证书费用和个人申请资格取决于 CA；SignPath Foundation 免费签名要求符合公开开源项目条件，当前私有仓库不可直接假定符合。Microsoft Store MSIX 签名不等同于当前 EXE/TSF 安装方案。未来自动化应采用独立受保护 release 工作流、OIDC 最小权限、可信时间戳、签名 DLL/EXE 和最终 installer，验证 Authenticode 与哈希后再验收。当前无证书/服务授权，不购买或伪造签名。参考 https://learn.microsoft.com/en-us/azure/artifact-signing/overview 、https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options 、https://signpath.org/ 。

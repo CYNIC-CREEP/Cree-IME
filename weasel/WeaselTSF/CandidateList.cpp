@@ -57,11 +57,9 @@ STDMETHODIMP_(ULONG) CCandidateList::Release(void) {
 }
 
 STDMETHODIMP CCandidateList::GetDescription(BSTR* pbstr) {
-  static auto str = SysAllocString(L"Candidate List");
-  if (pbstr) {
-    *pbstr = str;
-  }
-  return S_OK;
+  if (!pbstr) return E_INVALIDARG;
+  *pbstr = SysAllocString(L"Candidate List");
+  return *pbstr ? S_OK : E_OUTOFMEMORY;
 }
 
 STDMETHODIMP CCandidateList::GetGUID(GUID* pguid) {
@@ -118,15 +116,15 @@ STDMETHODIMP CCandidateList::GetSelection(UINT* pSelectedCandidateIndex) {
 }
 
 STDMETHODIMP CCandidateList::GetString(UINT uIndex, BSTR* pbstr) {
+  if (!pbstr) return E_INVALIDARG;
   *pbstr = nullptr;
   auto& cinfo = _ui->ctx().cinfo;
   if (uIndex >= cinfo.candies.size())
     return E_INVALIDARG;
 
   auto& str = cinfo.candies[uIndex].str;
-  *pbstr = SysAllocStringLen(str.c_str(), static_cast<UINT>(str.size()) + 1);
-
-  return S_OK;
+  *pbstr = SysAllocStringLen(str.c_str(), static_cast<UINT>(str.size()));
+  return *pbstr ? S_OK : E_OUTOFMEMORY;
 }
 
 STDMETHODIMP CCandidateList::GetPageIndex(UINT* pIndex,
@@ -267,6 +265,7 @@ HWND CCandidateList::_GetActiveWnd() {
 }
 
 HRESULT CCandidateList::_UpdateUIElement() {
+  if (!_uiElementBegun) return S_OK;
   HRESULT hr = S_OK;
 
   com_ptr<ITfUIElementMgr> pUIElementMgr;
@@ -284,6 +283,7 @@ HRESULT CCandidateList::_UpdateUIElement() {
 }
 
 void CCandidateList::StartUI() {
+  if (_uiElementBegun) return;
   com_ptr<ITfThreadMgr> pThreadMgr = _tsf->_GetThreadMgr();
   if (!pThreadMgr) {
     return;
@@ -303,7 +303,8 @@ void CCandidateList::StartUI() {
                               bool* const next, bool* const scroll_next) {
       _tsf->HandleUICallback(sel, hov, next, scroll_next);
     });
-  pUIElementMgr->BeginUIElement(this, &_pbShow, &uiid);
+  if (FAILED(pUIElementMgr->BeginUIElement(this, &_pbShow, &uiid))) return;
+  _uiElementBegun=true;
   // pUIElementMgr->UpdateUIElement(uiid);
   if (_pbShow) {
     _ui->style() = _style;
@@ -313,14 +314,15 @@ void CCandidateList::StartUI() {
 
 void CCandidateList::EndUI() {
   com_ptr<ITfThreadMgr> pThreadMgr = _tsf->_GetThreadMgr();
-  if (pThreadMgr) {
-    com_ptr<ITfUIElementMgr> emgr;
-    auto hr = pThreadMgr->QueryInterface(&emgr);
-    if (FAILED(hr))
-      return;
-    if (emgr != NULL)
-      emgr->EndUIElement(uiid);
+  if (_uiElementBegun) {
+    _uiElementBegun=false;
+    if (pThreadMgr) {
+      com_ptr<ITfUIElementMgr> emgr;
+      if (SUCCEEDED(pThreadMgr->QueryInterface(&emgr)) && emgr != NULL)
+        emgr->EndUIElement(uiid);
+    }
   }
+  _pContextDocument=nullptr;
   _DisposeUIWindow();
 }
 

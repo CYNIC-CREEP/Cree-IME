@@ -44,7 +44,7 @@ function M.func(input,env)
   if english and not env.high_frequency and not env.common_only then passthrough(input);return end
   if not order and not special and not english then passthrough(input);return end
   local it,state,var=input:iter()
-  local pool,by={},{}
+  local pool,by,pool_keys={},{},{}
   -- Bounded lookahead; not a full candidate materialization.
   -- Unknown English prefixes need only preserve the exact raw spelling;
   -- avoid materializing 96 candidates for every additional letter.
@@ -52,12 +52,12 @@ function M.func(input,env)
   for i=1,lookahead do
     local c=it(state,var);if not c then break end;var=c
     pool[#pool+1]=c
-    if full(c,#raw) then local k=key(c,english);if not by[k] then by[k]=c end end
+    if full(c,#raw) then local k=key(c,english);pool_keys[#pool]=k;if not by[k] then by[k]=c end end
   end
   local seen={}
-  local function emit(c)
-    if not full(c,#raw) then yield(c);return end
-    local k=key(c,english)
+  local function emit(c,cached_key)
+    if not cached_key and not full(c,#raw) then yield(c);return end
+    local k=cached_key or key(c,english)
     if not seen[k] then seen[k]=true;yield(c) end
   end
   local function make(text,kind)
@@ -106,7 +106,7 @@ function M.func(input,env)
       for _,w in ipairs(special) do emit(by[w] or make(w,"cree_symbol")) end
     end
   end
-  for _,c in ipairs(pool) do emit(c) end
+  for i,c in ipairs(pool) do emit(c,pool_keys[i]) end
   for c in it,state,var do emit(c) end
 end
 return M

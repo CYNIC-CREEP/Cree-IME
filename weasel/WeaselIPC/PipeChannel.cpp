@@ -34,7 +34,7 @@ PipeChannelBase::PipeChannelBase(PipeChannelBase&& r)
       hpipe(r.hpipe),
       has_body(r.has_body),
       received_body(r.received_body),
-      sa(r.sa) {};
+      sa(r.sa) { r.hpipe=INVALID_HANDLE_VALUE; };
 
 PipeChannelBase::~PipeChannelBase() {
   _FinalizePipe(hpipe);
@@ -89,11 +89,13 @@ HANDLE PipeChannelBase::_TryConnect() {
 }
 
 size_t PipeChannelBase::_WritePipe(HANDLE pipe, size_t s, char* b) {
-  DWORD lwritten;
-  if (!::WriteFile(pipe, b, s, &lwritten, NULL) || lwritten <= 0) {
+  DWORD lwritten=0;
+  if (!::WriteFile(pipe, b, static_cast<DWORD>(s), &lwritten, NULL)) {
     _ThrowLastError;
   }
-  ::FlushFileBuffers(pipe);
+  if (lwritten != s) throw DWORD(ERROR_WRITE_FAULT);
+  // Request/reply protocol already confirms receipt. Never flush on the
+  // TSF caller thread (upstream Weasel #1878 documents this blocking stack).
   return lwritten;
 }
 
@@ -107,10 +109,11 @@ void PipeChannelBase::_FinalizePipe(HANDLE& p) {
 
 void PipeChannelBase::_Receive(HANDLE pipe, LPVOID msg, size_t rec_len) {
   received_body = false;
-  DWORD lread;
-  BOOL success = ::ReadFile(pipe, msg, rec_len, &lread, NULL);
+  DWORD lread=0;
+  BOOL success = ::ReadFile(pipe, msg, static_cast<DWORD>(rec_len), &lread, NULL);
+  if (!success && GetLastError()!=ERROR_MORE_DATA) _ThrowLastError;
+  if (lread!=rec_len) throw DWORD(ERROR_INVALID_DATA);
   if (!success) {
-    _ThrowIfNot(ERROR_MORE_DATA);
 
     memset(buffer.get(), 0, buff_size);
     success = ::ReadFile(pipe, buffer.get(), buff_size, &lread, NULL);

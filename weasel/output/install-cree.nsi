@@ -1,5 +1,7 @@
 ﻿Unicode true
 !include "MUI2.nsh"
+!include "nsDialogs.nsh"
+!include "WinMessages.nsh"
 !include "LogicLib.nsh"
 !include "FileFunc.nsh"
 !include "x64.nsh"
@@ -7,15 +9,15 @@
 !include "StrFunc.nsh"
 ${UnStrStr}
 ${StrStr}
-Name "Cree IME V0.16 Beta"
-OutFile "archives\Cree-IME-V0.16-Setup.exe"
+Name "Cree IME V0.17 Beta"
+OutFile "archives\Cree-IME-V0.17-Setup.exe"
 InstallDir "$PROGRAMFILES64\Cree IME"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
-VIProductVersion "0.0.16.0"
+VIProductVersion "0.0.17.0"
 VIAddVersionKey "ProductName" "Cree IME"
-VIAddVersionKey "FileVersion" "0.0.16.0"
-VIAddVersionKey "FileDescription" "Cree IME V0.16 Beta installer"
+VIAddVersionKey "FileVersion" "0.0.17.0"
+VIAddVersionKey "FileDescription" "Cree IME V0.17 Beta installer"
 !define MUI_ICON "..\resource\weasel.ico"
 !define PRODUCTKEY "Software\CreeIME\InputMethod"
 !define UNINSTALLKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\CreeIME"
@@ -29,25 +31,66 @@ Var ChildResult
 Var StageDir
 Var PreviousDir
 Var LogDir
+Var FinishFont
+Var FinishTitle
+SetFont "Segoe UI" 9
 !define MUI_ABORTWARNING
 BrandingText "Cree IME"
 !define MUI_BGCOLOR "F4F6FA"
 !define MUI_HEADERIMAGE
 !define MUI_HEADERIMAGE_RIGHT
 !define MUI_HEADERIMAGE_BITMAP "cree-header.bmp"
-!define MUI_WELCOMEFINISHPAGE_BITMAP "cree-finish.bmp"
 !define MUI_TEXTCOLOR "253548"
-!define MUI_FINISHPAGE_TITLE "Cree IME 已就绪"
-!define MUI_FINISHPAGE_TEXT "输入法已完成安装、配置部署及服务就绪检查。$\r$\n可使用 Win + Space 选择 Cree IME。$\r$\n如旧应用仍加载旧组件，请重新打开该应用。"
 ShowInstDetails hide
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipLicenseOnUpgrade
 !insertmacro MUI_PAGE_LICENSE "..\LICENSE.txt"
 !define MUI_PAGE_CUSTOMFUNCTION_SHOW ShowProgress
 !insertmacro MUI_PAGE_INSTFILES
-!insertmacro MUI_PAGE_FINISH
+Page custom ShowCreeFinish LeaveCreeFinish
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "SimpChinese"
+
+Function ShowCreeFinish
+  !insertmacro MUI_HEADER_TEXT "Cree IME" "V0.17 Beta"
+  nsDialogs::Create 1018
+  Pop $0
+  StrCmp $0 error finish_abort
+  ${NSD_CreateLabel} 0 26u 100% 24u "输入法已就绪"
+  Pop $FinishTitle
+  ${NSD_AddStyle} $FinishTitle ${SS_CENTER}
+  CreateFont $FinishFont "Segoe UI" 18 600
+  SendMessage $FinishTitle ${WM_SETFONT} $FinishFont 1
+  SetCtlColors $FinishTitle 253548 F4F6FA
+  ${NSD_CreateLabel} 0 65u 100% 20u "配置已部署，输入服务已通过就绪检查。"
+  Pop $0
+  ${NSD_AddStyle} $0 ${SS_CENTER}
+  SetCtlColors $0 536477 F4F6FA
+  ${NSD_CreateLabel} 0 91u 100% 32u "Win + Space 切换输入法。$\r$\n旧应用如仍使用旧组件，请关闭后重新打开。"
+  Pop $0
+  ${NSD_AddStyle} $0 ${SS_CENTER}
+  SetCtlColors $0 536477 F4F6FA
+  GetDlgItem $0 $HWNDPARENT 1
+  SendMessage $0 ${WM_SETTEXT} 0 "STR:完成"
+  GetDlgItem $0 $HWNDPARENT 3
+  ShowWindow $0 0
+  GetDlgItem $0 $HWNDPARENT 2
+  EnableWindow $0 0
+  nsDialogs::Show
+  Return
+finish_abort:
+  Abort
+FunctionEnd
+
+Function LeaveCreeFinish
+  ; The font is owned by this page; reset the control before releasing it.
+  StrCmp $FinishFont "" finish_leave_done
+  StrCmp $FinishFont "0" finish_leave_done
+  SendMessage $FinishTitle ${WM_SETFONT} 0 0
+  System::Call 'gdi32::DeleteObject(p $FinishFont)'
+  StrCpy $FinishFont "0"
+finish_leave_done:
+FunctionEnd
 
 Function ShowProgress
   StrCmp $UpgradeFrom "" installing
@@ -112,6 +155,7 @@ Function .onInit
   StrCpy $PreviousDir ""
   SetRegView 64
   ReadRegStr $R0 HKLM "${UNINSTALLKEY}" "DisplayVersion"
+  StrCmp $R0 "V0.16" upgrade_check
   StrCmp $R0 "V0.15" upgrade_check
   StrCmp $R0 "V0.14" upgrade_check
   StrCmp $R0 "V0.13" upgrade_check
@@ -224,7 +268,9 @@ backup_done:
   CreateDirectory "$PLUGINSDIR\cree-old-data"
   CopyFiles /SILENT "$INSTDIR\data\custom_phrase.dict.yaml" "$PLUGINSDIR\cree-old-data"
   IfErrors upgrade_failed
+  StrCmp $UpgradeFrom "V0.16" inplace_eligible
   StrCmp $UpgradeFrom "V0.15" 0 legacy_upgrade
+inplace_eligible:
   StrCpy $InstallStage "upgrade-registration-precheck"
   ; V0.15 shipped the same GUID/profile and fixed COM paths.
   SetRegView 64
@@ -462,8 +508,8 @@ program_ready:
   SetRegView 64
   ; Existing ARP version stays old until readiness passes, permitting repair retry.
   StrCmp $InPlace "1" arp_common
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.16 Beta"
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.16"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.17 Beta"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.17"
 arp_common:
   WriteRegStr HKLM "${UNINSTALLKEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
   WriteRegStr HKLM "${UNINSTALLKEY}" "InstallLocation" "$INSTDIR"
@@ -563,9 +609,9 @@ migrate_check:
   StrCpy $R0 "commit-version"
   ClearErrors
   SetRegView 64
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.16 Beta"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.17 Beta"
   IfErrors failed
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.16"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.17"
   IfErrors failed
   StrCmp $InPlace "1" 0 done
   Delete "$INSTDIR\cree-upgrade-baseline\custom_phrase.dict.yaml"

@@ -7,7 +7,7 @@ $log = Join-Path $root 'smoke-diagnostics'
 New-Item -ItemType Directory -Force $log | Out-Null
 $dir = Join-Path $env:ProgramFiles 'Cree IME'
 $data = Join-Path $env:APPDATA 'CreeIME'
-$installer = Join-Path $root 'smoke-input/Cree-IME-V0.16-Setup.exe'
+$installer = Join-Path $root 'smoke-input/Cree-IME-V0.17-Setup.exe'
 $clsid = '{E2390AC5-899F-4F8C-9D15-B3F780B6A127}'
 $profile = '{A9F405E1-6325-4B2D-87AF-BA2981D4E730}'
 $originalClsid = '{A3F4CDED-B1E9-41EE-9CA6-7B4D0DE6CB0A}'
@@ -99,6 +99,8 @@ try {
     Assert-True (Test-Path -LiteralPath (Join-Path $data $name) -PathType Leaf) "Deployed $name"
   }
   Assert-True ((Snapshot-Original) -ceq $before) 'Original Weasel registry and DLL snapshot unchanged after install'
+  Invoke-Checked (Join-Path $env:RUNNER_TEMP 'cree-native-regression.exe') @('--ipc-off') 120
+  Invoke-Checked (Join-Path $env:RUNNER_TEMP 'cree-native-regression.exe') @('--isolation') 120
   # Self-test runs installed Rust configuration access without displaying a window.
   Invoke-Checked (Join-Path $dir 'CreeIMESettings.exe') @('--self-test') 30
   try {
@@ -112,6 +114,13 @@ try {
   Start-Sleep -Seconds 8
   Assert-True (!$server.HasExited) 'Cree service remains running for 8 seconds'
   Invoke-Checked (Join-Path $env:RUNNER_TEMP 'cree-native-regression.exe') @('--ipc') 120
+  $server.Refresh()
+  $beforePerf=[ordered]@{cpu_ms=$server.TotalProcessorTime.TotalMilliseconds;working_set=$server.WorkingSet64;private_bytes=$server.PrivateMemorySize64;handles=$server.HandleCount;threads=$server.Threads.Count}
+  & (Join-Path $env:RUNNER_TEMP 'cree-native-regression.exe') --long-benchmark | Tee-Object -FilePath (Join-Path $log 'long-model-off.txt')
+  if($LASTEXITCODE -ne 0){throw 'Long input benchmark failed (model-off)'}
+  $server.Refresh()
+  $afterPerf=[ordered]@{cpu_ms=$server.TotalProcessorTime.TotalMilliseconds;working_set=$server.WorkingSet64;private_bytes=$server.PrivateMemorySize64;handles=$server.HandleCount;threads=$server.Threads.Count}
+  @{before=$beforePerf;after=$afterPerf} | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $log 'resources-model-off.json')
   Invoke-Checked (Join-Path $dir 'CreeIMEServer.exe') @('/quit') 30
   Assert-True ($server.WaitForExit(30000)) 'Cree service stops via own IPC'
   # Verify the separate model on a disposable runner; never redistribute it.
@@ -135,6 +144,13 @@ try {
   Start-Sleep -Seconds 8
   Assert-True (!$server.HasExited) 'Cree service starts with official model'
   Invoke-Checked (Join-Path $env:RUNNER_TEMP 'cree-native-regression.exe') @('--ipc') 120
+  $server.Refresh()
+  $beforePerf=[ordered]@{cpu_ms=$server.TotalProcessorTime.TotalMilliseconds;working_set=$server.WorkingSet64;private_bytes=$server.PrivateMemorySize64;handles=$server.HandleCount;threads=$server.Threads.Count}
+  & (Join-Path $env:RUNNER_TEMP 'cree-native-regression.exe') --long-benchmark | Tee-Object -FilePath (Join-Path $log 'long-model-on.txt')
+  if($LASTEXITCODE -ne 0){throw 'Long input benchmark failed (model-on)'}
+  $server.Refresh()
+  $afterPerf=[ordered]@{cpu_ms=$server.TotalProcessorTime.TotalMilliseconds;working_set=$server.WorkingSet64;private_bytes=$server.PrivateMemorySize64;handles=$server.HandleCount;threads=$server.Threads.Count}
+  @{before=$beforePerf;after=$afterPerf} | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $log 'resources-model-on.json')
   Invoke-Checked (Join-Path $dir 'CreeIMEServer.exe') @('/quit') 30
   Assert-True ($server.WaitForExit(30000)) 'Cree model service stops'
   $gramLogs = @(Get-ChildItem -LiteralPath (Join-Path $env:TEMP 'rime.cree-ime') -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -like '*INFO*' -or $_.Name -like '*.log' })

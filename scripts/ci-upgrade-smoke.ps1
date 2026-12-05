@@ -17,14 +17,15 @@ function Run([string]$exe,[int]$want=0){
     throw "$exe exit $($p.ExitCode), expected $want"}
 }
 try {
-Run (Join-Path $root 'upgrade-old/Cree-IME-V0.15-Setup.exe')
-if((Get-ItemProperty $key).DisplayVersion -ne 'V0.15'){throw 'Wrong old version'}
+Run (Join-Path $root 'upgrade-old/Cree-IME-V0.16-Setup.exe')
+if((Get-ItemProperty $key).DisplayVersion -ne 'V0.16'){throw 'Wrong old version'}
 $marker=Join-Path $data 'upgrade-test-marker.txt'
 Set-Content -LiteralPath $marker 'preserve original user data'
 $custom=Join-Path $data 'weasel.custom.yaml'
 Set-Content -LiteralPath $custom -Encoding utf8 -Value @'
 patch:
   "style/horizontal": false
+  "cree_english_completion": true
   "app_options/cree-upgrade-test.exe/ascii_mode": true
 '@
 $customHash=(Get-FileHash -LiteralPath $custom).Hash
@@ -68,15 +69,19 @@ $lines=Get-Content -LiteralPath $phrase -Encoding utf8
 $lines=$lines | Where-Object { $_ -notmatch '\tzzbiggamma\t' }
 $lines=$lines | ForEach-Object { if($_ -match '\tzzrustlet\t'){"My custom Rust template`tzzrustlet`t100"}else{$_} }
 Set-Content -LiteralPath $phrase -Value $lines -Encoding utf8
-$oldServer=Start-Process -FilePath (Join-Path $dir 'CreeIMEServer.exe') -PassThru
-Start-Sleep -Seconds 3
-if($oldServer.HasExited){throw 'Old service exited'}
+$deployer=Start-Process -FilePath (Join-Path $dir 'CreeIMEDeployer.exe') -ArgumentList '/deploy' -PassThru
+if(!$deployer.WaitForExit(300000) -or $deployer.ExitCode -ne 0){throw 'Old baseline configuration deploy failed'}
+$ensureOld=Start-Process -FilePath (Join-Path $dir 'CreeIMEServer.exe') -ArgumentList '/ensure' -PassThru
+$readyOld=Start-Process -FilePath (Join-Path $dir 'CreeIMEServer.exe') -ArgumentList '/ready' -PassThru
+if(!$readyOld.WaitForExit(60000) -or $readyOld.ExitCode -ne 0){throw 'Old baseline service not ready'}
 $bench=Join-Path $root 'benchmark/cree-native-regression.exe'
-Write-Host 'V0.15 synthetic IPC baseline'
+Write-Host 'V0.16 synthetic IPC baseline'
 & $bench --benchmark
 if($LASTEXITCODE -ne 0){throw 'Old IPC benchmark failed'}
-Run (Join-Path $root 'upgrade-new/Cree-IME-V0.16-Setup.exe')
-if((Get-ItemProperty $key).DisplayVersion -ne 'V0.16'){throw 'Upgrade version mismatch'}
+& $bench --stress | Tee-Object -FilePath (Join-Path $log 'perf-V0.16.txt')
+if($LASTEXITCODE -ne 0){throw 'Old IPC stress failed'}
+Run (Join-Path $root 'upgrade-new/Cree-IME-V0.17-Setup.exe')
+if((Get-ItemProperty $key).DisplayVersion -ne 'V0.17'){throw 'Upgrade version mismatch'}
 $stageLog=Join-Path $dir 'cree-install-stage.log'
 $stageText=Get-Content -LiteralPath $stageLog
 $stageText | Out-Host
@@ -92,7 +97,7 @@ if((Get-FileHash -LiteralPath $personal).Hash -ne $personalHash){throw 'Personal
 $rows=Get-Content -LiteralPath $phrase -Raw -Encoding utf8
 if($rows -match '\tzzbiggamma\t'){throw 'Deleted old template resurrected'}
 if($rows -notmatch 'My custom Rust template\tzzrustlet\t100'){throw 'User template changed'}
-if($rows -notmatch '\tzzhookleft\t'){throw 'New template was not migrated'}
+if($rows -notmatch '\tzzhookleft\t'){throw 'Existing V0.16 template lost'}
 if($rows -notmatch '\tzzhookarrow\t'){throw 'Existing V0.15 template lost'}
 if((ProfileSnapshot) -cne $oldProfile){throw 'TSF profile registration changed during in-place upgrade'}
 if((ComSnapshot) -cne $oldCom){throw 'COM registration changed during in-place upgrade'}
@@ -123,11 +128,13 @@ if(!$ready.WaitForExit(60000) -or $ready.ExitCode -ne 0){throw 'Post-upgrade rea
 $activation=Start-Process -FilePath (Join-Path $dir 'CreeIMESetup.exe') -ArgumentList '/ci-activate-profile' -PassThru
 if(!$activation.WaitForExit(30000) -or $activation.ExitCode -ne 0){throw 'TSF activation API failed in isolated process'}
 Write-Host 'PASS: registration unchanged, both DLL hashes, idempotent service startup, actual IPC readiness and TSF activation API'
-Write-Host 'V0.16 synthetic IPC comparison'
+Write-Host 'V0.17 synthetic IPC comparison'
 & $bench --benchmark
 if($LASTEXITCODE -ne 0){throw 'New IPC benchmark failed'}
-Run (Join-Path $root 'upgrade-new/Cree-IME-V0.16-Setup.exe') 2
-Write-Host 'PASS: V0.15 to V0.16 upgrade, data and backup marker preserved, duplicate install refused'
+& $bench --stress | Tee-Object -FilePath (Join-Path $log 'perf-V0.17.txt')
+if($LASTEXITCODE -ne 0){throw 'New IPC stress failed'}
+Run (Join-Path $root 'upgrade-new/Cree-IME-V0.17-Setup.exe') 2
+Write-Host 'PASS: V0.16 to V0.17 upgrade, data and backup marker preserved, duplicate install refused'
 
 } finally {
   $stage=Join-Path $dir 'cree-install-stage.log'
