@@ -19,3 +19,26 @@ export const notice=ref('')
 export const busyMessage=ref('正在处理…')
 export async function refresh(){if(!isNative){status.value={installed:false,horizontal:true,page_size:6,font_point:13,corner_radius:14,font_face:'Microsoft YaHei UI',label_font_face:'Segoe UI',comment_font_face:'Microsoft YaHei UI',label_font_point:10,comment_font_point:10,round_corner:8,candidate_spacing:14,margin_x:10,margin_y:8,shadow_radius:8,shift_l:'commit_code',shift_r:'inline_ascii',global_ascii:false,english_completion:false,cree_emoji:true,cree_kaomoji:true,cree_extra_count:2,typora_inline:true,rules:{},user_dir:''};return}try{status.value=await invoke<Status>('read_status');error.value=''}catch(e){error.value=String(e)}}
 export async function act(command:string,args:Record<string,unknown>={},message='已完成'){if(!isNative||busy.value)return false;busy.value=true;busyMessage.value=command==='deploy'||command==='deploy_full'?'正在修改配置中':'正在处理…';error.value='';notice.value='';const deployment=command==='deploy'||command==='deploy_full';let timer:ReturnType<typeof setInterval>|undefined;let active=true;if(deployment)timer=setInterval(async()=>{try{const p=await invoke<string>('deployment_progress');if(active&&busy.value)busyMessage.value=p}catch{}},300);try{const result=await invoke(command,args);await refresh();if(error.value)return false;notice.value=(command==='deploy'||command==='deploy_full')&&typeof result==='string'?result:message;return true}catch(e){error.value=String(e);return false}finally{active=false;clearInterval(timer);busy.value=false}}
+
+export type Palette={mode:string,background:string,text:string,highlight:string,highlight_text:string,opacity:number}
+const defaultPalette:Palette={mode:'system',background:'#FFFFFF',text:'#222222',highlight:'#E4EDFC',highlight_text:'#4277CD',opacity:100}
+export const palette=ref<Palette>({...defaultPalette})
+export const paletteReady=ref(false)
+let loadingPalette:Promise<void>|null=null
+let savedPalette=JSON.stringify(defaultPalette)
+export async function loadPalette(){
+ if(paletteReady.value||!isNative)return
+ if(loadingPalette)return loadingPalette
+ loadingPalette=(async()=>{try{const value=await invoke<Palette>('candidate_theme');palette.value=value;savedPalette=JSON.stringify(value);paletteReady.value=true}catch(e){error.value=String(e)}finally{loadingPalette=null}})()
+ return loadingPalette
+}
+// One shared draft survives page changes. Apply is the only theme save/deploy action.
+export async function applySettings(){
+ if(!isNative||busy.value)return false
+ if(paletteReady.value&&JSON.stringify(palette.value)!==savedPalette){
+  const snapshot={...palette.value}
+  if(!await act('set_candidate_theme',{theme:snapshot},'主题已保存'))return false
+  savedPalette=JSON.stringify(snapshot)
+ }
+ return act('deploy')
+}

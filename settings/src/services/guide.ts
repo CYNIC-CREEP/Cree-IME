@@ -1,6 +1,5 @@
 import emojiTable from '../../../presets/pinyin_extras.tsv?raw'
 export const guideEntries=[
- {title:'公式自动光标定位',code:'ltinline · ltblock · ltinlineb · ltblockb · ltfracempty · ltsqrtempty',tip:'TSF 支持时，空公式上屏后将光标放在公式内部；不支持的宿主保留文本及原光标。',group:'公式环境'},
  {title:'加号 +',code:'jia · jiahao',tip:'中文模式直接输入完整拼音，选择 +。键盘 Shift + = 也可。',group:'数学符号'},
  {title:'减号 − / -',code:'jian · jianhao · jianqu',tip:'数学减号 − 和半角连字符 - 均可选。',group:'数学符号'},
  {title:'乘号 ×',code:'cheng · chengyi · chenghao',tip:'直接输入拼音，选择真正的乘号 ×（不是 *）。',group:'数学符号'},
@@ -23,7 +22,6 @@ export const guideEntries=[
  {title:'候选上屏',code:'Space',tip:'选中候选后按空格上屏。',group:'快捷键'},
  {title:'取消输入',code:'Esc',tip:'取消当前输入。',group:'快捷键'},
  {title:'输入法切换',code:'Win + Space',tip:'在 Windows 中选择 Cree IME。',group:'快捷键'},
- {title:'规则',code:'.exe',tip:'设置进程初始中文或英文，保存后应用部署。',group:'设置'},
 ]
 const emojiNames:Record<string,string>={kaixin:'开心',shangxin:'伤心',shagnxin:'伤心（误输）',weiqu:'委屈',tietie:'贴贴',maimeng:'卖萌',chigua:'吃瓜',goutou:'狗头',shengrikuaile:'生日快乐',jiayou:'加油',xiexie:'谢谢'}
 export const emojiEntries=emojiTable.trim().split(/\r?\n/).map(row=>{

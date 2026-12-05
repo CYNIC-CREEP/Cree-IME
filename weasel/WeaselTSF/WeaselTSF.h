@@ -241,6 +241,7 @@ class WeaselTSF : public ITfTextInputProcessorEx,
   TfGuidAtom _gaDisplayAttributeInput;
   unsigned long _editEpoch = 0;
   ULONGLONG _nextServiceLaunch = 0;
+  ULONGLONG _nextReconnect = 0;
   bool _updatingLanguageBar = false;
   bool _applyingResponse = false;
   bool _RefreshStatus();

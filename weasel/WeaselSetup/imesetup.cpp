@@ -706,3 +706,110 @@ bool has_installed() {
   return (attr != INVALID_FILE_ATTRIBUTES &&
           !(attr & FILE_ATTRIBUTE_DIRECTORY));
 }
+
+namespace {
+const wchar_t kCreeComKey[]=L"Software\\Classes\\CLSID\\{E2390AC5-899F-4F8C-9D15-B3F780B6A127}\\InprocServer32";
+bool registered_dll(REGSAM view,const std::wstring& sys,const std::wstring& wow){
+  wchar_t value[MAX_PATH]={};DWORD size=sizeof(value);
+  DWORD flags=RRF_RT_REG_SZ|(view==KEY_WOW64_64KEY?RRF_SUBKEY_WOW6464KEY:RRF_SUBKEY_WOW6432KEY);
+  if(RegGetValueW(HKEY_LOCAL_MACHINE,kCreeComKey,nullptr,flags,nullptr,value,&size)!=ERROR_SUCCESS)return false;
+  return !_wcsicmp(value,sys.c_str())||(view==KEY_WOW64_32KEY&&!_wcsicmp(value,wow.c_str()));
+}
+bool upgrade_paths(std::wstring& native,std::wstring& wow){
+  wchar_t windows[MAX_PATH]={};
+  const UINT n=GetSystemWindowsDirectoryW(windows,MAX_PATH);
+  if(!n||n>=MAX_PATH||!is_wow64()||is_arm64_machine())return false;
+  native=std::wstring(windows)+L"\\System32\\creeime.dll";
+  wow=std::wstring(windows)+L"\\SysWOW64\\creeime.dll";
+  return registered_dll(KEY_WOW64_64KEY,native,wow)&&registered_dll(KEY_WOW64_32KEY,native,wow);
+}
+bool profile_exists(){
+  CComPtr<ITfInputProcessorProfileMgr> mgr;
+  if(FAILED(mgr.CoCreateInstance(CLSID_TF_InputProcessorProfiles,nullptr,CLSCTX_INPROC_SERVER)))return false;
+  TF_INPUTPROCESSORPROFILE p{};
+  return mgr->GetProfile(TF_PROFILETYPE_INPUTPROCESSOR,0x0804,c_clsidTextService,c_guidProfile,nullptr,&p)==S_OK
+    &&IsEqualGUID(p.clsid,c_clsidTextService)&&IsEqualGUID(p.guidProfile,c_guidProfile);
+}
+struct DllReplacement{
+  std::wstring dest,staged,backup;
+  bool moved=false,installed=false;
+  explicit DllReplacement(const std::wstring& d):dest(d){}
+  bool temp(std::wstring& out){
+    const auto dir=dest.substr(0,dest.find_last_of(L'\\'));
+    wchar_t name[MAX_PATH]={};
+    if(!GetTempFileNameW(dir.c_str(),L"cim",0,name))return false;
+    out=name;return true;
+  }
+  bool stage(const std::wstring& src){
+    const DWORD attr=GetFileAttributesW(dest.c_str());
+    if(attr==INVALID_FILE_ATTRIBUTES||(attr&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT)))return false;
+    if(!temp(staged)||!temp(backup))return false;
+    return CopyFileW(src.c_str(),staged.c_str(),FALSE)!=FALSE;
+  }
+  bool replace(){
+    if(!DeleteFileW(backup.c_str())||!MoveFileExW(dest.c_str(),backup.c_str(),MOVEFILE_WRITE_THROUGH))return false;
+    moved=true;
+    if(!MoveFileExW(staged.c_str(),dest.c_str(),MOVEFILE_WRITE_THROUGH))return false;
+    installed=true;return true;
+  }
+  bool rollback(){
+    if(installed&&!DeleteFileW(dest.c_str()))return false;
+    if(moved&&!MoveFileExW(backup.c_str(),dest.c_str(),MOVEFILE_WRITE_THROUGH))return false;
+    moved=false;installed=false;return true;
+  }
+  void cleanup(bool success){
+    if(!staged.empty())DeleteFileW(staged.c_str());
+    if(!backup.empty()){
+      if(success&&moved){
+        if(!DeleteFileW(backup.c_str()))MoveFileExW(backup.c_str(),nullptr,MOVEFILE_DELAY_UNTIL_REBOOT);
+      }else if(!moved)DeleteFileW(backup.c_str());
+      // If rollback failed, retain the unique old file for manual repair.
+    }
+  }
+};
+}
+int check_cree_upgrade(){
+  std::wstring native,wow;
+  if(!upgrade_paths(native,wow)||!profile_exists())return 1;
+  PVOID previous=nullptr;
+  if(!Wow64DisableWow64FsRedirection(&previous))return 1;
+  const DWORD a=GetFileAttributesW(native.c_str()),b=GetFileAttributesW(wow.c_str());
+  const bool restored=Wow64RevertWow64FsRedirection(previous)!=FALSE;
+  return restored&&a!=INVALID_FILE_ATTRIBUTES&&b!=INVALID_FILE_ATTRIBUTES&&
+     !(a&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT))&&
+     !(b&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT))?0:1;
+}
+int upgrade_cree_dlls(){
+  std::wstring native,wow;
+  if(!upgrade_paths(native,wow)||!profile_exists())return 1;
+  wchar_t exe[MAX_PATH]={};
+  DWORD n=GetModuleFileNameW(nullptr,exe,MAX_PATH);
+  if(!n||n>=MAX_PATH)return 1;
+  const auto root=std::wstring(exe).substr(0,std::wstring(exe).find_last_of(L'\\')+1);
+  PVOID previous=nullptr;
+  if(!Wow64DisableWow64FsRedirection(&previous))return 1;
+  DllReplacement a(native),b(wow);
+  const bool ok=a.stage(root+L"weaselx64.dll")&&b.stage(root+L"weasel.dll")&&a.replace()&&b.replace();
+  bool recovered=true;
+  if(!ok){const bool rb=b.rollback();const bool ra=a.rollback();recovered=ra&&rb;}
+  a.cleanup(ok);b.cleanup(ok);
+  const bool restored=Wow64RevertWow64FsRedirection(previous)!=FALSE;
+  if(!recovered||!restored)return 2;
+  return ok&&profile_exists()?0:1;
+}
+int ci_activate_cree_profile(){
+  wchar_t actions[16]={},runner[32]={};
+  GetEnvironmentVariableW(L"GITHUB_ACTIONS",actions,16);
+  GetEnvironmentVariableW(L"RUNNER_ENVIRONMENT",runner,32);
+  if(wcscmp(actions,L"true")||wcscmp(runner,L"github-hosted"))return 1;
+  CComPtr<ITfInputProcessorProfileMgr> mgr;
+  if(FAILED(mgr.CoCreateInstance(CLSID_TF_InputProcessorProfiles,nullptr,CLSCTX_INPROC_SERVER)))return 2;
+  CComPtr<ITfThreadMgr> tm;
+  if(FAILED(tm.CoCreateInstance(CLSID_TF_ThreadMgr,nullptr,CLSCTX_INPROC_SERVER)))return 2;
+  TfClientId id=TF_CLIENTID_NULL;
+  if(FAILED(tm->Activate(&id)))return 2;
+  const auto hr=mgr->ActivateProfile(TF_PROFILETYPE_INPUTPROCESSOR,0x0804,c_clsidTextService,c_guidProfile,nullptr,
+      TF_IPPMF_FORPROCESS|TF_IPPMF_DONTCARECURRENTINPUTLANGUAGE);
+  tm->Deactivate();
+  return hr==S_OK?0:3;
+}

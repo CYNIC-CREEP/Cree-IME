@@ -1,2 +1,2 @@
 cd "%~dp0"
-start "" CreeIMEServer.exe
+start "" CreeIMEServer.exe /ensure

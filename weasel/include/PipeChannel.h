@@ -127,11 +127,12 @@ class PipeChannel : public PipeChannelBase {
     *reinterpret_cast<Msg*>(pbuff) = msg;
     size_t data_sz = has_body ? buff_size : _MsgSize;
 
+    // Never replay a possibly delivered key or commit on a new connection.
     try {
       _WritePipe(pipe, data_sz, pbuff);
     } catch (...) {
-      _Reconnect();
-      _WritePipe(pipe, data_sz, pbuff);
+      ClearBufferStream();
+      throw;
     }
     ClearBufferStream();
   }

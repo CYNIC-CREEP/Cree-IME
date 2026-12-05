@@ -7,7 +7,7 @@ $log = Join-Path $root 'smoke-diagnostics'
 New-Item -ItemType Directory -Force $log | Out-Null
 $dir = Join-Path $env:ProgramFiles 'Cree IME'
 $data = Join-Path $env:APPDATA 'CreeIME'
-$installer = Join-Path $root 'smoke-input/Cree-IME-V0.15-Setup.exe'
+$installer = Join-Path $root 'smoke-input/Cree-IME-V0.16-Setup.exe'
 $clsid = '{E2390AC5-899F-4F8C-9D15-B3F780B6A127}'
 $profile = '{A9F405E1-6325-4B2D-87AF-BA2981D4E730}'
 $originalClsid = '{A3F4CDED-B1E9-41EE-9CA6-7B4D0DE6CB0A}'
@@ -88,6 +88,7 @@ try {
   $before | Set-Content (Join-Path $log 'original-before.json')
   # Install the actual beta package without any experimental flag.
   Invoke-Checked $installer @('/S') 420
+  Invoke-Checked (Join-Path $dir 'CreeIMEServer.exe') @('/ready') 60
   Assert-True (Test-Path -LiteralPath $uninstallKey) 'Cree uninstall entry'
   Invoke-Checked $installer @('/S') 30 2
   Assert-True (Test-Path -LiteralPath $uninstallKey) 'Duplicate install rejected without removing existing entry'

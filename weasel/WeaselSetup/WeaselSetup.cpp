@@ -44,6 +44,9 @@ int WINAPI _tWinMain(HINSTANCE hInstance,
 int install(bool hant, bool silent, bool old_ime_support);
 int uninstall(bool silent);
 bool has_installed();
+int check_cree_upgrade();
+int upgrade_cree_dlls();
+int ci_activate_cree_profile();
 
 static std::wstring install_dir() {
   WCHAR exe_path[MAX_PATH] = {0};
@@ -179,6 +182,9 @@ static int Run(LPTSTR lpCmdLine) {
     }
     return 0;
   }
+  if (!wcscmp(L"/check-upgrade",lpCmdLine)) return check_cree_upgrade();
+  if (!wcscmp(L"/ci-activate-profile",lpCmdLine)) return ci_activate_cree_profile();
+  if (!wcscmp(L"/upgrade",lpCmdLine)) return IsProcAdmin()?upgrade_cree_dlls():RestartAsAdmin(lpCmdLine);
   bool uninstalling = !wcscmp(L"/u", lpCmdLine);
   if (uninstalling) {
     if (IsProcAdmin())

@@ -1742,5 +1742,13 @@
     "weight": 100,
     "rime_text": "↪",
     "status": "V0.15"
+  },
+  {
+    "group": "高等数学",
+    "code": "zzhookleft",
+    "value": "↩",
+    "weight": 100,
+    "rime_text": "↩",
+    "status": "V0.16"
   }
 ]

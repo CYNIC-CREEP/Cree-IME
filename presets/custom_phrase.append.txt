@@ -236,3 +236,4 @@ pytest -q	zzpytest	100
 SELECT * FROM table_name;	zzsql	100
 {\n    \n}	zzjson	100
 ↪	zzhookarrow	100
+↩	zzhookleft	100

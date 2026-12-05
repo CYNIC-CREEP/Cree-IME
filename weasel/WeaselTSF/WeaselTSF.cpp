@@ -180,6 +180,7 @@ STDMETHODIMP WeaselTSF::OnSetThreadFocus() {
                     L"ToggleImeOnOpenClose", _ToggleImeOnOpenClose);
   _isToOpenClose = (_ToggleImeOnOpenClose == L"yes");
   _fTestKeyDownPending = _fTestKeyUpPending = FALSE;
+  _nextReconnect=0;
   if (_EnsureServerConnected()) _RefreshStatus();
   return S_OK;
 }
@@ -244,9 +245,12 @@ void WeaselTSF::_Reconnect() {
 }
 
 bool WeaselTSF::_EnsureServerConnected() {
-  if (m_client.Echo()) return true;
+  if (m_client.Echo()) {_nextReconnect=0;return true;}
+  const auto retryNow=GetTickCount64();
+  if(retryNow<_nextReconnect) return false;
+  _nextReconnect=retryNow+150;
   _Reconnect(); // COM / IPC stay on the owning TSF thread.
-  if (m_client.Echo()) return true;
+  if (m_client.Echo()) {_nextReconnect=0;return true;}
   const auto now = GetTickCount64();
   if (now >= _nextServiceLaunch) {
     _nextServiceLaunch = now + 2000;
@@ -255,8 +259,8 @@ bool WeaselTSF::_EnsureServerConnected() {
     if (mutex && error != ERROR_ALREADY_EXISTS) {
       const auto dir = _GetRootDir();
       if (!dir.empty())
-        ShellExecuteW(NULL, L"open", (dir + L"\\start_service.bat").c_str(),
-                      NULL, dir.c_str(), SW_HIDE);
+        ShellExecuteW(NULL, L"open", (dir + L"\\CreeIMEServer.exe").c_str(),
+                      L"/ensure", dir.c_str(), SW_HIDE);
       ReleaseMutex(mutex);
     }
     if (mutex) CloseHandle(mutex);

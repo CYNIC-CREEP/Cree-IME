@@ -1,7 +1,7 @@
-name: Cree IME V0.15 Beta build and tests
+name: Cree IME V0.16 Beta build and tests
 on:
   push:
-    branches: [main, v0.15-beta]
+    branches: [main, v0.16-beta]
   workflow_dispatch:
 permissions:
   contents: read
@@ -12,7 +12,7 @@ concurrency:
 jobs:
   preflight:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
         with:
@@ -29,6 +29,19 @@ jobs:
           sudo apt-get install -y lua5.4
           luac5.4 -p presets/lua/rank.lua
           lua5.4 tests/english_learning_regression.lua
+      - name: Startup readiness status regression
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -Iweasel/include tests/startup_policy_regression.cpp -o /tmp/cree-startup-test
+          /tmp/cree-startup-test
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Guide formatting and Vue preflight
+        run: |
+          npm install --prefix settings --no-audit --no-fund
+          settings/node_modules/.bin/tsc --target ES2022 --module commonjs --strict --outDir /tmp/cree-guide-test tests/guide_format_regression.ts
+          node /tmp/cree-guide-test/tests/guide_format_regression.js
+          npm run build --prefix settings
       - name: Test standalone SCEL parser
         run: |
           rustc --edition=2021 --test settings/src-tauri/src/scel.rs -o /tmp/cree-scel-test
@@ -56,6 +69,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'pip failed' }
           python scripts/make_brand_icon.py
           if ($LASTEXITCODE -ne 0) { throw 'Brand icon generation failed' }
+          python scripts/make_installer_art.py
+          if ($LASTEXITCODE -ne 0) { throw 'Installer art generation failed' }
           python scripts/stage_data.py
           if ($LASTEXITCODE -ne 0) { throw 'stage failed' }
           python tests/test_stage.py
@@ -117,19 +132,19 @@ jobs:
           New-Item -ItemType Directory -Force weasel/output/archives | Out-Null
           & $nsis weasel/output/install-cree.nsi
           if ($LASTEXITCODE -ne 0) { throw 'NSIS build failed' }
-          $installer = 'weasel/output/archives/Cree-IME-V0.15-Setup.exe'
+          $installer = 'weasel/output/archives/Cree-IME-V0.16-Setup.exe'
           if (!(Test-Path $installer -PathType Leaf)) { throw 'Installer missing' }
           Get-FileHash $installer -Algorithm SHA256
       - name: Install and uninstall on disposable Windows runner
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force smoke-input | Out-Null
-          Copy-Item weasel/output/archives/Cree-IME-V0.15-Setup.exe smoke-input/
+          Copy-Item weasel/output/archives/Cree-IME-V0.16-Setup.exe smoke-input/
           ./scripts/ci-install-smoke.ps1
       - uses: actions/upload-artifact@v6
         with:
-          name: cree-v015-beta-staging-${{ github.sha }}
-          path: weasel/output/archives/Cree-IME-V0.15-Setup.exe
+          name: cree-v016-beta-staging-${{ github.sha }}
+          path: weasel/output/archives/Cree-IME-V0.16-Setup.exe
           if-no-files-found: error
           retention-days: 7
       - name: Collect compile-only artifacts
@@ -173,7 +188,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v7
         with:
-          name: cree-v015-beta-staging-${{ github.sha }}
+          name: cree-v016-beta-staging-${{ github.sha }}
           path: smoke-input
       - name: Install verified upstream Weasel 0.17.4 on disposable runner
         shell: pwsh
@@ -200,7 +215,7 @@ jobs:
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: cree-v015-coexistence-diagnostics
+          name: cree-v016-coexistence-diagnostics
           path: smoke-diagnostics/
           if-no-files-found: warn
           retention-days: 7
@@ -209,14 +224,14 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force delivery | Out-Null
-          Copy-Item smoke-input/Cree-IME-V0.15-Setup.exe delivery/
+          Copy-Item smoke-input/Cree-IME-V0.16-Setup.exe delivery/
           Copy-Item docs/INSTALL_BETA.md delivery/README.md
-          $hash = (Get-FileHash delivery/Cree-IME-V0.15-Setup.exe -Algorithm SHA256).Hash
-          "$hash  Cree-IME-V0.15-Setup.exe" | Set-Content delivery/SHA256.txt
+          $hash = (Get-FileHash delivery/Cree-IME-V0.16-Setup.exe -Algorithm SHA256).Hash
+          "$hash  Cree-IME-V0.16-Setup.exe" | Set-Content delivery/SHA256.txt
       - uses: actions/upload-artifact@v6
         if: success()
         with:
-          name: Cree IME V0.15
+          name: Cree IME V0.16
           path: delivery/
           if-no-files-found: error
           retention-days: 7
@@ -230,18 +245,18 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v7
         with:
-          name: Cree IME V0.14
-          run-id: 47494637758
+          name: Cree IME V0.15
+          run-id: 47509218585
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: upgrade-old
       - uses: actions/download-artifact@v7
         with:
-          name: cree-v015-beta-staging-${{ github.sha }}
+          name: cree-v016-beta-staging-${{ github.sha }}
           path: upgrade-new
       - uses: actions/download-artifact@v7
         with:
           name: cree-ipc-benchmark-${{ github.sha }}
           path: benchmark
-      - name: Install V0.14 and upgrade in place to V0.15
+      - name: Install V0.15 and upgrade in place to V0.16
         shell: pwsh
         run: ./scripts/ci-upgrade-smoke.ps1

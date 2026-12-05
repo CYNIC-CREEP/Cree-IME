@@ -9,8 +9,8 @@ function Run([string]$exe,[int]$want=0){
   if(!$p.WaitForExit(420000)){$p.Kill($true);throw "Installer timeout: $exe"}
   if($p.ExitCode -ne $want){throw "$exe exit $($p.ExitCode), expected $want"}
 }
-Run (Join-Path $root 'upgrade-old/Cree-IME-V0.14-Setup.exe')
-if((Get-ItemProperty $key).DisplayVersion -ne 'V0.14'){throw 'Wrong old version'}
+Run (Join-Path $root 'upgrade-old/Cree-IME-V0.15-Setup.exe')
+if((Get-ItemProperty $key).DisplayVersion -ne 'V0.15'){throw 'Wrong old version'}
 $marker=Join-Path $data 'upgrade-test-marker.txt'
 Set-Content -LiteralPath $marker 'preserve original user data'
 $custom=Join-Path $data 'weasel.custom.yaml'
@@ -20,6 +20,28 @@ patch:
   "app_options/cree-upgrade-test.exe/ascii_mode": true
 '@
 $customHash=(Get-FileHash -LiteralPath $custom).Hash
+$clsid='{E2390AC5-899F-4F8C-9D15-B3F780B6A127}'
+$profile='{A9F405E1-6325-4B2D-87AF-BA2981D4E730}'
+$tip="HKLM:\SOFTWARE\Microsoft\CTF\TIP\$clsid\LanguageProfile\0x00000804\$profile"
+if(!(Test-Path -LiteralPath $tip)){throw 'Old TSF profile missing'}
+function ProfileSnapshot {
+ $key=Get-Item -LiteralPath $tip
+ $values=[ordered]@{}
+ foreach($name in ($key.GetValueNames()|Sort-Object)){$values[$name]=$key.GetValue($name)}
+ $values|ConvertTo-Json -Compress -Depth 5
+}
+function ComSnapshot {
+ $out=@()
+ foreach($v in @('Registry32','Registry64')){
+  $h=[Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::LocalMachine,[Microsoft.Win32.RegistryView]$v)
+  $k=$h.OpenSubKey("Software\Classes\CLSID\$clsid\InprocServer32")
+  if(!$k){throw "Missing COM registration $v"}
+  try{$out+="$v|$($k.GetValue(''))|$($k.GetValue('ThreadingModel'))"}finally{$k.Dispose();$h.Dispose()}
+ }
+ $out -join ';'
+}
+$oldProfile=ProfileSnapshot
+$oldCom=ComSnapshot
 $personal=Join-Path $data 'cree_personal.dict.yaml'
 @'
 ---
@@ -40,18 +62,25 @@ $oldServer=Start-Process -FilePath (Join-Path $dir 'CreeIMEServer.exe') -PassThr
 Start-Sleep -Seconds 3
 if($oldServer.HasExited){throw 'Old service exited'}
 $bench=Join-Path $root 'benchmark/cree-native-regression.exe'
-Write-Host 'V0.14 synthetic IPC baseline'
+Write-Host 'V0.15 synthetic IPC baseline'
 & $bench --benchmark
 if($LASTEXITCODE -ne 0){throw 'Old IPC benchmark failed'}
-Run (Join-Path $root 'upgrade-new/Cree-IME-V0.15-Setup.exe')
-if((Get-ItemProperty $key).DisplayVersion -ne 'V0.15'){throw 'Upgrade version mismatch'}
+Run (Join-Path $root 'upgrade-new/Cree-IME-V0.16-Setup.exe')
+if((Get-ItemProperty $key).DisplayVersion -ne 'V0.16'){throw 'Upgrade version mismatch'}
 if((Get-Content -LiteralPath $marker -Raw).Trim() -ne 'preserve original user data'){throw 'User data not preserved'}
 if((Get-FileHash -LiteralPath $custom).Hash -ne $customHash){throw 'User configuration changed during upgrade'}
 if((Get-FileHash -LiteralPath $personal).Hash -ne $personalHash){throw 'Personal dictionary changed during upgrade'}
 $rows=Get-Content -LiteralPath $phrase -Raw -Encoding utf8
 if($rows -match '\tzzbiggamma\t'){throw 'Deleted old template resurrected'}
 if($rows -notmatch 'My custom Rust template\tzzrustlet\t100'){throw 'User template changed'}
-if($rows -notmatch '\tzzhookarrow\t'){throw 'New template was not migrated'}
+if($rows -notmatch '\tzzhookleft\t'){throw 'New template was not migrated'}
+if($rows -notmatch '\tzzhookarrow\t'){throw 'Existing V0.15 template lost'}
+if((ProfileSnapshot) -cne $oldProfile){throw 'TSF profile registration changed during in-place upgrade'}
+if((ComSnapshot) -cne $oldCom){throw 'COM registration changed during in-place upgrade'}
+foreach($pair in @(@('System32','weaselx64.dll'),@('SysWOW64','weasel.dll'))){
+ $nativeDll=Join-Path $env:WINDIR ($pair[0]+'\creeime.dll')
+ if((Get-FileHash -LiteralPath $nativeDll).Hash -ne (Get-FileHash -LiteralPath (Join-Path $dir $pair[1])).Hash){throw "Native DLL hash mismatch: $nativeDll"}
+}
 $backupRoot=Join-Path $env:LOCALAPPDATA 'CreeIME-backups'
 $backups=@(Get-ChildItem -LiteralPath $backupRoot -Recurse -File -Filter 'upgrade-test-marker.txt')
 if($backups.Count -lt 1){throw 'Backup marker missing'}
@@ -60,10 +89,23 @@ $desktop=[Environment]::GetFolderPath('CommonDesktopDirectory')
 if(!(Test-Path (Join-Path $desktop 'Cree IME.lnk'))){throw 'Desktop shortcut missing'}
 $check=Start-Process -FilePath (Join-Path $dir 'CreeIMESettings.exe') -ArgumentList '--ci-verify-upgrade' -PassThru
 if(!$check.WaitForExit(30000) -or $check.ExitCode -ne 0){throw 'Upgraded deployed settings or grave key mapping mismatch'}
-$newServer=Start-Process -FilePath (Join-Path $dir 'CreeIMEServer.exe') -PassThru
-Start-Sleep -Seconds 3
-Write-Host 'V0.15 synthetic IPC comparison'
+$serverExe=Join-Path $dir 'CreeIMEServer.exe'
+$newServer=@(Get-Process -Name CreeIMEServer -ErrorAction SilentlyContinue)
+if($newServer.Count -ne 1){throw 'Installer returned without one ready server'}
+$pidBefore=$newServer[0].Id
+foreach($i in 1..3){
+ $ensure=Start-Process -FilePath $serverExe -ArgumentList '/ensure' -PassThru
+ if(!$ensure.WaitForExit(15000) -or $ensure.ExitCode -ne 0){throw 'Idempotent ensure failed'}
+ $actual=@(Get-Process -Name CreeIMEServer -ErrorAction SilentlyContinue)
+ if($actual.Count -ne 1 -or $actual[0].Id -ne $pidBefore){throw 'Ensure restarted running server'}
+}
+$ready=Start-Process -FilePath $serverExe -ArgumentList '/ready' -PassThru
+if(!$ready.WaitForExit(60000) -or $ready.ExitCode -ne 0){throw 'Post-upgrade readiness probe failed'}
+$activation=Start-Process -FilePath (Join-Path $dir 'CreeIMESetup.exe') -ArgumentList '/ci-activate-profile' -PassThru
+if(!$activation.WaitForExit(30000) -or $activation.ExitCode -ne 0){throw 'TSF activation API failed in isolated process'}
+Write-Host 'PASS: registration unchanged, both DLL hashes, idempotent service startup, actual IPC readiness and TSF activation API'
+Write-Host 'V0.16 synthetic IPC comparison'
 & $bench --benchmark
 if($LASTEXITCODE -ne 0){throw 'New IPC benchmark failed'}
-Run (Join-Path $root 'upgrade-new/Cree-IME-V0.15-Setup.exe') 2
-Write-Host 'PASS: V0.14 to V0.15 upgrade, data and backup marker preserved, duplicate install refused'
+Run (Join-Path $root 'upgrade-new/Cree-IME-V0.16-Setup.exe') 2
+Write-Host 'PASS: V0.15 to V0.16 upgrade, data and backup marker preserved, duplicate install refused'

@@ -170,12 +170,15 @@ bool ClientImpl::Echo() {
   if (!_Active())
     return false;
 
-  UINT serverEcho = _SendMessage(WEASEL_IPC_ECHO, 0, session_id);
-  return (serverEcho == session_id);
+  const UINT expected=session_id;
+  UINT serverEcho = _SendMessage(WEASEL_IPC_ECHO, 0, expected);
+  return serverEcho!=0 && serverEcho==expected;
 }
 
 bool ClientImpl::QueryStatus() {
-  return _Active() && _SendMessage(WEASEL_IPC_ECHO, 1, session_id) == session_id;
+  if(!_Active())return false;
+  const UINT expected=session_id;
+  return _SendMessage(WEASEL_IPC_ECHO,1,expected)==expected;
 }
 
 bool ClientImpl::GetResponseData(ResponseHandler const& handler) {
@@ -201,6 +204,9 @@ LRESULT ClientImpl::_SendMessage(WEASEL_IPC_COMMAND Msg,
     PipeMessage req{Msg, wParam, lParam};
     return channel.Transact(req);
   } catch (DWORD /* ex */) {
+    channel.ClearBufferStream();
+    channel.Disconnect();
+    session_id=0;
     return 0;
   }
 }

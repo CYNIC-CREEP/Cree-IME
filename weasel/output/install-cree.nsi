@@ -7,30 +7,58 @@
 !include "StrFunc.nsh"
 ${UnStrStr}
 ${StrStr}
-Name "Cree IME V0.15 Beta"
-OutFile "archives\Cree-IME-V0.15-Setup.exe"
+Name "Cree IME V0.16 Beta"
+OutFile "archives\Cree-IME-V0.16-Setup.exe"
 InstallDir "$PROGRAMFILES64\Cree IME"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
-VIProductVersion "0.0.15.0"
+VIProductVersion "0.0.16.0"
 VIAddVersionKey "ProductName" "Cree IME"
-VIAddVersionKey "FileVersion" "0.0.15.0"
-VIAddVersionKey "FileDescription" "Cree IME V0.15 Beta installer"
+VIAddVersionKey "FileVersion" "0.0.16.0"
+VIAddVersionKey "FileDescription" "Cree IME V0.16 Beta installer"
 !define MUI_ICON "..\resource\weasel.ico"
 !define PRODUCTKEY "Software\CreeIME\InputMethod"
 !define UNINSTALLKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\CreeIME"
 !define RUNKEY "Software\Microsoft\Windows\CurrentVersion\Run"
 Var UpgradeFrom
+Var UpgradeGuard
+Var InPlace
+Var BackupRoot
 !define MUI_ABORTWARNING
 BrandingText "Cree IME"
 !define MUI_BGCOLOR "F4F6FA"
+!define MUI_HEADERIMAGE
+!define MUI_HEADERIMAGE_RIGHT
+!define MUI_HEADERIMAGE_BITMAP "cree-header.bmp"
+!define MUI_WELCOMEFINISHPAGE_BITMAP "cree-finish.bmp"
+!define MUI_TEXTCOLOR "253548"
+!define MUI_FINISHPAGE_TITLE "Cree IME 已就绪"
+!define MUI_FINISHPAGE_TEXT "输入法已完成安装、配置部署及服务就绪检查。$\r$\n可使用 Win + Space 选择 Cree IME。$\r$\n如旧应用仍加载旧组件，请重新打开该应用。"
+ShowInstDetails hide
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipLicenseOnUpgrade
 !insertmacro MUI_PAGE_LICENSE "..\LICENSE.txt"
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW ShowProgress
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "SimpChinese"
+
+Function ShowProgress
+  StrCmp $UpgradeFrom "" installing
+  !insertmacro MUI_HEADER_TEXT "正在更新 Cree IME" "保留用户设置、词库与学习记录"
+  Return
+installing:
+  !insertmacro MUI_HEADER_TEXT "正在安装 Cree IME" "安装原生输入组件并部署输入方案"
+FunctionEnd
+
+Function ReleaseUpgradeGuard
+  StrCmp $UpgradeGuard "" guard_done
+  StrCmp $UpgradeGuard "0" guard_done
+  System::Call 'kernel32::CloseHandle(p $UpgradeGuard)'
+  StrCpy $UpgradeGuard "0"
+guard_done:
+FunctionEnd
 
 Function SkipLicenseOnUpgrade
   StrCmp $UpgradeFrom "" show_license
@@ -48,8 +76,12 @@ Function .onInit
   ${EndIf}
   StrCpy $INSTDIR "$PROGRAMFILES64\Cree IME"
   StrCpy $UpgradeFrom ""
+  StrCpy $InPlace "0"
+  StrCpy $UpgradeGuard "0"
+  StrCpy $BackupRoot ""
   SetRegView 64
   ReadRegStr $R0 HKLM "${UNINSTALLKEY}" "DisplayVersion"
+  StrCmp $R0 "V0.15" upgrade_check
   StrCmp $R0 "V0.14" upgrade_check
   StrCmp $R0 "V0.13" upgrade_check
   StrCmp $R0 "V0.12" upgrade_check
@@ -73,10 +105,8 @@ Function .onInit
   ReadRegStr $R0 HKLM "${UNINSTALLKEY}" "UninstallString"
   StrCmp $R0 "" 0 existing
   IfFileExists "$INSTDIR" existing
-  IfSilent allowed
-  MessageBox MB_OKCANCEL|MB_ICONINFORMATION "Cree IME V0.15 测试版，支持 Windows 10/11 x64。可与小狼毫共存。实际打字及 Typora 兼容性尚待验证。建议先备份重要输入法数据。继续安装？" IDOK allowed
-  SetErrorLevel 3
-  Abort
+  ; Fresh installs still require the standard license page (except /S).
+  Goto allowed
 incompatible:
   SetErrorLevel 2
   IfSilent +2
@@ -114,10 +144,30 @@ Section "Cree IME"
   StrCmp $R0 "0" 0 upgrade_failed
   ${StrStr} $R2 $R1 "CreeIMESettings.exe"
   StrCmp $R2 "" 0 upgrade_failed
+  ; Guard also recognized by V0.15 TSF clients during file replacement.
+  System::Call 'kernel32::CreateMutexW(p 0, i 0, w "CreeIMEDeployerExclusiveMutex") p.r9 ?e'
+  Pop $R8
+  ; System plug-in r9 maps to NSIS $9, not $R9.
+  StrCpy $UpgradeGuard $9
+  StrCmp $9 "0" upgrade_failed
+  StrCmp $R8 "183" guard_busy
   ClearErrors
   ExecWait '"$INSTDIR\CreeIMEServer.exe" /quit' $R0
   IfErrors upgrade_failed
   StrCmp $R0 "0" 0 upgrade_failed
+  StrCpy $R7 50
+wait_old_service:
+  nsExec::ExecToStack /TIMEOUT=3000 '"$SYSDIR\tasklist.exe" /FI "IMAGENAME eq CreeIMEServer.exe" /FO CSV /NH'
+  Pop $R0
+  Pop $R1
+  StrCmp $R0 "0" 0 upgrade_failed
+  ${StrStr} $R2 $R1 "CreeIMEServer.exe"
+  StrCmp $R2 "" old_service_stopped
+  IntOp $R7 $R7 - 1
+  StrCmp $R7 0 upgrade_failed
+  Sleep 200
+  Goto wait_old_service
+old_service_stopped:
   IfFileExists "$APPDATA\CreeIME\*.*" 0 backup_done
   CreateDirectory "$LOCALAPPDATA\CreeIME-backups"
   GetTempFileName $R3 "$LOCALAPPDATA\CreeIME-backups"
@@ -132,6 +182,7 @@ Section "Cree IME"
   ${If} $R0 >= 8
     Goto upgrade_failed
   ${EndIf}
+  StrCpy $BackupRoot $R3
   DetailPrint "用户备份：$R3"
 backup_done:
   InitPluginsDir
@@ -140,6 +191,39 @@ backup_done:
   CreateDirectory "$PLUGINSDIR\cree-old-data"
   CopyFiles /SILENT "$INSTDIR\data\custom_phrase.dict.yaml" "$PLUGINSDIR\cree-old-data"
   IfErrors upgrade_failed
+  StrCmp $UpgradeFrom "V0.15" 0 legacy_upgrade
+  ; V0.15 shipped the same GUID/profile and fixed COM paths.
+  SetRegView 64
+  ReadRegStr $R0 HKLM "Software\Classes\CLSID\{E2390AC5-899F-4F8C-9D15-B3F780B6A127}\InprocServer32" ""
+  StrCmp $R0 "$WINDIR\System32\creeime.dll" 0 upgrade_failed
+  SetRegView 32
+  ReadRegStr $R0 HKLM "Software\Classes\CLSID\{E2390AC5-899F-4F8C-9D15-B3F780B6A127}\InprocServer32" ""
+  StrCmp $R0 "$WINDIR\System32\creeime.dll" checked_com32
+  StrCmp $R0 "$WINDIR\SysWOW64\creeime.dll" 0 upgrade_failed
+checked_com32:
+  ${DisableX64FSRedirection}
+  IfFileExists "$WINDIR\System32\creeime.dll" +2
+  Goto in_place_no64
+  ${EnableX64FSRedirection}
+  IfFileExists "$WINDIR\SysWOW64\creeime.dll" 0 upgrade_failed
+  ; Keep the original template baseline across a failed in-place retry.
+  IfFileExists "$INSTDIR\cree-upgrade-baseline\custom_phrase.dict.yaml" baseline_exists
+  ClearErrors
+  CreateDirectory "$INSTDIR\cree-upgrade-baseline"
+  CopyFiles /SILENT "$INSTDIR\data\custom_phrase.dict.yaml" "$INSTDIR\cree-upgrade-baseline"
+  IfErrors upgrade_failed
+baseline_exists:
+  ClearErrors
+  CopyFiles /SILENT "$INSTDIR\cree-upgrade-baseline\custom_phrase.dict.yaml" "$PLUGINSDIR\cree-old-data"
+  IfErrors upgrade_failed
+  StrCpy $InPlace "1"
+  DetailPrint "保留 TSF 配置与 COM 注册"
+  Goto install_new
+in_place_no64:
+  ${EnableX64FSRedirection}
+  Goto upgrade_failed
+legacy_upgrade:
+  Call ReleaseUpgradeGuard
   ClearErrors
   CopyFiles /SILENT "$INSTDIR\uninstall.exe" "$PLUGINSDIR"
   IfErrors upgrade_failed
@@ -159,9 +243,14 @@ native_dll_clear:
   ${EnableX64FSRedirection}
   IfFileExists "$WINDIR\SysWOW64\creeime.dll" upgrade_failed
   Goto install_new
+guard_busy:
+  Call ReleaseUpgradeGuard
+  SetErrorLevel 4
+  IfSilent +2
+  MessageBox MB_OK|MB_ICONINFORMATION "输入法正在部署，请结束当前操作后重试。"
+  Abort
 upgrade_failed:
-  IfFileExists "$INSTDIR\CreeIMEServer.exe" 0 +2
-  Exec '"$INSTDIR\CreeIMEServer.exe"'
+  Call ReleaseUpgradeGuard
   SetErrorLevel 4
   IfSilent +2
   MessageBox MB_OK|MB_ICONSTOP "升级未完成。请关闭相关程序，必要时重启后重试。用户数据保留；若旧版已卸载，可重新安装旧版。"
@@ -170,6 +259,7 @@ install_new:
   DetailPrint "更新程序文件"
   SetOutPath "$INSTDIR"
   SetOverwrite on
+  ClearErrors
   File /oname=LICENSE.txt "..\LICENSE.txt"
   File /oname=LICENSE-librime.txt "..\librime\LICENSE"
   File /oname=README.txt "..\README.md"
@@ -188,18 +278,31 @@ install_new:
   File "stop_service.bat"
   SetOutPath "$INSTDIR\data"
   File /r "cree-data\*.*"
+  IfErrors failed
   SetOutPath "$INSTDIR"
   ; Write a recoverable uninstall entry before registering native components.
   SetRegView 64
   WriteUninstaller "$INSTDIR\uninstall.exe"
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.15 Beta"
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.15"
+  ; Existing ARP version stays old until readiness passes, permitting repair retry.
+  StrCmp $InPlace "1" arp_common
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.16 Beta"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.16"
+arp_common:
   WriteRegStr HKLM "${UNINSTALLKEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
   WriteRegStr HKLM "${UNINSTALLKEY}" "InstallLocation" "$INSTDIR"
   WriteRegDWORD HKLM "${UNINSTALLKEY}" "NoModify" 1
   WriteRegDWORD HKLM "${UNINSTALLKEY}" "NoRepair" 1
+  DetailPrint "验证并更新原生输入组件"
   ClearErrors
+  StrCmp $InPlace "1" 0 register_fresh
+  ExecWait '"$INSTDIR\CreeIMESetup.exe" /upgrade' $R0
+  Goto register_checked
+register_fresh:
   ExecWait '"$INSTDIR\CreeIMESetup.exe" /s' $R0
+register_checked:
+  IfErrors failed
+  StrCmp $R0 "0" 0 failed
+  ExecWait '"$INSTDIR\CreeIMESetup.exe" /check-upgrade' $R0
   IfErrors failed
   StrCmp $R0 "0" 0 failed
   DetailPrint "迁移用户配置及内置模板"
@@ -213,6 +316,7 @@ migrate_check:
   IfErrors failed
   StrCmp $R0 "0" 0 failed
   DetailPrint "正在应用输入方案"
+  Call ReleaseUpgradeGuard
   ClearErrors
   ExecWait '"$INSTDIR\CreeIMEDeployer.exe" /deploy' $R0
   IfErrors failed
@@ -220,23 +324,37 @@ migrate_check:
   IfFileExists "$APPDATA\CreeIME\build\wanxiang.schema.yaml" +2
   Goto failed
   SetRegView 64
-  WriteRegStr HKLM "${RUNKEY}" "CreeIMEServer" '"$INSTDIR\CreeIMEServer.exe"'
+  WriteRegStr HKLM "${RUNKEY}" "CreeIMEServer" '"$INSTDIR\CreeIMEServer.exe" /ensure'
   SetShellVarContext all
   CreateDirectory "$SMPROGRAMS\Cree IME"
-  CreateShortCut "$SMPROGRAMS\Cree IME\Cree IME.lnk" "$INSTDIR\CreeIMEServer.exe"
+  CreateShortCut "$SMPROGRAMS\Cree IME\Cree IME.lnk" "$INSTDIR\CreeIMEServer.exe" "/ensure"
   CreateShortCut "$SMPROGRAMS\Cree IME\Settings.lnk" "$INSTDIR\CreeIMESettings.exe"
   CreateShortCut "$DESKTOP\Cree IME.lnk" "$INSTDIR\CreeIMESettings.exe" "" "$INSTDIR\CreeBrand-v005.ico"
   CreateShortCut "$SMPROGRAMS\Cree IME\Classic Settings.lnk" "$INSTDIR\CreeIMEDeployer.exe"
   CreateShortCut "$SMPROGRAMS\Cree IME\Deploy.lnk" "$INSTDIR\CreeIMEDeployer.exe" "/deploy"
   CreateShortCut "$SMPROGRAMS\Cree IME\Dictionary.lnk" "$INSTDIR\CreeIMEDeployer.exe" "/dict"
   CreateShortCut "$SMPROGRAMS\Cree IME\Uninstall.lnk" "$INSTDIR\uninstall.exe"
-  IfSilent done
-  Exec '"$INSTDIR\CreeIMEServer.exe"'
+  DetailPrint "启动输入服务并验证实际会话"
+  ClearErrors
+  Exec '"$INSTDIR\CreeIMEServer.exe" /ensure'
+  IfErrors failed
+  nsExec::ExecToStack /TIMEOUT=60000 '"$INSTDIR\CreeIMEServer.exe" /ready'
+  Pop $R0
+  Pop $R1
+  StrCmp $R0 "0" 0 failed
+  DetailPrint "输入服务已就绪"
+  SetRegView 64
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.16 Beta"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.16"
+  StrCmp $InPlace "1" 0 done
+  Delete "$INSTDIR\cree-upgrade-baseline\custom_phrase.dict.yaml"
+  RMDir "$INSTDIR\cree-upgrade-baseline"
   Goto done
 failed:
+  Call ReleaseUpgradeGuard
   SetErrorLevel 1
   IfSilent +2
-  MessageBox MB_OK|MB_ICONSTOP "注册或部署失败。请通过系统应用列表中的 Cree IME 卸载项进行清理。"
+  MessageBox MB_OK|MB_ICONSTOP "安装、注册、部署或服务就绪检查失败。用户数据未删除。请关闭输入应用后重试或重新安装；必要时重启。备份：$BackupRoot"
   Abort
 done:
 SectionEnd

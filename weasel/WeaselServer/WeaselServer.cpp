@@ -6,6 +6,7 @@
 #include "resource.h"
 #include "WeaselService.h"
 #include <WeaselIPC.h>
+#include <CreeStartupPolicy.h>
 #include <WeaselUI.h>
 #include <RimeWithWeasel.h>
 #include <WeaselUtility.h>
@@ -89,6 +90,37 @@ int WINAPI _tWinMain(HINSTANCE hInstance,
     return 0;
   }
 
+  if (!wcscmp(L"/ready",lpstrCmdLine)) {
+    const auto until=GetTickCount64()+45000;
+    do {
+      weasel::Client client;
+      if(client.Connect()){
+        client.StartSession();
+        bool ready=false;
+        if(client.QueryStatus()){
+          client.GetResponseData([&](LPWSTR data,DWORD length){
+            ready=CreeReadyStatus(std::wstring(data,wcsnlen_s(data,length)));
+            return true;
+          });
+        }
+        if(ready)return 0;
+      }
+      Sleep(200);
+    }while(GetTickCount64()<until);
+    return 5;
+  }
+  // /ensure is idempotent: never stop an existing instance.
+  const bool ensure=!wcscmp(L"/ensure",lpstrCmdLine);
+  if(ensure){
+    const std::wstring name=L"Local\\CreeIMEEnsure-"+getUsername();
+    HANDLE gate=CreateMutexW(nullptr,FALSE,name.c_str());
+    const DWORD err=GetLastError();
+    if(!gate)return 1;
+    if(err==ERROR_ALREADY_EXISTS){CloseHandle(gate);return 0;}
+    // Keep the mutex handle alive until this independent process exits.
+    weasel::Client client;
+    if(client.Connect())return 0;
+  }
   // command line option /q stops the running server
   bool quit = !wcscmp(L"/q", lpstrCmdLine) || !wcscmp(L"/quit", lpstrCmdLine);
   // restart if already running
@@ -96,6 +128,7 @@ int WINAPI _tWinMain(HINSTANCE hInstance,
     weasel::Client client;
     if (client.Connect())  // try to connect to running server
     {
+      if (ensure) return 0;
       client.ShutdownServer();
       if (quit)
         return 0;
