@@ -710,10 +710,19 @@ bool has_installed() {
 namespace {
 const wchar_t kCreeComKey[]=L"Software\\Classes\\CLSID\\{E2390AC5-899F-4F8C-9D15-B3F780B6A127}\\InprocServer32";
 bool registered_dll(REGSAM view,const std::wstring& sys,const std::wstring& wow){
+  // WeaselSetup targets _WIN32_WINNT=0x0603. Select the alternate view
+  // on the opened key instead of using newer RRF_SUBKEY_WOW* flags.
+  if(view!=KEY_WOW64_32KEY&&view!=KEY_WOW64_64KEY)return false;
+  HKEY key=nullptr;
+  if(RegOpenKeyExW(HKEY_LOCAL_MACHINE,kCreeComKey,0,KEY_QUERY_VALUE|view,&key)!=ERROR_SUCCESS)return false;
   wchar_t value[MAX_PATH]={};DWORD size=sizeof(value);
-  DWORD flags=RRF_RT_REG_SZ|(view==KEY_WOW64_64KEY?RRF_SUBKEY_WOW6464KEY:RRF_SUBKEY_WOW6432KEY);
-  if(RegGetValueW(HKEY_LOCAL_MACHINE,kCreeComKey,nullptr,flags,nullptr,value,&size)!=ERROR_SUCCESS)return false;
-  return !_wcsicmp(value,sys.c_str())||(view==KEY_WOW64_32KEY&&!_wcsicmp(value,wow.c_str()));
+  const LSTATUS result=RegGetValueW(key,nullptr,nullptr,RRF_RT_REG_SZ,nullptr,value,&size);
+  RegCloseKey(key);
+  if(result!=ERROR_SUCCESS||size<sizeof(wchar_t)||size>sizeof(value)||size%sizeof(wchar_t)||value[size/sizeof(wchar_t)-1]!=L'\0')return false;
+  // Reject embedded NULs as well as unexpected or missing paths.
+  const std::wstring actual(value,size/sizeof(wchar_t)-1);
+  if(actual.find(L'\0')!=std::wstring::npos)return false;
+  return !_wcsicmp(actual.c_str(),sys.c_str())||(view==KEY_WOW64_32KEY&&!_wcsicmp(actual.c_str(),wow.c_str()));
 }
 bool upgrade_paths(std::wstring& native,std::wstring& wow){
   wchar_t windows[MAX_PATH]={};

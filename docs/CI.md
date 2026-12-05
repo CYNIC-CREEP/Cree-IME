@@ -152,3 +152,7 @@ The previous VM build e835e44 passed install/uninstall (47290993255) and coexist
 - 图标：修复 V0.11 路径扫描脚本错误拼接导致的实际不可用；优先已知 Cursor/VS Code/JetBrains/Android Studio/Tencent/PowerShell 路径、Toolbox、快捷方式、安装注册表、Windows Terminal 包及 PATH；扫描失败不影响已找到图标，保留手动同名 EXE、重查及本地缓存。规则显示友好应用名与原进程名，wechat.exe/weixin.exe 各自独立，不根据名称断定具体微信版本。未安装、未发现、受权限限制仍可使用通用图标。
 - 部署：保留快速/完整验证机制，完整部署跳过不必要的前置指纹计算。UI显示实际任务阶段（检查、快速/完整部署、验证），原生进度和终态改为同一个不抢焦点的圆角状态窗，停止使用旧 Windows 排队气泡；维护结束、异常退出及成功/失败自动关闭/更新。原生成功为部署器恢复服务的结果，GUI另行核验已编译配置，异常仍以GUI错误为准。无伪造百分比和提速承诺。
 - 测试：新增词库两层完整性、中文真实读音、拼音映射、真实 IPC 排序/符号/表情、独立词库启用与权重、图标脚本执行检查。保留 V0.11→V0.12 原地升级、模型实际续传与加载、官方小狼毫共存及原有回归。实机菜单/焦点、系统 DPI、英文学习、中文长句、真实安装路径、通知时序及 Typora 仍需验收。Windows x64 未签名 Beta，CI 全通过才交付，不把新增测试等同于测试通过。
+
+## V0.16 构建修复（首次运行 47515276368）
+
+Ubuntu 预检、Windows IPC、Vue 与 Rust 均通过；原生 Win32 WeaselSetup 编译在 imesetup.cpp:714 因 RRF_SUBKEY_WOW6464KEY / RRF_SUBKEY_WOW6432KEY 未声明失败（C2065）。改用 RegOpenKeyExW + KEY_WOW64_32KEY/64KEY，再用 RegGetValueW 读取默认 REG_SZ，检查缓冲区及关闭句柄；不改 GUID 或降低路径检查。新增实际 MSVC Win32 /Zs 源文件预检，置于 SDK 准备后、Rust 和 Boost 全量编译之前。Windows 安装、升级、共存仍是交付硬门禁。

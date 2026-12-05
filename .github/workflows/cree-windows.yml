@@ -79,6 +79,9 @@ jobs:
       - name: Check C++ environment and prepare SDKs
         shell: pwsh
         run: ./scripts/ci-prepare-windows.ps1
+      - name: MSVC Win32 installer source precheck (no linking or installation)
+        shell: pwsh
+        run: ./scripts/ci-setup-precheck.ps1
       - name: Compile and run native text transport regression
         shell: pwsh
         run: ./scripts/ci-native-regression.ps1
