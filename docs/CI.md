@@ -156,3 +156,7 @@ The previous VM build e835e44 passed install/uninstall (47290993255) and coexist
 ## V0.16 构建修复（首次运行 47515276368）
 
 Ubuntu 预检、Windows IPC、Vue 与 Rust 均通过；原生 Win32 WeaselSetup 编译在 imesetup.cpp:714 因 RRF_SUBKEY_WOW6464KEY / RRF_SUBKEY_WOW6432KEY 未声明失败（C2065）。改用 RegOpenKeyExW + KEY_WOW64_32KEY/64KEY，再用 RegGetValueW 读取默认 REG_SZ，检查缓冲区及关闭句柄；不改 GUID 或降低路径检查。新增实际 MSVC Win32 /Zs 源文件预检，置于 SDK 准备后、Rust 和 Boost 全量编译之前。Windows 安装、升级、共存仍是交付硬门禁。
+
+## V0.16 安装阶段修复（47518746784）
+
+MSVC 源码预检、原生回归、Vue/Rust、x86/x64 完整构建、NSIS 均成功，首次安装约 5 秒失败（通用码 1），无阶段信息，不能确认唯一根因。审查发现安装注册存在性不应依赖进程内 TSF 查询缓存：校验固定 64 位语言配置注册键、两 COM 视图及两 DLL，实际 TSF 激活仍保留在隔离升级测试。注册表改用 RegQueryValueExW，检查 REG_SZ 类型、大小及终止符。安装阶段细分错误码 31–38，原生校验 11–18，记录阶段及子程序返回值；安装/共存/升级失败输出注册与服务诊断。保留未验证安装包内部 artifact 供故障分析，禁止当正式交付，最终四阶段门禁不变。

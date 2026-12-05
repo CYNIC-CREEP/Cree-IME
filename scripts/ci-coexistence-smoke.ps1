@@ -51,6 +51,19 @@ function Snapshot-Original {
   }
   $a | ConvertTo-Json -Depth 5 -Compress
 }
+function Write-InstallFailure {
+  $stage=Join-Path $dir 'cree-install-stage.log'
+  if(Test-Path -LiteralPath $stage){Get-Content -LiteralPath $stage | Out-Host;Copy-Item -LiteralPath $stage -Destination $log}
+  foreach($v in @([Microsoft.Win32.RegistryView]::Registry32,[Microsoft.Win32.RegistryView]::Registry64)){
+    Write-Host "Cree COM $v : $(Reg-Value "Software\Classes\CLSID\$clsid\InprocServer32" '' $v)"
+  }
+  $profileKey="HKLM:\SOFTWARE\Microsoft\CTF\TIP\$clsid\LanguageProfile\0x00000804\$profile"
+  Write-Host "Cree profile exists: $(Test-Path -LiteralPath $profileKey)"
+  foreach($file in @("$env:WINDIR\System32\creeime.dll","$env:WINDIR\SysWOW64\creeime.dll",(Join-Path $data 'build\wanxiang.schema.yaml'),(Join-Path $data 'build\weasel.yaml'))){Write-Host "$file exists: $(Test-Path -LiteralPath $file)"}
+  Get-Process -Name CreeIMEServer -ErrorAction SilentlyContinue | Select-Object Id,Path | Out-Host
+  $rimeLog=Join-Path $env:TEMP 'rime.cree-ime'
+  if(Test-Path -LiteralPath $rimeLog){Get-ChildItem -LiteralPath $rimeLog -File | Select-Object -First 20 | Copy-Item -Destination $log -ErrorAction SilentlyContinue}
+}
 Start-Transcript -Path (Join-Path $log 'smoke.log')
 try {
   Assert-True (Test-Path -LiteralPath $installer -PathType Leaf) 'Installer artifact exists'
@@ -87,7 +100,7 @@ try {
   $before = Snapshot-Original
   $before | Set-Content (Join-Path $log 'original-before.json')
   # Install the actual beta package without any experimental flag.
-  Invoke-Checked $installer @('/S') 420
+  try { Invoke-Checked $installer @('/S') 420 } catch { Write-InstallFailure; throw }
   Invoke-Checked (Join-Path $dir 'CreeIMEServer.exe') @('/ready') 60
   Assert-True (Test-Path -LiteralPath $uninstallKey) 'Cree uninstall entry'
   Invoke-Checked $installer @('/S') 30 2

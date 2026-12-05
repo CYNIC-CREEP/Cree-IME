@@ -5,6 +5,7 @@
 #include <strsafe.h>
 #include <StringAlgorithm.hpp>
 #include <WeaselConstants.h>
+#include <CreeRegistryValue.h>
 #include <WeaselUtility.h>
 #include "InstallOptionsDlg.h"
 
@@ -716,12 +717,11 @@ bool registered_dll(REGSAM view,const std::wstring& sys,const std::wstring& wow)
   HKEY key=nullptr;
   if(RegOpenKeyExW(HKEY_LOCAL_MACHINE,kCreeComKey,0,KEY_QUERY_VALUE|view,&key)!=ERROR_SUCCESS)return false;
   wchar_t value[MAX_PATH]={};DWORD size=sizeof(value);
-  const LSTATUS result=RegGetValueW(key,nullptr,nullptr,RRF_RT_REG_SZ,nullptr,value,&size);
+  DWORD type=0;
+  const LSTATUS result=RegQueryValueExW(key,nullptr,nullptr,&type,reinterpret_cast<BYTE*>(value),&size);
   RegCloseKey(key);
-  if(result!=ERROR_SUCCESS||size<sizeof(wchar_t)||size>sizeof(value)||size%sizeof(wchar_t)||value[size/sizeof(wchar_t)-1]!=L'\0')return false;
-  // Reject embedded NULs as well as unexpected or missing paths.
-  const std::wstring actual(value,size/sizeof(wchar_t)-1);
-  if(actual.find(L'\0')!=std::wstring::npos)return false;
+  std::wstring actual;
+  if(result!=ERROR_SUCCESS||type!=REG_SZ||!CreeReadRegistryPath(value,size,sizeof(value),actual))return false;
   return !_wcsicmp(actual.c_str(),sys.c_str())||(view==KEY_WOW64_32KEY&&!_wcsicmp(actual.c_str(),wow.c_str()));
 }
 bool upgrade_paths(std::wstring& native,std::wstring& wow){
@@ -733,11 +733,14 @@ bool upgrade_paths(std::wstring& native,std::wstring& wow){
   return registered_dll(KEY_WOW64_64KEY,native,wow)&&registered_dll(KEY_WOW64_32KEY,native,wow);
 }
 bool profile_exists(){
-  CComPtr<ITfInputProcessorProfileMgr> mgr;
-  if(FAILED(mgr.CoCreateInstance(CLSID_TF_InputProcessorProfiles,nullptr,CLSCTX_INPROC_SERVER)))return false;
-  TF_INPUTPROCESSORPROFILE p{};
-  return mgr->GetProfile(TF_PROFILETYPE_INPUTPROCESSOR,0x0804,c_clsidTextService,c_guidProfile,nullptr,&p)==S_OK
-    &&IsEqualGUID(p.clsid,c_clsidTextService)&&IsEqualGUID(p.guidProfile,c_guidProfile);
+  // Registration and activation are distinct. Newly registered profiles can
+  // be absent from the current process's TSF manager cache. Check the exact
+  // persistent 64-bit language profile (also asserted in the smoke tests).
+  const wchar_t path[]=L"Software\\Microsoft\\CTF\\TIP\\{E2390AC5-899F-4F8C-9D15-B3F780B6A127}\\LanguageProfile\\0x00000804\\{A9F405E1-6325-4B2D-87AF-BA2981D4E730}";
+  HKEY key=nullptr;
+  if(RegOpenKeyExW(HKEY_LOCAL_MACHINE,path,0,KEY_QUERY_VALUE|KEY_WOW64_64KEY,&key)!=ERROR_SUCCESS)return false;
+  RegCloseKey(key);
+  return true;
 }
 struct DllReplacement{
   std::wstring dest,staged,backup;
@@ -779,18 +782,22 @@ struct DllReplacement{
 }
 int check_cree_upgrade(){
   std::wstring native,wow;
-  if(!upgrade_paths(native,wow)||!profile_exists())return 1;
+  if(!upgrade_paths(native,wow))return 11;
+  if(!profile_exists())return 12;
   PVOID previous=nullptr;
-  if(!Wow64DisableWow64FsRedirection(&previous))return 1;
+  if(!Wow64DisableWow64FsRedirection(&previous))return 13;
   const DWORD a=GetFileAttributesW(native.c_str()),b=GetFileAttributesW(wow.c_str());
   const bool restored=Wow64RevertWow64FsRedirection(previous)!=FALSE;
-  return restored&&a!=INVALID_FILE_ATTRIBUTES&&b!=INVALID_FILE_ATTRIBUTES&&
-     !(a&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT))&&
-     !(b&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT))?0:1;
+  if(!restored)return 14;
+  if(a==INVALID_FILE_ATTRIBUTES||(a&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT)))return 15;
+  if(b==INVALID_FILE_ATTRIBUTES||(b&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT)))return 16;
+  return 0;
 }
 int upgrade_cree_dlls(){
   std::wstring native,wow;
-  if(!upgrade_paths(native,wow)||!profile_exists())return 1;
+  const int check=check_cree_upgrade();
+  if(check!=0)return check;
+  if(!upgrade_paths(native,wow))return 11;
   wchar_t exe[MAX_PATH]={};
   DWORD n=GetModuleFileNameW(nullptr,exe,MAX_PATH);
   if(!n||n>=MAX_PATH)return 1;
@@ -803,8 +810,9 @@ int upgrade_cree_dlls(){
   if(!ok){const bool rb=b.rollback();const bool ra=a.rollback();recovered=ra&&rb;}
   a.cleanup(ok);b.cleanup(ok);
   const bool restored=Wow64RevertWow64FsRedirection(previous)!=FALSE;
-  if(!recovered||!restored)return 2;
-  return ok&&profile_exists()?0:1;
+  if(!recovered||!restored)return 18;
+  if(!ok)return 17;
+  return check_cree_upgrade();
 }
 int ci_activate_cree_profile(){
   wchar_t actions[16]={},runner[32]={};

@@ -24,6 +24,8 @@ Var UpgradeFrom
 Var UpgradeGuard
 Var InPlace
 Var BackupRoot
+Var InstallStage
+Var ChildResult
 !define MUI_ABORTWARNING
 BrandingText "Cree IME"
 !define MUI_BGCOLOR "F4F6FA"
@@ -50,6 +52,23 @@ Function ShowProgress
   Return
 installing:
   !insertmacro MUI_HEADER_TEXT "正在安装 Cree IME" "安装原生输入组件并部署输入方案"
+FunctionEnd
+
+Function RecordInstallStage
+  ; Only write after extraction creates the fixed application directory.
+  Push $0
+  Push $1
+  IfFileExists "$INSTDIR\CreeIMESetup.exe" 0 stage_log_done
+  ClearErrors
+  FileOpen $0 "$INSTDIR\cree-install-stage.log" a
+  IfErrors stage_log_done
+  FileSeek $0 0 END
+  FileWrite $0 "$InstallStage | result=$ChildResult$\r$\n"
+  FileClose $0
+stage_log_done:
+  Pop $1
+  Pop $0
+  ClearErrors
 FunctionEnd
 
 Function ReleaseUpgradeGuard
@@ -79,6 +98,8 @@ Function .onInit
   StrCpy $InPlace "0"
   StrCpy $UpgradeGuard "0"
   StrCpy $BackupRoot ""
+  StrCpy $InstallStage "init"
+  StrCpy $ChildResult "not-run"
   SetRegView 64
   ReadRegStr $R0 HKLM "${UNINSTALLKEY}" "DisplayVersion"
   StrCmp $R0 "V0.15" upgrade_check
@@ -136,6 +157,7 @@ FunctionEnd
 
 Section "Cree IME"
   StrCmp $UpgradeFrom "" install_new
+  StrCpy $InstallStage "upgrade-stop-and-backup"
   DetailPrint "检查旧版本及运行状态"
   ; Do not force-close a GUI that may be saving user configuration.
   nsExec::ExecToStack '"$SYSDIR\tasklist.exe" /FI "IMAGENAME eq CreeIMESettings.exe" /FO CSV /NH'
@@ -186,12 +208,14 @@ old_service_stopped:
   DetailPrint "用户备份：$R3"
 backup_done:
   InitPluginsDir
+  StrCpy $InstallStage "upgrade-template-baseline"
   DetailPrint "备份原始内置模板"
   ClearErrors
   CreateDirectory "$PLUGINSDIR\cree-old-data"
   CopyFiles /SILENT "$INSTDIR\data\custom_phrase.dict.yaml" "$PLUGINSDIR\cree-old-data"
   IfErrors upgrade_failed
   StrCmp $UpgradeFrom "V0.15" 0 legacy_upgrade
+  StrCpy $InstallStage "upgrade-registration-precheck"
   ; V0.15 shipped the same GUID/profile and fixed COM paths.
   SetRegView 64
   ReadRegStr $R0 HKLM "Software\Classes\CLSID\{E2390AC5-899F-4F8C-9D15-B3F780B6A127}\InprocServer32" ""
@@ -223,6 +247,7 @@ in_place_no64:
   ${EnableX64FSRedirection}
   Goto upgrade_failed
 legacy_upgrade:
+  StrCpy $InstallStage "legacy-uninstall"
   Call ReleaseUpgradeGuard
   ClearErrors
   CopyFiles /SILENT "$INSTDIR\uninstall.exe" "$PLUGINSDIR"
@@ -250,12 +275,15 @@ guard_busy:
   MessageBox MB_OK|MB_ICONINFORMATION "输入法正在部署，请结束当前操作后重试。"
   Abort
 upgrade_failed:
+  StrCpy $ChildResult $R0
+  Call RecordInstallStage
   Call ReleaseUpgradeGuard
   SetErrorLevel 4
   IfSilent +2
   MessageBox MB_OK|MB_ICONSTOP "升级未完成。请关闭相关程序，必要时重启后重试。用户数据保留；若旧版已卸载，可重新安装旧版。"
   Abort
 install_new:
+  StrCpy $InstallStage "extract"
   DetailPrint "更新程序文件"
   SetOutPath "$INSTDIR"
   SetOverwrite on
@@ -282,7 +310,9 @@ install_new:
   SetOutPath "$INSTDIR"
   ; Write a recoverable uninstall entry before registering native components.
   SetRegView 64
+  ClearErrors
   WriteUninstaller "$INSTDIR\uninstall.exe"
+  IfErrors failed
   ; Existing ARP version stays old until readiness passes, permitting repair retry.
   StrCmp $InPlace "1" arp_common
   WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.16 Beta"
@@ -292,8 +322,13 @@ arp_common:
   WriteRegStr HKLM "${UNINSTALLKEY}" "InstallLocation" "$INSTDIR"
   WriteRegDWORD HKLM "${UNINSTALLKEY}" "NoModify" 1
   WriteRegDWORD HKLM "${UNINSTALLKEY}" "NoRepair" 1
+  IfErrors failed
+  StrCpy $InstallStage "native-register-or-replace"
+  StrCpy $ChildResult "start"
+  Call RecordInstallStage
   DetailPrint "验证并更新原生输入组件"
   ClearErrors
+  StrCpy $R0 "launch-error"
   StrCmp $InPlace "1" 0 register_fresh
   ExecWait '"$INSTDIR\CreeIMESetup.exe" /upgrade' $R0
   Goto register_checked
@@ -302,11 +337,24 @@ register_fresh:
 register_checked:
   IfErrors failed
   StrCmp $R0 "0" 0 failed
+  StrCpy $ChildResult $R0
+  Call RecordInstallStage
+  StrCpy $InstallStage "native-registration-check"
+  StrCpy $ChildResult "start"
+  Call RecordInstallStage
+  ClearErrors
+  StrCpy $R0 "launch-error"
   ExecWait '"$INSTDIR\CreeIMESetup.exe" /check-upgrade' $R0
   IfErrors failed
   StrCmp $R0 "0" 0 failed
+  StrCpy $ChildResult $R0
+  Call RecordInstallStage
+  StrCpy $InstallStage "template-migration"
+  StrCpy $ChildResult "start"
+  Call RecordInstallStage
   DetailPrint "迁移用户配置及内置模板"
   ClearErrors
+  StrCpy $R0 "launch-error"
   StrCmp $UpgradeFrom "" migrate_fresh
   ExecWait '"$INSTDIR\CreeIMESettings.exe" --merge-templates "$PLUGINSDIR\cree-old-data\custom_phrase.dict.yaml"' $R0
   Goto migrate_check
@@ -315,13 +363,25 @@ migrate_fresh:
 migrate_check:
   IfErrors failed
   StrCmp $R0 "0" 0 failed
+  StrCpy $ChildResult $R0
+  Call RecordInstallStage
+  StrCpy $InstallStage "deploy"
+  StrCpy $ChildResult "start"
+  Call RecordInstallStage
   DetailPrint "正在应用输入方案"
   Call ReleaseUpgradeGuard
   ClearErrors
+  StrCpy $R0 "launch-error"
   ExecWait '"$INSTDIR\CreeIMEDeployer.exe" /deploy' $R0
   IfErrors failed
   StrCmp $R0 "0" 0 failed
+  StrCpy $ChildResult $R0
+  Call RecordInstallStage
+  StrCpy $InstallStage "deployed-files"
+  StrCpy $R0 "missing-build-file"
   IfFileExists "$APPDATA\CreeIME\build\wanxiang.schema.yaml" +2
+  Goto failed
+  IfFileExists "$APPDATA\CreeIME\build\weasel.yaml" +2
   Goto failed
   SetRegView 64
   WriteRegStr HKLM "${RUNKEY}" "CreeIMEServer" '"$INSTDIR\CreeIMEServer.exe" /ensure'
@@ -334,14 +394,23 @@ migrate_check:
   CreateShortCut "$SMPROGRAMS\Cree IME\Deploy.lnk" "$INSTDIR\CreeIMEDeployer.exe" "/deploy"
   CreateShortCut "$SMPROGRAMS\Cree IME\Dictionary.lnk" "$INSTDIR\CreeIMEDeployer.exe" "/dict"
   CreateShortCut "$SMPROGRAMS\Cree IME\Uninstall.lnk" "$INSTDIR\uninstall.exe"
+  StrCpy $InstallStage "service-launch"
+  StrCpy $ChildResult "start"
+  Call RecordInstallStage
   DetailPrint "启动输入服务并验证实际会话"
   ClearErrors
+  StrCpy $R0 "launch-error"
   Exec '"$INSTDIR\CreeIMEServer.exe" /ensure'
   IfErrors failed
+  StrCpy $InstallStage "service-ready"
+  StrCpy $ChildResult "start"
+  Call RecordInstallStage
   nsExec::ExecToStack /TIMEOUT=60000 '"$INSTDIR\CreeIMEServer.exe" /ready'
   Pop $R0
   Pop $R1
   StrCmp $R0 "0" 0 failed
+  StrCpy $ChildResult $R0
+  Call RecordInstallStage
   DetailPrint "输入服务已就绪"
   SetRegView 64
   WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.16 Beta"
@@ -351,12 +420,32 @@ migrate_check:
   RMDir "$INSTDIR\cree-upgrade-baseline"
   Goto done
 failed:
+  StrCpy $ChildResult $R0
+  Call RecordInstallStage
   Call ReleaseUpgradeGuard
-  SetErrorLevel 1
+  StrCpy $R6 31
+  StrCmp $InstallStage "native-register-or-replace" 0 +2
+  StrCpy $R6 32
+  StrCmp $InstallStage "native-registration-check" 0 +2
+  StrCpy $R6 33
+  StrCmp $InstallStage "template-migration" 0 +2
+  StrCpy $R6 34
+  StrCmp $InstallStage "deploy" 0 +2
+  StrCpy $R6 35
+  StrCmp $InstallStage "deployed-files" 0 +2
+  StrCpy $R6 36
+  StrCmp $InstallStage "service-launch" 0 +2
+  StrCpy $R6 37
+  StrCmp $InstallStage "service-ready" 0 +2
+  StrCpy $R6 38
   IfSilent +2
-  MessageBox MB_OK|MB_ICONSTOP "安装、注册、部署或服务就绪检查失败。用户数据未删除。请关闭输入应用后重试或重新安装；必要时重启。备份：$BackupRoot"
-  Abort
+  MessageBox MB_OK|MB_ICONSTOP "安装失败：$InstallStage ($ChildResult)。用户数据未删除。备份：$BackupRoot"
+  SetErrorLevel $R6
+  Quit
 done:
+  StrCpy $InstallStage "complete"
+  StrCpy $ChildResult "0"
+  Call RecordInstallStage
 SectionEnd
 
 Function un.onInit

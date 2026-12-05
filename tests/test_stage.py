@@ -121,6 +121,11 @@ class Stage(unittest.TestCase):
   self.assertIn('Function un.onInit',n)
   self.assertIn('SetErrorLevel 20',n)
   self.assertIn('/check-upgrade',n); self.assertIn('/ready',n); self.assertIn('/ensure',n)
+  for stage,code in [('native-register-or-replace',32),('native-registration-check',33),('template-migration',34),('deploy',35),('deployed-files',36),('service-launch',37),('service-ready',38)]:
+   self.assertIn('StrCmp $InstallStage "'+stage+'" 0 +2\n  StrCpy $R6 '+str(code),n)
+  self.assertLess(n.index('/check-upgrade'),n.index('--merge-templates'))
+  self.assertLess(n.index('--merge-templates'),n.index('CreeIMEDeployer.exe" /deploy'))
+  self.assertLess(n.index('CreeIMEDeployer.exe" /deploy'),n.index('CreeIMEServer.exe" /ready'))
   self.assertLess(n.index('StrCpy $InPlace "1"'),n.index('legacy_upgrade:'))
   from PIL import Image
   for filename,size in [('cree-header.bmp',(150,57)),('cree-finish.bmp',(164,314))]:

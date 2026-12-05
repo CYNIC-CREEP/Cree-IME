@@ -103,7 +103,7 @@ int WINAPI _tWinMain(HINSTANCE hInstance,
             return true;
           });
         }
-        if(ready)return 0;
+        if(ready){client.Disconnect();return 0;}
       }
       Sleep(200);
     }while(GetTickCount64()<until);

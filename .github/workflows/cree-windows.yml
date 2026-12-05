@@ -29,6 +29,10 @@ jobs:
           sudo apt-get install -y lua5.4
           luac5.4 -p presets/lua/rank.lua
           lua5.4 tests/english_learning_regression.lua
+      - name: Registry path validation regression
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -Iweasel/include tests/registry_value_regression.cpp -o /tmp/cree-registry-test
+          /tmp/cree-registry-test
       - name: Startup readiness status regression
         run: |
           g++ -std=c++17 -Wall -Wextra -Werror -Iweasel/include tests/startup_policy_regression.cpp -o /tmp/cree-startup-test
@@ -138,6 +142,14 @@ jobs:
           $installer = 'weasel/output/archives/Cree-IME-V0.16-Setup.exe'
           if (!(Test-Path $installer -PathType Leaf)) { throw 'Installer missing' }
           Get-FileHash $installer -Algorithm SHA256
+      # Internal diagnostic artifact, never a final release. Preserve compiled input
+      # if the runtime smoke test fails; only the gated artifact is delivered.
+      - uses: actions/upload-artifact@v6
+        with:
+          name: cree-UNVERIFIED-installer-${{ github.sha }}
+          path: weasel/output/archives/Cree-IME-V0.16-Setup.exe
+          if-no-files-found: error
+          retention-days: 3
       - name: Install and uninstall on disposable Windows runner
         shell: pwsh
         run: |

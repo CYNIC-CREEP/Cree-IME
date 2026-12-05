@@ -49,6 +49,7 @@ void ClientImpl::Disconnect() {
   if (_Active())
     EndSession();
   channel.Disconnect();
+  session_id=0;
 }
 
 void ClientImpl::ShutdownServer() {

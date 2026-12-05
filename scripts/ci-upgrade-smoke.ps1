@@ -7,7 +7,11 @@ $key='HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\CreeIME'
 function Run([string]$exe,[int]$want=0){
   $p=Start-Process -FilePath $exe -ArgumentList '/S' -PassThru
   if(!$p.WaitForExit(420000)){$p.Kill($true);throw "Installer timeout: $exe"}
-  if($p.ExitCode -ne $want){throw "$exe exit $($p.ExitCode), expected $want"}
+  if($p.ExitCode -ne $want){
+    $stage=Join-Path $dir 'cree-install-stage.log'
+    if(Test-Path -LiteralPath $stage){Get-Content -LiteralPath $stage | Out-Host}
+    Get-Process -Name CreeIMEServer -ErrorAction SilentlyContinue | Select-Object Id,Path | Out-Host
+    throw "$exe exit $($p.ExitCode), expected $want"}
 }
 Run (Join-Path $root 'upgrade-old/Cree-IME-V0.15-Setup.exe')
 if((Get-ItemProperty $key).DisplayVersion -ne 'V0.15'){throw 'Wrong old version'}
