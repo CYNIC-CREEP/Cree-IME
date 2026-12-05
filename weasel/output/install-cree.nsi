@@ -26,6 +26,9 @@ Var InPlace
 Var BackupRoot
 Var InstallStage
 Var ChildResult
+Var StageDir
+Var PreviousDir
+Var LogDir
 !define MUI_ABORTWARNING
 BrandingText "Cree IME"
 !define MUI_BGCOLOR "F4F6FA"
@@ -58,9 +61,14 @@ Function RecordInstallStage
   ; Only write after extraction creates the fixed application directory.
   Push $0
   Push $1
-  IfFileExists "$INSTDIR\CreeIMESetup.exe" 0 stage_log_done
+  StrCpy $LogDir "$INSTDIR"
+  IfFileExists "$LogDir\CreeIMESetup.exe" stage_log_open
+  StrCpy $LogDir "$PreviousDir"
+  StrCmp $LogDir "" stage_log_done
+  IfFileExists "$LogDir\CreeIMESetup.exe" 0 stage_log_done
+stage_log_open:
   ClearErrors
-  FileOpen $0 "$INSTDIR\cree-install-stage.log" a
+  FileOpen $0 "$LogDir\cree-install-stage.log" a
   IfErrors stage_log_done
   FileSeek $0 0 END
   FileWrite $0 "$InstallStage | result=$ChildResult$\r$\n"
@@ -100,6 +108,8 @@ Function .onInit
   StrCpy $BackupRoot ""
   StrCpy $InstallStage "init"
   StrCpy $ChildResult "not-run"
+  StrCpy $StageDir ""
+  StrCpy $PreviousDir ""
   SetRegView 64
   ReadRegStr $R0 HKLM "${UNINSTALLKEY}" "DisplayVersion"
   StrCmp $R0 "V0.15" upgrade_check
@@ -285,34 +295,171 @@ upgrade_failed:
 install_new:
   StrCpy $InstallStage "extract"
   DetailPrint "更新程序文件"
-  SetOutPath "$INSTDIR"
+  ; Prepare a complete new directory on the same volume BEFORE touching the
+  ; installed program directory. Never overwrite old executable/data files.
+  StrCpy $StageDir "$INSTDIR"
+  StrCmp $InPlace "1" 0 extract_payload
+  ClearErrors
+  StrCpy $R0 "reserve-staging-path"
+  GetTempFileName $StageDir "$PROGRAMFILES64"
+  IfErrors failed
+  StrCmp $StageDir "" failed
+  ClearErrors
+  Delete "$StageDir"
+  IfErrors failed
+  StrCpy $StageDir "$StageDir.cree-staging"
+  IfFileExists "$StageDir" failed
+  ClearErrors
+  CreateDirectory "$StageDir"
+  IfErrors failed
+extract_payload:
+  StrCpy $R0 "create-program-directory"
+  ClearErrors
+  SetOutPath "$StageDir"
+  IfErrors failed
   SetOverwrite on
+  StrCpy $R0 "extract:LICENSE.txt"
   ClearErrors
   File /oname=LICENSE.txt "..\LICENSE.txt"
+  IfErrors failed
+  StrCpy $R0 "extract:LICENSE"
+  ClearErrors
   File /oname=LICENSE-librime.txt "..\librime\LICENSE"
+  IfErrors failed
+  StrCpy $R0 "extract:README.md"
+  ClearErrors
   File /oname=README.txt "..\README.md"
+  IfErrors failed
+  StrCpy $R0 "extract:weasel.dll"
+  ClearErrors
   File "weasel.dll"
+  IfErrors failed
+  StrCpy $R0 "extract:weaselx64.dll"
+  ClearErrors
   File "weaselx64.dll"
+  IfErrors failed
+  StrCpy $R0 "extract:weasel.ime"
+  ClearErrors
   File "weasel.ime"
+  IfErrors failed
+  StrCpy $R0 "extract:weaselx64.ime"
+  ClearErrors
   File "weaselx64.ime"
+  IfErrors failed
+  StrCpy $R0 "extract:WeaselSetup.exe"
+  ClearErrors
   File /oname=CreeIMESetup.exe "WeaselSetup.exe"
+  IfErrors failed
+  StrCpy $R0 "extract:WeaselServer.exe"
+  ClearErrors
   File /oname=CreeIMEServer.exe "WeaselServer.exe"
+  IfErrors failed
+  StrCpy $R0 "extract:WeaselDeployer.exe"
+  ClearErrors
   File /oname=CreeIMEDeployer.exe "WeaselDeployer.exe"
+  IfErrors failed
+  StrCpy $R0 "extract:CreeIMESettings.exe"
+  ClearErrors
   File "CreeIMESettings.exe"
+  IfErrors failed
+  StrCpy $R0 "extract:weasel.ico"
+  ClearErrors
   File /oname=CreeBrand-v005.ico "..\resource\weasel.ico"
+  IfErrors failed
+  StrCpy $R0 "extract:rime.dll"
+  ClearErrors
   File "rime.dll"
+  IfErrors failed
+  StrCpy $R0 "extract:WinSparkle.dll"
+  ClearErrors
   File "WinSparkle.dll"
+  IfErrors failed
+  StrCpy $R0 "extract:start_service.bat"
+  ClearErrors
   File "start_service.bat"
+  IfErrors failed
+  StrCpy $R0 "extract:stop_service.bat"
+  ClearErrors
   File "stop_service.bat"
-  SetOutPath "$INSTDIR\data"
+  IfErrors failed
+  StrCpy $R0 "create-data-directory"
+  ClearErrors
+  SetOutPath "$StageDir\data"
+  IfErrors failed
+  StrCpy $R0 "extract:shared-data"
+  ClearErrors
   File /r "cree-data\*.*"
   IfErrors failed
-  SetOutPath "$INSTDIR"
-  ; Write a recoverable uninstall entry before registering native components.
-  SetRegView 64
+  StrCpy $R0 "write-uninstaller"
   ClearErrors
-  WriteUninstaller "$INSTDIR\uninstall.exe"
+  SetOutPath "$StageDir"
   IfErrors failed
+  WriteUninstaller "$StageDir\uninstall.exe"
+  IfErrors failed
+  StrCmp $InPlace "1" 0 program_ready
+  ; Carry the original template baseline across a failed in-place retry.
+  StrCpy $R0 "stage-original-template-baseline"
+  ClearErrors
+  CreateDirectory "$StageDir\cree-upgrade-baseline"
+  CopyFiles /SILENT "$PLUGINSDIR\cree-old-data\custom_phrase.dict.yaml" "$StageDir\cree-upgrade-baseline"
+  IfErrors failed
+  IfFileExists "$StageDir\cree-upgrade-baseline\custom_phrase.dict.yaml" +2
+  Goto failed
+  ; Leave the installer working directory before renaming either directory.
+  StrCpy $R0 "leave-staging-directory"
+  ClearErrors
+  SetOutPath "$TEMP"
+  IfErrors failed
+  StrCpy $R0 "reserve-previous-path"
+  ClearErrors
+  GetTempFileName $PreviousDir "$PROGRAMFILES64"
+  IfErrors failed
+  StrCmp $PreviousDir "" failed
+  ClearErrors
+  Delete "$PreviousDir"
+  IfErrors failed
+  StrCpy $PreviousDir "$PreviousDir.cree-previous"
+  IfFileExists "$PreviousDir" failed
+  StrCpy $InstallStage "swap-program-directory"
+  StrCpy $ChildResult "staged-payload-ready"
+  Call RecordInstallStage
+  StrCpy $R7 20
+swap_old_retry:
+  StrCpy $R0 "rename-old-program-directory"
+  ClearErrors
+  Rename "$INSTDIR" "$PreviousDir"
+  IfErrors 0 swap_new
+  IntOp $R7 $R7 - 1
+  StrCmp $R7 "0" failed
+  Sleep 250
+  Goto swap_old_retry
+swap_new:
+  StrCpy $R0 "activate-staged-program-directory"
+  ClearErrors
+  Rename "$StageDir" "$INSTDIR"
+  IfErrors swap_rollback
+  StrCpy $StageDir "$INSTDIR"
+  StrCpy $ChildResult "0"
+  Call RecordInstallStage
+  Goto program_ready
+swap_rollback:
+  ; No native registration or DLL replacement has happened yet.
+  ClearErrors
+  Rename "$PreviousDir" "$INSTDIR"
+  IfErrors swap_rollback_failed
+  StrCpy $PreviousDir ""
+  StrCpy $R0 "activate-staged-program-directory; old-directory-restored"
+  Goto failed
+swap_rollback_failed:
+  StrCpy $R0 "activate-staged-program-directory; restore-failed"
+  Goto failed
+program_ready:
+  StrCpy $InstallStage "write-install-metadata"
+  StrCpy $R0 "write-uninstall-registry"
+  ClearErrors
+  SetOutPath "$INSTDIR"
+  IfErrors failed
+  SetRegView 64
   ; Existing ARP version stays old until readiness passes, permitting repair retry.
   StrCmp $InPlace "1" arp_common
   WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.16 Beta"
@@ -412,12 +559,23 @@ migrate_check:
   StrCpy $ChildResult $R0
   Call RecordInstallStage
   DetailPrint "输入服务已就绪"
+  StrCpy $InstallStage "write-install-metadata"
+  StrCpy $R0 "commit-version"
+  ClearErrors
   SetRegView 64
   WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.16 Beta"
+  IfErrors failed
   WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.16"
+  IfErrors failed
   StrCmp $InPlace "1" 0 done
   Delete "$INSTDIR\cree-upgrade-baseline\custom_phrase.dict.yaml"
   RMDir "$INSTDIR\cree-upgrade-baseline"
+  ; Keep the original program tree as a recovery copy, including any unknown
+  ; manually placed files. It is never registered or launched. Remove only
+  ; known old install files after a separate verified maintenance operation.
+  StrCpy $InstallStage "previous-program-backup"
+  StrCpy $ChildResult "$PreviousDir"
+  Call RecordInstallStage
   Goto done
 failed:
   StrCpy $ChildResult $R0
@@ -439,7 +597,7 @@ failed:
   StrCmp $InstallStage "service-ready" 0 +2
   StrCpy $R6 38
   IfSilent +2
-  MessageBox MB_OK|MB_ICONSTOP "安装失败：$InstallStage ($ChildResult)。用户数据未删除。备份：$BackupRoot"
+  MessageBox MB_OK|MB_ICONSTOP "安装失败：$InstallStage ($ChildResult)。用户数据未删除。备份：$BackupRoot。旧程序：$PreviousDir"
   SetErrorLevel $R6
   Quit
 done:

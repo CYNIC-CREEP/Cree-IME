@@ -17,6 +17,8 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+      - name: Check installer staging and rollback structure
+        run: python3 tests/test_installer_upgrade.py
       - name: Check official model metadata before expensive build
         run: python3 scripts/check_model_source.py
       - name: Compile and run portable template caret tests
@@ -65,6 +67,16 @@ jobs:
           submodules: false
           fetch-depth: 2
           persist-credentials: false
+      - name: Check eligibility for exact prior compiled artifact reuse
+        id: reuse
+        shell: pwsh
+        run: |
+          $base='bc8e49f8381e1a11f34f81728963b68ff32c8148'
+          $parent=(git rev-parse HEAD^)
+          $allowed=@('weasel/output/install-cree.nsi','scripts/ci-upgrade-smoke.ps1','tests/test_stage.py','.github/workflows/cree-windows.yml','docs/CI.md','docs/INSTALL_BETA.md','AGENTS.md','scripts/reuse_compiled.py','tests/test_installer_upgrade.py')
+          $changed=@(git diff --name-only $base HEAD 2>$null)
+          $reuse=$env:GITHUB_EVENT_NAME -eq 'push' -and $env:GITHUB_REF -eq 'refs/heads/v0.16-beta' -and $parent -eq $base -and $LASTEXITCODE -eq 0 -and $changed.Count -gt 0 -and @($changed|Where-Object {$_ -cnotin $allowed}).Count -eq 0
+          "enabled=$($reuse.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
       - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
@@ -82,15 +94,26 @@ jobs:
           python tests/test_stage.py
           if ($LASTEXITCODE -ne 0) { throw 'tests failed' }
       - uses: microsoft/setup-msbuild@v2
+        if: steps.reuse.outputs.enabled != 'true'
       - name: Check C++ environment and prepare SDKs
+        if: steps.reuse.outputs.enabled != 'true'
         shell: pwsh
         run: ./scripts/ci-prepare-windows.ps1
       - name: MSVC Win32 installer source precheck (no linking or installation)
+        if: steps.reuse.outputs.enabled != 'true'
         shell: pwsh
         run: ./scripts/ci-setup-precheck.ps1
       - name: Compile and run native text transport regression
+        if: steps.reuse.outputs.enabled != 'true'
         shell: pwsh
         run: ./scripts/ci-native-regression.ps1
+      - uses: actions/download-artifact@v7
+        if: steps.reuse.outputs.enabled == 'true'
+        with:
+          name: cree-ipc-benchmark-bc8e49f8381e1a11f34f81728963b68ff32c8148
+          run-id: 47523809592
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}
       - uses: actions/upload-artifact@v6
         with:
           name: cree-ipc-benchmark-${{ github.sha }}
@@ -101,6 +124,7 @@ jobs:
         with:
           node-version: '22'
       - name: Build Vue settings frontend
+        if: steps.reuse.outputs.enabled != 'true'
         shell: pwsh
         working-directory: settings
         run: |
@@ -109,6 +133,7 @@ jobs:
           npm run build
           if ($LASTEXITCODE -ne 0) { throw 'Vue typecheck/build failed' }
       - name: Build and test Tauri settings
+        if: steps.reuse.outputs.enabled != 'true'
         shell: pwsh
         working-directory: settings/src-tauri
         run: |
@@ -120,6 +145,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Tauri build failed' }
           Copy-Item target/release/cree-ime-settings.exe ../../weasel/output/CreeIMESettings.exe
       - name: Compile Boost and native input method (no installation)
+        if: steps.reuse.outputs.enabled != 'true'
         shell: pwsh
         run: |
           Push-Location weasel
@@ -133,6 +159,21 @@ jobs:
               if (!(Test-Path -LiteralPath $path -PathType Leaf) -or (Get-Item -LiteralPath $path).Length -eq 0) { throw "Missing native product: $path" }
             }
           } finally { Pop-Location }
+      - uses: actions/download-artifact@v7
+        if: steps.reuse.outputs.enabled == 'true'
+        with:
+          name: cree-native-compile-only-bc8e49f8381e1a11f34f81728963b68ff32c8148
+          run-id: 47523809592
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/prior-compiled
+      - name: Verify and restore exact previously compiled binaries
+        if: steps.reuse.outputs.enabled == 'true'
+        shell: pwsh
+        run: |
+          python scripts/reuse_compiled.py "$env:RUNNER_TEMP/prior-compiled" weasel/output
+          if ($LASTEXITCODE -ne 0) { throw 'Artifact verification failed; use workflow_dispatch for full rebuild' }
+          python tests/test_stage.py
+          if ($LASTEXITCODE -ne 0) { throw 'Restored staged data verification failed' }
       - name: Build ordinary Beta installer
         shell: pwsh
         run: |
@@ -309,3 +350,10 @@ jobs:
       - name: Install V0.15 and upgrade in place to V0.16
         shell: pwsh
         run: ./scripts/ci-upgrade-smoke.ps1
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: cree-v016-upgrade-diagnostics
+          path: upgrade-diagnostics/
+          if-no-files-found: warn
+          retention-days: 7

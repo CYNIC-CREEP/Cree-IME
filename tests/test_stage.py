@@ -127,6 +127,12 @@ class Stage(unittest.TestCase):
   self.assertLess(n.index('--merge-templates'),n.index('CreeIMEDeployer.exe" /deploy'))
   self.assertLess(n.index('CreeIMEDeployer.exe" /deploy'),n.index('CreeIMEServer.exe" /ready'))
   self.assertLess(n.index('StrCpy $InPlace "1"'),n.index('legacy_upgrade:'))
+  self.assertLess(n.index('WriteUninstaller "$StageDir\\uninstall.exe"'),n.index('Rename "$INSTDIR" "$PreviousDir"'))
+  self.assertLess(n.index('Rename "$INSTDIR" "$PreviousDir"'),n.index('Rename "$StageDir" "$INSTDIR"'))
+  self.assertLess(n.index('Rename "$StageDir" "$INSTDIR"'),n.index('/upgrade\' $R0'))
+  self.assertIn('Rename "$PreviousDir" "$INSTDIR"',n)
+  self.assertNotIn('RMDir /r "$PreviousDir"',n)
+  self.assertIn('StrCpy $R0 "extract:shared-data"',n)
   from PIL import Image
   for filename,size in [('cree-header.bmp',(150,57)),('cree-finish.bmp',(164,314))]:
    with Image.open(root/'output'/filename) as im: self.assertEqual(im.size,size); self.assertEqual(im.mode,'RGB')

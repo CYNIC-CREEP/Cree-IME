@@ -1,0 +1,34 @@
+"""Static contracts for the actual installer; Windows execution remains mandatory."""
+from pathlib import Path
+import re
+import unittest
+N=(Path(__file__).resolve().parents[1]/"weasel/output/install-cree.nsi").read_text(encoding="utf-8-sig")
+class Installer(unittest.TestCase):
+ def test_payload_before_swap(self):
+    s=N.split("install_new:\n",1)[1].split("program_ready:\n",1)[0]
+    self.assertLess(s.index('WriteUninstaller "$StageDir\\uninstall.exe"'),s.index('Rename "$INSTDIR" "$PreviousDir"'))
+    self.assertLess(s.index('Rename "$INSTDIR" "$PreviousDir"'),s.index('Rename "$StageDir" "$INSTDIR"'))
+    self.assertIn('StrCmp $InPlace "1" 0 extract_payload',s)
+    self.assertIn('StrCmp $InPlace "1" 0 program_ready',s)
+    self.assertIn('SetOutPath "$TEMP"',s)
+    self.assertIn('Rename "$PreviousDir" "$INSTDIR"',s)
+ def test_every_file_checked(self):
+    s=N.split("extract_payload:\n",1)[1].split("program_ready:\n",1)[0]
+    files=re.findall(r'(?m)^  File .+$',s)
+    self.assertGreaterEqual(len(files),15)
+    for line in files:
+      self.assertIn(line+"\n  IfErrors failed",s)
+ def test_user_data_and_rollback(self):
+    self.assertNotIn('RMDir /r "$APPDATA',N)
+    self.assertNotIn('RMDir /r "$PreviousDir"',N)
+    self.assertIn('CopyFiles /SILENT "$PLUGINSDIR\\cree-old-data\\custom_phrase.dict.yaml" "$StageDir\\cree-upgrade-baseline"',N)
+    self.assertIn('StrCpy $R0 "activate-staged-program-directory; old-directory-restored"',N)
+    self.assertIn('StrCpy $R0 "activate-staged-program-directory; restore-failed"',N)
+ def test_native_gate(self):
+    self.assertLess(N.index('program_ready:'),N.index('CreeIMESetup.exe" /upgrade'))
+    self.assertLess(N.index('CreeIMESetup.exe" /upgrade'),N.index('CreeIMESetup.exe" /check-upgrade'))
+    self.assertLess(N.index('CreeIMESetup.exe" /check-upgrade'),N.index('--merge-templates'))
+    self.assertLess(N.index('--merge-templates'),N.index('CreeIMEDeployer.exe" /deploy'))
+    self.assertLess(N.index('CreeIMEDeployer.exe" /deploy'),N.index('CreeIMEServer.exe" /ready'))
+if __name__=="__main__":
+ unittest.main(verbosity=2)

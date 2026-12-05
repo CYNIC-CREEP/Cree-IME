@@ -4,6 +4,9 @@ $root=Split-Path -Parent $PSScriptRoot
 $dir=Join-Path $env:ProgramFiles 'Cree IME'
 $data=Join-Path $env:APPDATA 'CreeIME'
 $key='HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\CreeIME'
+$log=Join-Path $root 'upgrade-diagnostics'
+New-Item -ItemType Directory -Force $log | Out-Null
+Start-Transcript -Path (Join-Path $log 'upgrade.log')
 function Run([string]$exe,[int]$want=0){
   $p=Start-Process -FilePath $exe -ArgumentList '/S' -PassThru
   if(!$p.WaitForExit(420000)){$p.Kill($true);throw "Installer timeout: $exe"}
@@ -13,6 +16,7 @@ function Run([string]$exe,[int]$want=0){
     Get-Process -Name CreeIMEServer -ErrorAction SilentlyContinue | Select-Object Id,Path | Out-Host
     throw "$exe exit $($p.ExitCode), expected $want"}
 }
+try {
 Run (Join-Path $root 'upgrade-old/Cree-IME-V0.15-Setup.exe')
 if((Get-ItemProperty $key).DisplayVersion -ne 'V0.15'){throw 'Wrong old version'}
 $marker=Join-Path $data 'upgrade-test-marker.txt'
@@ -56,6 +60,8 @@ sort: by_weight
 你好	nǐ hǎo	100
 '@ | Set-Content -LiteralPath $personal -Encoding utf8
 $personalHash=(Get-FileHash -LiteralPath $personal).Hash
+$oldProgramSentinel=Join-Path $dir 'ci-manually-placed-file.txt'
+Set-Content -LiteralPath $oldProgramSentinel 'preserve extra program-directory files'
 $phrase=Join-Path $data 'custom_phrase.dict.yaml'
 Copy-Item (Join-Path $dir 'data/custom_phrase.dict.yaml') $phrase -Force
 $lines=Get-Content -LiteralPath $phrase -Encoding utf8
@@ -71,6 +77,15 @@ Write-Host 'V0.15 synthetic IPC baseline'
 if($LASTEXITCODE -ne 0){throw 'Old IPC benchmark failed'}
 Run (Join-Path $root 'upgrade-new/Cree-IME-V0.16-Setup.exe')
 if((Get-ItemProperty $key).DisplayVersion -ne 'V0.16'){throw 'Upgrade version mismatch'}
+$stageLog=Join-Path $dir 'cree-install-stage.log'
+$stageText=Get-Content -LiteralPath $stageLog
+$stageText | Out-Host
+if($stageText -notcontains 'swap-program-directory | result=0'){throw 'Staged program directory activation not verified'}
+$previous=@($stageText | Where-Object {$_ -like 'previous-program-backup | result=*'})
+if($previous.Count -ne 1){throw 'Previous program backup path not recorded'}
+$previousPath=$previous[0].Substring('previous-program-backup | result='.Length)
+if(!(Test-Path -LiteralPath (Join-Path $previousPath 'ci-manually-placed-file.txt'))){throw 'Previous program copy lost extra file'}
+if((Get-Content -LiteralPath (Join-Path $previousPath 'ci-manually-placed-file.txt') -Raw).Trim() -ne 'preserve extra program-directory files'){throw 'Previous program copy changed extra file'}
 if((Get-Content -LiteralPath $marker -Raw).Trim() -ne 'preserve original user data'){throw 'User data not preserved'}
 if((Get-FileHash -LiteralPath $custom).Hash -ne $customHash){throw 'User configuration changed during upgrade'}
 if((Get-FileHash -LiteralPath $personal).Hash -ne $personalHash){throw 'Personal dictionary changed during upgrade'}
@@ -113,3 +128,13 @@ Write-Host 'V0.16 synthetic IPC comparison'
 if($LASTEXITCODE -ne 0){throw 'New IPC benchmark failed'}
 Run (Join-Path $root 'upgrade-new/Cree-IME-V0.16-Setup.exe') 2
 Write-Host 'PASS: V0.15 to V0.16 upgrade, data and backup marker preserved, duplicate install refused'
+
+} finally {
+  $stage=Join-Path $dir 'cree-install-stage.log'
+  if(Test-Path -LiteralPath $stage){Copy-Item -LiteralPath $stage -Destination $log}
+  Get-ChildItem -LiteralPath $env:ProgramFiles -Directory -Filter '*.cree-previous' | ForEach-Object {
+    $stage=Join-Path $_.FullName 'cree-install-stage.log'
+    if(Test-Path -LiteralPath $stage){Copy-Item -LiteralPath $stage -Destination (Join-Path $log ($_.Name+'.log'))}
+  }
+  Stop-Transcript
+}
