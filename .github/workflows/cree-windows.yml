@@ -391,6 +391,10 @@ jobs:
 
   installer-ui:
     needs: native
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [fresh, upgrade]
     runs-on: windows-2022
     timeout-minutes: 40
     steps:
@@ -402,6 +406,7 @@ jobs:
           name: cree-v018-beta-staging-${{ github.sha }}
           path: smoke-input
       - uses: actions/download-artifact@v7
+        if: matrix.scenario == 'upgrade'
         with:
           name: Cree IME V0.17
           run-id: 47535403727
@@ -409,11 +414,11 @@ jobs:
           path: upgrade-old
       - name: Capture actual interactive installer windows
         shell: powershell
-        run: ./scripts/ci-installer-ui.ps1
+        run: ./scripts/ci-installer-ui.ps1 -Scenario '${{ matrix.scenario }}'
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: cree-v018-installer-ui-evidence
+          name: cree-v018-installer-ui-evidence-${{ matrix.scenario }}
           path: installer-ui-evidence/
           if-no-files-found: error
           retention-days: 7

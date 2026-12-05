@@ -1,4 +1,5 @@
 ﻿# Actual installer window captures; never substitute generated mockups.
+param([Parameter(Mandatory=$true)][ValidateSet('fresh','upgrade')][string]$Scenario)
 $ErrorActionPreference='Stop'
 if($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows'){throw 'Disposable hosted Windows runner required'}
 $root=Split-Path -Parent $PSScriptRoot
@@ -128,6 +129,81 @@ $exe=Join-Path $root 'smoke-input/Cree-IME-V0.18-Setup.exe'
 $old=Join-Path $root 'upgrade-old/Cree-IME-V0.17-Setup.exe'
 $dir=Join-Path $env:ProgramFiles 'Cree IME'
 $meta=@()
+$uninstallKey='SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\CreeIME'
+$productKey='Software\CreeIME\InputMethod'
+$clsid='{E2390AC5-899F-4F8C-9D15-B3F780B6A127}'
+$profile='{A9F405E1-6325-4B2D-87AF-BA2981D4E730}'
+function Read-MachineValue([string]$key,[string]$name,[Microsoft.Win32.RegistryView]$view){
+  $base=[Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::LocalMachine,$view)
+  try{
+    $item=$base.OpenSubKey($key)
+    if($null -ne $item){try{return $item.GetValue($name)}finally{$item.Dispose()}}
+  }finally{$base.Dispose()}
+}
+function Get-Residue {
+  $rows=@()
+  if(Test-Path -LiteralPath $dir){$rows+="Program directory still exists: $dir"}
+  foreach($v in @([Microsoft.Win32.RegistryView]::Registry32,[Microsoft.Win32.RegistryView]::Registry64)){
+    foreach($pair in @(@($uninstallKey,'UninstallString'),@($productKey,'WeaselRoot'),@("Software\Classes\CLSID\$clsid\InprocServer32",''))){
+      $value=Read-MachineValue $pair[0] $pair[1] $v
+      if($null -ne $value -and [string]$value -ne ''){$rows+="$v $($pair[0]) $($pair[1])=$value"}
+    }
+  }
+  if(Test-Path -LiteralPath "HKLM:\SOFTWARE\Microsoft\CTF\TIP\$clsid\LanguageProfile\0x00000804\$profile"){$rows+='Cree TSF profile still registered'}
+  foreach($folder in @('System32','SysWOW64')){
+    if(Test-Path -LiteralPath (Join-Path $env:WINDIR ($folder+'\creeime.dll'))){$rows+="Cree DLL remains: $folder"}
+  }
+  foreach($p in @(Get-Process -Name CreeIMEServer,CreeIMESettings -ErrorAction SilentlyContinue)){$rows+="Process remains: $($p.ProcessName) PID=$($p.Id)"}
+  $rows
+}
+function Assert-Clean {
+  $residue=@(Get-Residue)
+  if($residue.Count -ne 0){throw ("Cree installation residue:"+[Environment]::NewLine+($residue -join [Environment]::NewLine))}
+}
+function Assert-Version([string]$expected){
+  $version=Read-MachineValue $uninstallKey 'DisplayVersion' ([Microsoft.Win32.RegistryView]::Registry64)
+  if($version -ne $expected){throw "Unexpected installed version: $version; expected $expected"}
+  if(!(Test-Path -LiteralPath (Join-Path $dir 'CreeIMESetup.exe') -PathType Leaf)){throw 'Missing actual installed native setup'}
+  Write-Host "Verified installed version $version"
+}
+function Run-ActualUninstaller {
+  Assert-Version 'V0.18'
+  $data=Join-Path $env:APPDATA 'CreeIME'
+  $marker=Join-Path $data 'ci-ui-user-data-preservation.txt'
+  if(!(Test-Path -LiteralPath $data -PathType Container)){throw 'Expected deployed user data'}
+  Set-Content -LiteralPath $marker -Value 'preserve UI test user data'
+  $hash=(Get-FileHash -LiteralPath $marker -Algorithm SHA256).Hash
+  # NSIS normally relaunches its real uninstaller from TEMP and exits early.
+  # Copy outside INSTDIR and use _?= LAST, without a leading slash or quotes.
+  $copy=Join-Path $env:RUNNER_TEMP ('cree-ui-uninstall-'+[Guid]::NewGuid().ToString('N')+'.exe')
+  Copy-Item -LiteralPath (Join-Path $dir 'uninstall.exe') -Destination $copy -ErrorAction Stop
+  try{
+    $psi=New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName=$copy
+    $psi.Arguments="/S _?=$dir"
+    $psi.UseShellExecute=$false
+    $psi.WorkingDirectory=$env:RUNNER_TEMP
+    Write-Host "Actual uninstaller arguments: $($psi.Arguments)"
+    $p=[System.Diagnostics.Process]::Start($psi)
+    try{
+      if(!$p.WaitForExit(120000)){throw 'Actual uninstaller timeout'}
+      if($p.ExitCode -ne 0){throw "Actual uninstaller exit $($p.ExitCode)"}
+    }finally{$p.Dispose()}
+    # A zero exit code alone is insufficient. Wait only for observed cleanup,
+    # then fail closed with residue details; never manually delete product data.
+    $deadline=(Get-Date).AddSeconds(30)
+    do{
+      $residue=@(Get-Residue)
+      if($residue.Count -eq 0){break}
+      Start-Sleep -Milliseconds 250
+    }while((Get-Date) -lt $deadline)
+    Assert-Clean
+    if(!(Test-Path -LiteralPath $marker -PathType Leaf) -or (Get-FileHash -LiteralPath $marker -Algorithm SHA256).Hash -ne $hash){throw 'User data marker missing or changed after uninstall'}
+    Write-Host 'PASS: actual uninstaller exit 0, program directory, registry, TSF, DLL and processes cleared; user marker preserved'
+  }finally{
+    if(Test-Path -LiteralPath $copy){Remove-Item -LiteralPath $copy -Force -ErrorAction Continue}
+  }
+}
 function GetInstallerWindows {
   $ids=@(Get-Process -Name 'Cree-IME-V0.18-Setup' -ErrorAction SilentlyContinue|ForEach-Object {$_.Id})
   if($ids.Count){[CreeWindow]::Windows([int[]]$ids)}
@@ -201,23 +277,36 @@ function RunInteractive([bool]$upgrade){
   }while((Get-Date) -lt $until)
   if(!$finished -or $seen.Count -lt 1){throw 'Missing actual progress or finish screenshot'}
   if(!$p.WaitForExit(60000) -or $p.ExitCode -ne 0){throw 'Interactive installation did not finish successfully'}
+  Assert-Version 'V0.18'
 }
 try{
-  if(Test-Path -LiteralPath $dir){throw 'Expected clean disposable runner'}
-  RunInteractive $false
-  $p=Start-Process -FilePath $exe -PassThru
-  $h=FindPage '检测到不支持升级的版本或安装残留' -kind confirmation
-  SavePage $h 'duplicate-install-refused'
-  # Capture may take time; resolve the dialog/button again after the capture.
-  $h=FindPage '检测到不支持升级的版本或安装残留' -kind confirmation
-  Write-Host ("Refusal dialog controls:"+[CreeWindow]::DescribeButtons($h))
-  [CreeWindow]::Confirm($h)
-  if(!$p.WaitForExit(60000) -or $p.ExitCode -ne 2){throw 'Duplicate refusal did not return expected error'}
-  RunSilent (Join-Path $dir 'uninstall.exe')
-  RunSilent $old
-  RunInteractive $true
-  RunSilent (Join-Path $dir 'uninstall.exe')
-  Write-Host 'PASS: actual welcome, license, observed progress, finish, duplicate refusal and upgrade screenshots'
+  Write-Host "Independent installer UI scenario: $Scenario"
+  Assert-Clean
+  if($Scenario -eq 'fresh'){
+    RunInteractive $false
+    $p=Start-Process -FilePath $exe -PassThru
+    $h=FindPage '检测到不支持升级的版本或安装残留' -kind confirmation
+    SavePage $h 'duplicate-install-refused'
+    $h=FindPage '检测到不支持升级的版本或安装残留' -kind confirmation
+    Write-Host ("Refusal dialog controls:"+[CreeWindow]::DescribeButtons($h))
+    [CreeWindow]::Confirm($h)
+    if(!$p.WaitForExit(60000) -or $p.ExitCode -ne 2){throw 'Duplicate refusal did not return expected error'}
+    Assert-Version 'V0.18'
+    Run-ActualUninstaller
+    Write-Host 'PASS: actual fresh welcome, license, observed progress, finish, duplicate refusal and uninstall'
+  }else{
+    RunSilent $old
+    Assert-Version 'V0.17'
+    $data=Join-Path $env:APPDATA 'CreeIME'
+    $marker=Join-Path $data 'ci-ui-upgrade-marker.txt'
+    Set-Content -LiteralPath $marker -Value 'preserve V0.17 user data through upgrade'
+    $hash=(Get-FileHash -LiteralPath $marker -Algorithm SHA256).Hash
+    RunInteractive $true
+    if(!(Test-Path -LiteralPath $marker -PathType Leaf) -or (Get-FileHash -LiteralPath $marker -Algorithm SHA256).Hash -ne $hash){throw 'Upgrade did not preserve V0.17 user marker'}
+    Run-ActualUninstaller
+    if(!(Test-Path -LiteralPath $marker -PathType Leaf) -or (Get-FileHash -LiteralPath $marker -Algorithm SHA256).Hash -ne $hash){throw 'Uninstall did not preserve V0.17 user marker'}
+    Write-Host 'PASS: actual upgrade welcome, observed progress, finish, user data preservation and uninstall'
+  }
 }finally{
   ConvertTo-Json -InputObject $meta -Depth 4|Set-Content -LiteralPath (Join-Path $out 'capture.json') -Encoding UTF8
   Stop-Transcript
