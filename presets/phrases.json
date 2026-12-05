@@ -854,5 +854,885 @@
     "weight": 100,
     "rime_text": "·",
     "status": "最后提出的新增项，未确认已写入本机"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzbigalpha",
+    "value": "Α",
+    "weight": 100,
+    "rime_text": "Α",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzbigbeta",
+    "value": "Β",
+    "weight": 100,
+    "rime_text": "Β",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzbiggamma",
+    "value": "Γ",
+    "weight": 100,
+    "rime_text": "Γ",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzbigepsilon",
+    "value": "Ε",
+    "weight": 100,
+    "rime_text": "Ε",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzbigzeta",
+    "value": "Ζ",
+    "weight": 100,
+    "rime_text": "Ζ",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzbigeta",
+    "value": "Η",
+    "weight": 100,
+    "rime_text": "Η",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzbigtheta",
+    "value": "Θ",
+    "weight": 100,
+    "rime_text": "Θ",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzbigiota",
+    "value": "Ι",
+    "weight": 100,
+    "rime_text": "Ι",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzbigkappa",
+    "value": "Κ",
+    "weight": 100,
+    "rime_text": "Κ",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzbiglambda",
+    "value": "Λ",
+    "weight": 100,
+    "rime_text": "Λ",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzbigmu",
+    "value": "Μ",
+    "weight": 100,
+    "rime_text": "Μ",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzbignu",
+    "value": "Ν",
+    "weight": 100,
+    "rime_text": "Ν",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzbigxi",
+    "value": "Ξ",
+    "weight": 100,
+    "rime_text": "Ξ",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzbigomicron",
+    "value": "Ο",
+    "weight": 100,
+    "rime_text": "Ο",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzbigpi",
+    "value": "Π",
+    "weight": 100,
+    "rime_text": "Π",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzbigrho",
+    "value": "Ρ",
+    "weight": 100,
+    "rime_text": "Ρ",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzbigtau",
+    "value": "Τ",
+    "weight": 100,
+    "rime_text": "Τ",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzbigupsilon",
+    "value": "Υ",
+    "weight": 100,
+    "rime_text": "Υ",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzbigphi",
+    "value": "Φ",
+    "weight": 100,
+    "rime_text": "Φ",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzbigchi",
+    "value": "Χ",
+    "weight": 100,
+    "rime_text": "Χ",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzbigpsi",
+    "value": "Ψ",
+    "weight": 100,
+    "rime_text": "Ψ",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzzeta",
+    "value": "ζ",
+    "weight": 100,
+    "rime_text": "ζ",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzeta",
+    "value": "η",
+    "weight": 100,
+    "rime_text": "η",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zziota",
+    "value": "ι",
+    "weight": 100,
+    "rime_text": "ι",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzkappa",
+    "value": "κ",
+    "weight": 100,
+    "rime_text": "κ",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zznu",
+    "value": "ν",
+    "weight": 100,
+    "rime_text": "ν",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzxi",
+    "value": "ξ",
+    "weight": 100,
+    "rime_text": "ξ",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzomicron",
+    "value": "ο",
+    "weight": 100,
+    "rime_text": "ο",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zztau",
+    "value": "τ",
+    "weight": 100,
+    "rime_text": "τ",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzupsilon",
+    "value": "υ",
+    "weight": 100,
+    "rime_text": "υ",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzchi",
+    "value": "χ",
+    "weight": 100,
+    "rime_text": "χ",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzvarepsilon",
+    "value": "ϵ",
+    "weight": 100,
+    "rime_text": "ϵ",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzvartheta",
+    "value": "ϑ",
+    "weight": 100,
+    "rime_text": "ϑ",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzvarphi",
+    "value": "ϕ",
+    "weight": 100,
+    "rime_text": "ϕ",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzvarrho",
+    "value": "ϱ",
+    "weight": 100,
+    "rime_text": "ϱ",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzvarsigma",
+    "value": "ς",
+    "weight": 100,
+    "rime_text": "ς",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "希腊字母",
+    "code": "zzvarpi",
+    "value": "ϖ",
+    "weight": 100,
+    "rime_text": "ϖ",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "高等数学",
+    "code": "zztherefore",
+    "value": "∴",
+    "weight": 100,
+    "rime_text": "∴",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "高等数学",
+    "code": "zzbecause",
+    "value": "∵",
+    "weight": 100,
+    "rime_text": "∵",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "高等数学",
+    "code": "zzpropto",
+    "value": "∝",
+    "weight": 100,
+    "rime_text": "∝",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "高等数学",
+    "code": "zzequiv",
+    "value": "≡",
+    "weight": 100,
+    "rime_text": "≡",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "高等数学",
+    "code": "zzsim",
+    "value": "∼",
+    "weight": 100,
+    "rime_text": "∼",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "高等数学",
+    "code": "zzcong",
+    "value": "≅",
+    "weight": 100,
+    "rime_text": "≅",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "高等数学",
+    "code": "zzprec",
+    "value": "≺",
+    "weight": 100,
+    "rime_text": "≺",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "高等数学",
+    "code": "zzsucc",
+    "value": "≻",
+    "weight": 100,
+    "rime_text": "≻",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "高等数学",
+    "code": "zzperp",
+    "value": "⊥",
+    "weight": 100,
+    "rime_text": "⊥",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "高等数学",
+    "code": "zzparallel",
+    "value": "∥",
+    "weight": 100,
+    "rime_text": "∥",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "高等数学",
+    "code": "zzangle",
+    "value": "∠",
+    "weight": 100,
+    "rime_text": "∠",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "高等数学",
+    "code": "zzdegree",
+    "value": "°",
+    "weight": 100,
+    "rime_text": "°",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "高等数学",
+    "code": "zzotimes",
+    "value": "⊗",
+    "weight": 100,
+    "rime_text": "⊗",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "高等数学",
+    "code": "zzoplus",
+    "value": "⊕",
+    "weight": 100,
+    "rime_text": "⊕",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "高等数学",
+    "code": "zzcirc",
+    "value": "∘",
+    "weight": 100,
+    "rime_text": "∘",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "高等数学",
+    "code": "zzbullet",
+    "value": "•",
+    "weight": 100,
+    "rime_text": "•",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "高等数学",
+    "code": "zzinfty",
+    "value": "∞",
+    "weight": 100,
+    "rime_text": "∞",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "高等数学",
+    "code": "zznotexists",
+    "value": "∄",
+    "weight": 100,
+    "rime_text": "∄",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "高等数学",
+    "code": "zzsupset",
+    "value": "⊃",
+    "weight": 100,
+    "rime_text": "⊃",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "高等数学",
+    "code": "zzsupseteq",
+    "value": "⊇",
+    "weight": 100,
+    "rime_text": "⊇",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "高等数学",
+    "code": "zzsetminus",
+    "value": "∖",
+    "weight": 100,
+    "rime_text": "∖",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "高等数学",
+    "code": "zzrightarrow",
+    "value": "→",
+    "weight": 100,
+    "rime_text": "→",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "高等数学",
+    "code": "zzleftarrow",
+    "value": "←",
+    "weight": 100,
+    "rime_text": "←",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "高等数学",
+    "code": "zzleftrightarrow",
+    "value": "↔",
+    "weight": 100,
+    "rime_text": "↔",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "高等数学",
+    "code": "zzmapsto",
+    "value": "↦",
+    "weight": 100,
+    "rime_text": "↦",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "高等数学",
+    "code": "zzceilleft",
+    "value": "⌈",
+    "weight": 100,
+    "rime_text": "⌈",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "高等数学",
+    "code": "zzceilright",
+    "value": "⌉",
+    "weight": 100,
+    "rime_text": "⌉",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "高等数学",
+    "code": "zzfloorleft",
+    "value": "⌊",
+    "weight": 100,
+    "rime_text": "⌊",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "高等数学",
+    "code": "zzfloorright",
+    "value": "⌋",
+    "weight": 100,
+    "rime_text": "⌋",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "高等数学",
+    "code": "zzminusplus",
+    "value": "∓",
+    "weight": 100,
+    "rime_text": "∓",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "高等数学",
+    "code": "zztriplebar",
+    "value": "≡",
+    "weight": 100,
+    "rime_text": "≡",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "LaTeX",
+    "code": "ltfracempty",
+    "value": "\\frac{}{}",
+    "weight": 100,
+    "rime_text": "[[\\frac{}{}]]",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "LaTeX",
+    "code": "ltsqrtempty",
+    "value": "\\sqrt{}",
+    "weight": 100,
+    "rime_text": "[[\\sqrt{}]]",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "LaTeX",
+    "code": "lttextempty",
+    "value": "\\text{}",
+    "weight": 100,
+    "rime_text": "[[\\text{}]]",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "LaTeX",
+    "code": "ltboxedempty",
+    "value": "\\boxed{}",
+    "weight": 100,
+    "rime_text": "[[\\boxed{}]]",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "LaTeX",
+    "code": "ltalign",
+    "value": "\\begin{aligned} a &= b \\\\ c &= d \\end{aligned}",
+    "weight": 100,
+    "rime_text": "[[\\begin{aligned} a &= b \\\\ c &= d \\end{aligned}]]",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "LaTeX",
+    "code": "ltcases",
+    "value": "\\begin{cases} x & x>0 \\\\ 0 & x\\leq0 \\end{cases}",
+    "weight": 100,
+    "rime_text": "[[\\begin{cases} x & x>0 \\\\ 0 & x\\leq0 \\end{cases}]]",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "LaTeX",
+    "code": "ltbinom",
+    "value": "\\binom{n}{k}",
+    "weight": 100,
+    "rime_text": "[[\\binom{n}{k}]]",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "LaTeX",
+    "code": "ltvec",
+    "value": "\\vec{v}",
+    "weight": 100,
+    "rime_text": "[[\\vec{v}]]",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "LaTeX",
+    "code": "lthat",
+    "value": "\\hat{x}",
+    "weight": 100,
+    "rime_text": "[[\\hat{x}]]",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "LaTeX",
+    "code": "ltbar",
+    "value": "\\bar{x}",
+    "weight": 100,
+    "rime_text": "[[\\bar{x}]]",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "LaTeX",
+    "code": "ltdot",
+    "value": "\\dot{x}",
+    "weight": 100,
+    "rime_text": "[[\\dot{x}]]",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "LaTeX",
+    "code": "ltnorm",
+    "value": "\\left\\|x\\right\\|",
+    "weight": 100,
+    "rime_text": "[[\\left\\|x\\right\\|]]",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "LaTeX",
+    "code": "ltabs",
+    "value": "\\left|x\\right|",
+    "weight": 100,
+    "rime_text": "[[\\left|x\\right|]]",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "LaTeX",
+    "code": "ltlog",
+    "value": "\\log_{a}x",
+    "weight": 100,
+    "rime_text": "[[\\log_{a}x]]",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "LaTeX",
+    "code": "ltlimsup",
+    "value": "\\limsup_{n\\to\\infty}",
+    "weight": 100,
+    "rime_text": "[[\\limsup_{n\\to\\infty}]]",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "LaTeX",
+    "code": "ltliminf",
+    "value": "\\liminf_{n\\to\\infty}",
+    "weight": 100,
+    "rime_text": "[[\\liminf_{n\\to\\infty}]]",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "代码短语",
+    "code": "zzrustmain",
+    "value": "fn main() {\n    \n}",
+    "weight": 100,
+    "rime_text": "fn main() {\\n    \\n}",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "代码短语",
+    "code": "zzrustlet",
+    "value": "let mut value = 0;",
+    "weight": 100,
+    "rime_text": "let mut value = 0;",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "代码短语",
+    "code": "zzrustvec",
+    "value": "let values = vec![];",
+    "weight": 100,
+    "rime_text": "let values = vec![];",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "代码短语",
+    "code": "zzrustresult",
+    "value": "Result<T, E>",
+    "weight": 100,
+    "rime_text": "Result<T, E>",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "代码短语",
+    "code": "zzrustmatch",
+    "value": "match value {\n    _ => {},\n}",
+    "weight": 100,
+    "rime_text": "match value {\\n    _ => {},\\n}",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "代码短语",
+    "code": "zzrustuse",
+    "value": "use std::collections::HashMap;",
+    "weight": 100,
+    "rime_text": "use std::collections::HashMap;",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "代码短语",
+    "code": "zzcppmain",
+    "value": "int main() {\n    return 0;\n}",
+    "weight": 100,
+    "rime_text": "int main() {\\n    return 0;\\n}",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "代码短语",
+    "code": "zzcppvector",
+    "value": "std::vector<int> values;",
+    "weight": 100,
+    "rime_text": "std::vector<int> values;",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "代码短语",
+    "code": "zzcppcout",
+    "value": "std::cout << value << std::endl;",
+    "weight": 100,
+    "rime_text": "std::cout << value << std::endl;",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "代码短语",
+    "code": "zzcppfor",
+    "value": "for (const auto& item : items) {\n    \n}",
+    "weight": 100,
+    "rime_text": "for (const auto& item : items) {\\n    \\n}",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "代码短语",
+    "code": "zzpydef",
+    "value": "def function():\n    pass",
+    "weight": 100,
+    "rime_text": "def function():\\n    pass",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "代码短语",
+    "code": "zzpyclass",
+    "value": "class Example:\n    pass",
+    "weight": 100,
+    "rime_text": "class Example:\\n    pass",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "代码短语",
+    "code": "zzpytry",
+    "value": "try:\n    pass\nexcept Exception as exc:\n    raise",
+    "weight": 100,
+    "rime_text": "try:\\n    pass\\nexcept Exception as exc:\\n    raise",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "代码短语",
+    "code": "zzpyfor",
+    "value": "for item in items:\n    pass",
+    "weight": 100,
+    "rime_text": "for item in items:\\n    pass",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "代码短语",
+    "code": "zzpywith",
+    "value": "with open(path, 'r', encoding='utf-8') as f:\n    data = f.read()",
+    "weight": 100,
+    "rime_text": "with open(path, 'r', encoding='utf-8') as f:\\n    data = f.read()",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "代码短语",
+    "code": "zzpyasync",
+    "value": "async def main():\n    pass",
+    "weight": 100,
+    "rime_text": "async def main():\\n    pass",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "代码短语",
+    "code": "zzpyimport",
+    "value": "import asyncio",
+    "weight": 100,
+    "rime_text": "import asyncio",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "代码短语",
+    "code": "zzpyvenv",
+    "value": "python -m venv .venv",
+    "weight": 100,
+    "rime_text": "python -m venv .venv",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "代码短语",
+    "code": "zzuv",
+    "value": "uv add ",
+    "weight": 100,
+    "rime_text": "uv add ",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "代码短语",
+    "code": "zzpip",
+    "value": "pip install ",
+    "weight": 100,
+    "rime_text": "pip install ",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "代码短语",
+    "code": "zzcargo",
+    "value": "cargo run",
+    "weight": 100,
+    "rime_text": "cargo run",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "代码短语",
+    "code": "zzcargotest",
+    "value": "cargo test",
+    "weight": 100,
+    "rime_text": "cargo test",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "代码短语",
+    "code": "zzgitstatus",
+    "value": "git status",
+    "weight": 100,
+    "rime_text": "git status",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "代码短语",
+    "code": "zzpytest",
+    "value": "pytest -q",
+    "weight": 100,
+    "rime_text": "pytest -q",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "代码短语",
+    "code": "zzsql",
+    "value": "SELECT * FROM table_name;",
+    "weight": 100,
+    "rime_text": "SELECT * FROM table_name;",
+    "status": "V0.14 新增，实际候选待验收"
+  },
+  {
+    "group": "代码短语",
+    "code": "zzjson",
+    "value": "{\n    \n}",
+    "weight": 100,
+    "rime_text": "{\\n    \\n}",
+    "status": "V0.14 新增，实际候选待验收"
   }
 ]

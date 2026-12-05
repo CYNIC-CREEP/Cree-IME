@@ -7,6 +7,7 @@ import emojiTable from '../../../presets/pinyin_extras.tsv?raw'
 defineProps<{embedded?:boolean}>()
 const q=ref(''),category=ref('全部'),limit=ref(20)
 const entries=[
+ {title:'公式自动光标定位',code:'ltinline · ltblock · ltinlineb · ltblockb · ltfracempty · ltsqrtempty',tip:'TSF 支持时，空公式上屏后将光标放在公式内部；不支持的宿主保留文本及原光标。',group:'公式环境'},
  {title:'加号 +',code:'jia · jiahao',tip:'中文模式直接输入完整拼音，选择 +。键盘 Shift + = 也可。',group:'数学符号'},
  {title:'减号 − / -',code:'jian · jianhao · jianqu',tip:'数学减号 − 和半角连字符 - 均可选。',group:'数学符号'},
  {title:'乘号 ×',code:'cheng · chengyi · chenghao',tip:'直接输入拼音，选择真正的乘号 ×（不是 *）。',group:'数学符号'},

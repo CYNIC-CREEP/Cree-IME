@@ -9,7 +9,8 @@ const MODEL:&str="wanxiang-lts-zh-hans.gram";
 const MODEL_SIZE:u64=382250028;
 const MODEL_SHA:&str="f01ab9c6343840d5e0a65f1397e1150e6d82a4c4521070a5264dfd7d59fe6aa7";
 const MODEL_URL:&str="https://github.com/amzxyz/rime-wanxiang-data/releases/download/LTS/wanxiang-lts-zh-hans.gram";
-const MAX:usize=4*1024*1024;
+const MAX:usize=24*1024*1024;
+const MAX_PACK_TOTAL:usize=300_000;
 fn err(e:impl std::fmt::Display)->String{e.to_string()}
 fn plain(p:&Path,dir:bool)->Result<(),String>{
  let m=fs::symlink_metadata(p).map_err(err)?;
@@ -19,7 +20,7 @@ fn plain(p:&Path,dir:bool)->Result<(),String>{
 }
 fn bounded(p:&Path)->Result<String,String>{
  plain(p,false)?;
- if fs::metadata(p).map_err(err)?.len()>MAX as u64{return Err("词库文件最大 4 MiB".into())}
+ if fs::metadata(p).map_err(err)?.len()>MAX as u64{return Err("词库文件最大 24 MiB".into())}
  let mut s=String::new();fs::File::open(p).map_err(err)?.take((MAX+1) as u64).read_to_string(&mut s).map_err(err)?;
  if s.len()>MAX{return Err("词库文件过大".into())}Ok(s)
 }
@@ -33,7 +34,7 @@ fn syllables(root:&Path)->Result<BTreeSet<String>,String>{
  }Ok(set)
 }
 fn parse(text:&str,valid:&BTreeSet<String>)->Result<(Vec<Word>,usize),String>{
- if text.len()>MAX{return Err("词库最大 4 MiB".into())}
+ if text.len()>MAX{return Err("词库最大 24 MiB".into())}
  let mut map=BTreeMap::new();let mut duplicates=0;
  for (i,l) in text.trim_start_matches('\u{feff}').lines().enumerate(){
    let l=l.trim_end_matches('\r');if l.trim().is_empty()||l.starts_with('#'){continue}
@@ -48,7 +49,7 @@ fn parse(text:&str,valid:&BTreeSet<String>)->Result<(Vec<Word>,usize),String>{
    let code=code.join(" ");let key=(word.to_owned(),code.clone());
    if map.contains_key(&key){duplicates+=1;continue}
    map.insert(key,Word{word:word.into(),code,weight});
-   if map.len()>20000{return Err("最多 20000 条个人词汇".into())}
+   if map.len()>120000{return Err("最多 120000 条个人词汇".into())}
  }Ok((map.into_values().collect(),duplicates))
 }
 fn read_words(root:&Path,user:&Path)->Result<Vec<Word>,String>{
@@ -61,7 +62,7 @@ fn read_words(root:&Path,user:&Path)->Result<Vec<Word>,String>{
 fn body(rows:&[Word])->String{rows.iter().map(|r|format!("{}\t{}\t{}\n",r.word,r.code,r.weight)).collect()}
 fn write_words(user:&Path,rows:&[Word])->Result<(),String>{
  plain(user,true)?;let p=user.join(PERSONAL);
- let data=format!("{HEADER}{}",body(rows));if data.len()>MAX||rows.len()>20000{return Err("个人词库超出限制".into())}
+ let data=format!("{HEADER}{}",body(rows));if data.len()>MAX||rows.len()>120000{return Err("个人词库超出限制".into())}
  if p.exists(){
    let old=bounded(&p)?;let mut b=tempfile::Builder::new().prefix("cree_personal.").suffix(".bak").tempfile_in(user).map_err(err)?;
    b.write_all(old.as_bytes()).map_err(err)?;b.as_file().sync_all().map_err(err)?;b.keep().map_err(err)?;
@@ -101,7 +102,7 @@ fn merge(text:&str)->Result<ImportResult,String>{
  Ok(ImportResult{added,duplicates,total:rows.len(),converted:0,ambiguous:0,examples:Vec::new()})
 }
 fn external_rows(text:&str)->Result<String,String>{
- if text.len()>MAX{return Err("词库最大 4 MiB".into())}
+ if text.len()>MAX{return Err("词库最大 24 MiB".into())}
  let normalized=text.trim_start_matches('\u{feff}').replace("\r\n","\n");
  let first=normalized.lines().find(|l|!l.trim().is_empty()&&!l.trim_start().starts_with('#')).unwrap_or("");
  if first.trim()!="---"{return Ok(normalized)}
@@ -142,7 +143,7 @@ fn prepare_import(text:&str,root:&Path)->Result<(String,usize,usize,Vec<String>)
  let source=external_rows(text)?;
  let valid=syllables(root)?;
  // Preserve existing valid tone-marked TSV/YAML data without rewriting it.
- if parse(&source,&valid).is_ok(){return Ok((source,0,0,Vec::new()))}
+ if !source.starts_with("# SCEL:") && parse(&source,&valid).is_ok(){return Ok((source,0,0,Vec::new()))}
  let mut readings:BTreeMap<char,Vec<(String,u64)>>=BTreeMap::new();
  for l in BufReader::new(fs::File::open(root.join("data/dicts/zi.dict.yaml")).map_err(err)?).lines(){
    let l=l.map_err(err)?;if l.starts_with('#'){continue}
@@ -181,7 +182,7 @@ pub fn inspect_import(text:String)->Result<ImportResult,String>{
  let (rows,mut duplicates)=parse(&prepared,&syllables(&r)?)?;
  let old=read_words(&r,&u)?;let keys:BTreeSet<_>=old.iter().map(|w|(&w.word,&w.code)).collect();
  let added=rows.iter().filter(|w|!keys.contains(&(&w.word,&w.code))).count();duplicates+=rows.len()-added;
- if old.len()+added>20000{return Err("超出个人词库 20000 条上限".into())}
+ if old.len()+added>120000{return Err("超出个人词库 120000 条上限".into())}
  Ok(ImportResult{added,duplicates,total:old.len()+added,converted,ambiguous,examples})
 }
 #[tauri::command]
@@ -198,7 +199,17 @@ pub fn remove_word(word:String,code:String)->Result<(),String>{
 }
 #[tauri::command]
 pub async fn read_import()->Result<Option<String>,String>{
- #[cfg(windows)] {let f=rfd::AsyncFileDialog::new().add_filter("UTF-8 词库", &["tsv","txt","yaml","yml"]).pick_file().await;f.map(|x|bounded(x.path())).transpose()}
+ #[cfg(windows)] {let f=rfd::AsyncFileDialog::new().add_filter("词库", &["scel","tsv","txt","yaml","yml"]).pick_file().await;
+ let Some(f)=f else{return Ok(None)};
+ let path=f.path().to_path_buf();
+ tauri::async_runtime::spawn_blocking(move||{
+  if path.extension().and_then(|s|s.to_str()).is_some_and(|s|s.eq_ignore_ascii_case("scel")){
+   plain(&path,false)?;
+   let mut raw=Vec::new();fs::File::open(&path).map_err(err)?.take((MAX+1) as u64).read_to_end(&mut raw).map_err(err)?;
+   if raw.len()>MAX{return Err("SCEL 文件超过 24 MiB".into())}
+   Ok(Some(crate::scel::decode(&raw)?))
+  }else{bounded(&path).map(Some)}
+ }).await.map_err(err)?}
  #[cfg(not(windows))] {Err("此平台暂不支持".into())}
 }
 #[tauri::command]
@@ -516,7 +527,7 @@ pub async fn ci_model_test()->Result<(),String>{
 // replaced file, so an interrupted update cannot split metadata from active data.
 const PACKS:&str="cree_imported.dict.yaml";
 const PACK_HEADER:&str="---\nname: cree_imported\nversion: \"1\"\nsort: by_weight\n...\n";
-const PACK_LIMIT:u64=12*1024*1024;
+const PACK_LIMIT:u64=96*1024*1024;
 #[derive(Clone,Serialize,Deserialize)]
 struct ImportPack{id:u32,name:String,enabled:bool,priority:u32,words:Vec<Word>}
 #[derive(Serialize)]
@@ -540,7 +551,7 @@ fn load_packs(user:&Path,root:&Path)->Result<Vec<ImportPack>,String>{
    total+=pack.words.len();
    parse(&body(&pack.words),&valid)?;
  }
- if packs.len()>20||total>20000{return Err("导入词库超出限制".into())}
+ if packs.len()>20||total>MAX_PACK_TOTAL{return Err("导入词库超出限制".into())}
  Ok(packs)
 }
 fn effective_packs(packs:&[ImportPack])->Vec<Word>{
@@ -556,11 +567,11 @@ fn effective_packs(packs:&[ImportPack])->Vec<Word>{
 }
 fn save_packs(user:&Path,packs:&[ImportPack])->Result<(),String>{
  plain(user,true)?;
- if packs.len()>20||packs.iter().map(|p|p.words.len()).sum::<usize>()>20000{return Err("最多 20 个词库，共 20000 条".into())}
+ if packs.len()>20||packs.iter().map(|p|p.words.len()).sum::<usize>()>MAX_PACK_TOTAL{return Err("最多 20 个词库，共 300000 条".into())}
  let mut s=String::from(PACK_HEADER);
  s.push_str(&body(&effective_packs(packs)));
  for p in packs{s.push_str("# cree-pack:");s.push_str(&serde_json::to_string(p).map_err(err)?);s.push('\n');}
- if s.len() as u64>PACK_LIMIT{return Err("导入词库超过 12 MiB".into())}
+ if s.len() as u64>PACK_LIMIT{return Err("导入词库超过 96 MiB".into())}
  let target=user.join(PACKS);
  if target.exists(){
    plain(&target,false)?;
@@ -583,7 +594,7 @@ pub async fn inspect_pack(text:String)->Result<ImportResult,String>{
    let(words,duplicates)=parse(&prepared,&syllables(&r)?)?;
    let packs=load_packs(&u,&r)?;
    let total=packs.iter().map(|p|p.words.len()).sum::<usize>()+words.len();
-   if total>20000||packs.len()>=20{return Err("最多 20 个独立词库，共 20000 条".into())}
+   if total>MAX_PACK_TOTAL||packs.len()>=20{return Err("最多 20 个独立词库，共 300000 条".into())}
    Ok(ImportResult{added:words.len(),duplicates,total,converted,ambiguous,examples})
  }).await.map_err(err)?
 }
@@ -632,4 +643,105 @@ pub fn ci_pack_test()->Result<(),String>{
  packs[0].enabled=false;save_packs(temp.path(),&packs)?;
  if !effective_packs(&load_packs(temp.path(),&r)?).is_empty(){return Err("禁用词库失败".into())}
  Ok(())
+}
+
+// V0.14: read-only paged search over the complete physical dictionary.
+#[derive(Serialize)]
+pub struct SearchPage{rows:Vec<Vec<String>>,total:usize}
+fn search_file(path:&Path,query:&str,offset:usize)->Result<SearchPage,String>{
+ if fs::metadata(path).map_err(err)?.len()>512*1024*1024{return Err("词库超过检索安全上限".into())}
+ let q=query.to_lowercase();let mut data=false;let mut total=0;let mut rows=Vec::new();
+ for l in BufReader::new(fs::File::open(path).map_err(err)?).lines(){
+  let l=l.map_err(err)?;
+  if !data{data=l.trim()=="...";continue}
+  if l.trim().is_empty()||l.trim_start().starts_with('#')||!l.contains('\t'){continue}
+  if !l.to_lowercase().contains(&q){continue}
+  if total>=offset&&rows.len()<100{rows.push(l.split('\t').take(6).map(|v|v.chars().take(400).collect()).collect())}
+  total+=1;
+ }
+ Ok(SearchPage{rows,total})
+}
+#[tauri::command]
+pub async fn search_dictionary(name:String,query:String,offset:usize)->Result<SearchPage,String>{
+ if query.len()>256{return Err("搜索内容过长".into())}
+ tauri::async_runtime::spawn_blocking(move||{let(p,_)=dictionary_path(&name)?;search_file(&p,&query,offset)}).await.map_err(err)?
+}
+#[derive(Serialize)]
+pub struct WordPage{rows:Vec<Word>,total:usize}
+#[tauri::command]
+pub async fn search_pack(id:u32,query:String,offset:usize)->Result<WordPage,String>{
+ tauri::async_runtime::spawn_blocking(move||{let(r,u)=platform::paths()?;let mut packs=load_packs(&u,&r)?;
+ let p=packs.iter_mut().find(|p|p.id==id).ok_or("词库不存在")?;
+ if query.len()>256{return Err("搜索内容过长".into())}let q=query.to_lowercase();let mut total=0;let mut rows=Vec::new();
+ for w in &p.words{if w.word.contains(&q)||w.code.to_lowercase().contains(&q){if total>=offset&&rows.len()<100{rows.push(w.clone())}total+=1;}}
+ Ok(WordPage{rows,total})}).await.map_err(err)?
+}
+#[tauri::command]
+pub async fn edit_word(id:Option<u32>,old_word:String,old_code:String,word:String,code:String,weight:u32,remove:bool)->Result<(),String>{
+ tauri::async_runtime::spawn_blocking(move||{
+ let _lock=WRITE_LOCK.lock().map_err(err)?;let(r,u)=platform::paths()?;
+ let replacement=if remove{None}else{let text=format!("{word}\t{code}\t{weight}");if word.contains(['\n','\r','\t'])||code.contains(['\n','\r','\t']){return Err("词条格式无效".into())}let mut rows=parse(&text,&syllables(&r)?)?.0;if rows.len()!=1{return Err("词条无效".into())}rows.pop()};
+ fn edit(rows:&mut Vec<Word>,old_word:&str,old_code:&str,replacement:Option<Word>)->Result<(),String>{
+  let i=rows.iter().position(|w|w.word==old_word&&w.code==old_code).ok_or("原词条不存在，请刷新")?;
+  if let Some(w)=replacement{if rows.iter().enumerate().any(|(j,x)|j!=i&&x.word==w.word&&x.code==w.code){return Err("目标词条已存在".into())}rows[i]=w}else{rows.remove(i);}
+  Ok(())
+ }
+ if let Some(id)=id{let mut packs=load_packs(&u,&r)?;let p=packs.iter_mut().find(|p|p.id==id).ok_or("词库不存在")?;edit(&mut p.words,&old_word,&old_code,replacement)?;save_packs(&u,&packs)}
+ else{let mut rows=read_words(&r,&u)?;edit(&mut rows,&old_word,&old_code,replacement)?;write_words(&u,&rows)}
+ }).await.map_err(err)?
+}
+#[derive(Serialize)]
+pub struct ConflictReport{duplicate_keys:usize,weight_conflicts:usize,examples:Vec<String>}
+#[tauri::command]
+pub async fn dictionary_conflicts()->Result<ConflictReport,String>{
+ tauri::async_runtime::spawn_blocking(||{let(r,u)=platform::paths()?;let packs=load_packs(&u,&r)?;
+ let mut keys:BTreeMap<(String,String),Vec<(String,u32)>>=BTreeMap::new();
+ for w in read_words(&r,&u)?{keys.entry((w.word,w.code)).or_default().push(("个人词库".into(),w.weight));}
+ for p in packs.iter().filter(|p|p.enabled){for w in &p.words{keys.entry((w.word.clone(),w.code.clone())).or_default().push((p.name.clone(),w.weight.saturating_mul(p.priority).min(100000)));}}
+ let mut duplicate_keys=0;let mut weight_conflicts=0;let mut examples=Vec::new();
+ for ((word,code),sources) in keys{if sources.len()>1{duplicate_keys+=1;if sources.iter().any(|s|s.1!=sources[0].1){weight_conflicts+=1;}if examples.len()<50{examples.push(format!("{word} · {code} · {}",sources.iter().map(|(n,w)|format!("{n} ({w})")).collect::<Vec<_>>().join(" / ")));}}}
+ Ok(ConflictReport{duplicate_keys,weight_conflicts,examples})}).await.map_err(err)?
+}
+#[tauri::command]
+pub async fn rename_pack(id:u32,name:String)->Result<(),String>{
+ tauri::async_runtime::spawn_blocking(move||{let _lock=WRITE_LOCK.lock().map_err(err)?;let(r,u)=platform::paths()?;let mut packs=load_packs(&u,&r)?;
+ let name=name.trim();if name.is_empty()||name.chars().count()>60||name.chars().any(char::is_control)||packs.iter().any(|p|p.id!=id&&p.name==name){return Err("名称无效或已存在".into())}
+ packs.iter_mut().find(|p|p.id==id).ok_or("词库不存在")?.name=name.into();save_packs(&u,&packs)}).await.map_err(err)?
+}
+#[tauri::command]
+pub async fn export_pack(id:u32)->Result<bool,String>{
+ #[cfg(windows)] {
+ let(r,u)=platform::paths()?;let packs=load_packs(&u,&r)?;let p=packs.iter().find(|p|p.id==id).ok_or("词库不存在")?;
+ let data=body(&p.words);let Some(f)=rfd::AsyncFileDialog::new().set_file_name(format!("cree-pack-{id}.tsv")).add_filter("TSV",&["tsv"]).save_file().await else{return Ok(false)};
+ let mut out=fs::OpenOptions::new().write(true).create_new(true).open(f.path()).map_err(err)?;out.write_all(data.as_bytes()).map_err(err)?;Ok(true)
+ }
+ #[cfg(not(windows))] {let _=id;Err("此平台暂不支持".into())}
+}
+#[tauri::command]
+pub async fn backup_vocab()->Result<bool,String>{
+ #[cfg(windows)] {
+ let Some(folder)=rfd::AsyncFileDialog::new().pick_folder().await else{return Ok(false)};
+ let dest=folder.path().to_path_buf();
+ tauri::async_runtime::spawn_blocking(move||{
+ let _lock=WRITE_LOCK.lock().map_err(err)?;let(r,u)=platform::paths()?;plain(&dest,true)?;
+ let packs=load_packs(&u,&r)?;let words=read_words(&r,&u)?;
+ let dir=tempfile::Builder::new().prefix("Cree-vocab-").tempdir_in(&dest).map_err(err)?;
+ fs::write(dir.path().join("personal.tsv"),body(&words)).map_err(err)?;
+ for p in &packs{fs::write(dir.path().join(format!("pack-{}.tsv",p.id)),body(&p.words)).map_err(err)?;}
+ fs::write(dir.path().join("packs.json"),serde_json::to_vec_pretty(&pack_infos(&packs)).map_err(err)?).map_err(err)?;
+ let _=dir.keep();Ok(true)
+ }).await.map_err(err)?
+ }
+ #[cfg(not(windows))] {Err("此平台暂不支持".into())}
+}
+
+#[cfg(test)]
+mod v014_tests{
+ use super::*;
+ #[test]fn full_search_pagination(){let mut t=tempfile::NamedTempFile::new().unwrap();writeln!(t,"---\nname: demo\n...").unwrap();for i in 0..205{writeln!(t,"你好{i}\tni hao\t100").unwrap();}
+ let p=search_file(t.path(),"ni hao",100).unwrap();assert_eq!(p.total,205);assert_eq!(p.rows.len(),100);assert_eq!(p.rows[0][0],"你好100");
+ let p=search_file(t.path(),"ni hao",200).unwrap();assert_eq!(p.rows.len(),5);}
+ #[test]fn large_pack_dedup(){let word=Word{word:"你好".into(),code:"nǐ hǎo".into(),weight:100};
+ let packs=vec![ImportPack{id:1,name:"A".into(),enabled:true,priority:1,words:vec![word.clone()]},ImportPack{id:2,name:"B".into(),enabled:true,priority:3,words:vec![word]}];
+ let rows=effective_packs(&packs);assert_eq!(rows.len(),1);assert_eq!(rows[0].weight,300);}
 }

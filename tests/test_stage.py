@@ -6,7 +6,7 @@ from stage_data import read, records, digest, OUT, BASE, PRESETS
 class Stage(unittest.TestCase):
  def test_manifest(self):
   manifest=json.loads((OUT/'cree-manifest.json').read_text(encoding='utf-8-sig')); actual={f.relative_to(OUT).as_posix():digest(f) for f in OUT.rglob('*') if f.is_file() and f.name!='cree-manifest.json'}
-  self.assertEqual(actual,manifest['files']); self.assertEqual(manifest['phrase_count'],107)
+  self.assertEqual(actual,manifest['files']); self.assertEqual(manifest['phrase_count'],len(records(PRESETS/'custom_phrase.append.txt')))
  def test_runtime_assets(self):
   for folder in ('dicts','lua','opencc'):
    for f in (BASE/folder).rglob('*'):
@@ -39,6 +39,7 @@ class Stage(unittest.TestCase):
   print('Actual ranking data:',m)
  def test_professional(self):
   obj=json.loads((OUT/'cree-professional.json').read_text(encoding='utf-8'))
+  self.assertGreaterEqual(obj['curated'],230)
   self.assertGreater(obj['added'],0)
   self.assertEqual(obj['curated'],obj['added']+obj['skipped'])
   self.assertIn('cree_professional',read(OUT/'wanxiang.dict.yaml')['import_tables'])
@@ -46,7 +47,7 @@ class Stage(unittest.TestCase):
   self.assertEqual(len(records(OUT/'cree_professional.dict.yaml')),obj['added'])
  def test_phrases(self):
   rows=records(OUT/'custom_phrase.dict.yaml'); old=records(BASE/'custom_phrase.dict.yaml'); new=records(PRESETS/'custom_phrase.append.txt')
-  self.assertEqual(len(new),107); self.assertEqual(len(rows),len(old)+107)
+  self.assertEqual(len(new),217); self.assertEqual(len(rows),len(old)+len(new))
   self.assertEqual(rows,old+new); self.assertEqual(len({tuple(x[:2]) for x in rows}),len(rows))
   self.assertEqual(new,[[x['rime_text'],x['code'],str(x['weight'])] for x in json.loads((PRESETS/'phrases.json').read_text(encoding='utf-8-sig'))])
  def test_all_presets(self):
@@ -114,7 +115,7 @@ class Stage(unittest.TestCase):
   self.assertIn('CreeIMENamedPipe',(root/'include/WeaselIPC.h').read_text(encoding='utf-8-sig'))
   n=(root/'output/install-cree.nsi').read_text(encoding='utf-8-sig')
   self.assertNotIn('/CREE-TEST',n)
-  self.assertIn('Cree-IME-V0.13-Setup.exe',n)
+  self.assertIn('Cree-IME-V0.14-Setup.exe',n)
   self.assertIn('File "CreeIMESettings.exe"',n)
   self.assertIn('IfFileExists "$INSTDIR" existing',n)
   self.assertIn('Function un.onInit',n)

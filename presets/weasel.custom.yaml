@@ -73,3 +73,9 @@ patch:
   "app_options/wechat.exe/ascii_mode": false
   "app_options/weixin.exe/ascii_mode": false
   "app_options/notepad.exe/ascii_mode": false
+
+  # Terminal hosts may not expose stable inline composition ranges.
+  "app_options/cmd.exe/inline_preedit": false
+  "app_options/powershell.exe/inline_preedit": false
+  "app_options/pwsh.exe/inline_preedit": false
+  "app_options/windowsterminal.exe/inline_preedit": false

@@ -1,3 +1,7 @@
+# 当前 CI — V0.14
+
+Windows 三阶段工作流保持不变，V0.13 运行 47473010043 作为升级测试基线，最终 artifact Cree IME V0.14；新构建结果待确认。新增 Rust SCEL/词库单元测试、C++ 光标偏移及 IPC 模板检查。不可将测试新增等同于通过。
+
 # 当前 CI — V0.13
 
 沿用 .github/workflows/cree-windows.yml；push main 后运行 Windows 构建与隔离安装测试、V0.12→V0.13 升级、官方 Weasel 共存测试。最终 artifact 为 Cree IME V0.13，安装器 Cree-IME-V0.13-Setup.exe。基线 V0.12 artifact 取自成功运行 47465814357。更新 artifact 上传/下载动作以消除旧 Node 20 运行时警告；新工作流结果待查，不能预先标记通过。

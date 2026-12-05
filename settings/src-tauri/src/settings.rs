@@ -430,7 +430,7 @@ fn verify_deployed(user:&Path)->Result<(),String>{
         for (k,v) in patch{
             let Some(key)=k.as_str() else {continue};
             let tracked=match name{
-                "weasel"=>matches!(key,"style/horizontal"|"style/font_point"|"style/font_face"|"style/layout/corner_radius"|"style/label_font_face"|"style/comment_font_face"|"style/label_font_point"|"style/comment_font_point"|"style/layout/round_corner"|"style/layout/candidate_spacing"|"style/layout/margin_x"|"style/layout/margin_y"|"style/layout/shadow_radius"|"global_ascii"|"cree_english_completion"|"app_options/typora.exe/inline_preedit") || (key.starts_with("app_options/")&&key.ends_with("/ascii_mode")),
+                "weasel"=>matches!(key,"style/horizontal"|"style/font_point"|"style/font_face"|"style/layout/corner_radius"|"style/label_font_face"|"style/comment_font_face"|"style/label_font_point"|"style/comment_font_point"|"style/layout/round_corner"|"style/layout/candidate_spacing"|"style/layout/margin_x"|"style/layout/margin_y"|"style/layout/shadow_radius"|"global_ascii"|"cree_english_completion"|"app_options/typora.exe/inline_preedit") || (key.starts_with("app_options/")&&(key.ends_with("/ascii_mode")||key.ends_with("/inline_preedit"))),
                 "wanxiang"=>matches!(key,"translator/enable_user_dict"|"translator/contextual_suggestions"|"cree_rank/chinese"|"cree_extras/emoji"|"cree_extras/kaomoji"|"cree_extras/count"),
                 "wanxiang_english"=>matches!(key,"cree_rank/high_frequency"|"cree_rank/common_only"),
                 _=>matches!(key,"menu/page_size"|"ascii_composer/switch_key/Shift_L"|"ascii_composer/switch_key/Shift_R")
@@ -526,4 +526,42 @@ pub fn ci_disable_english()->Result<(),String>{
  set_input_option("english_completion".into(),Value::Bool(false))?;
  run_deploy(false)?;
  Ok(())
+}
+
+#[tauri::command]
+pub fn add_v014_templates()->Result<usize,String>{
+ let _lock=WRITE_LOCK.lock().map_err(err)?;
+ let(r,u)=platform::paths()?;
+ let source=phrase_source(&r,&u)?;
+ let mut output=source.clone();let mut count=0;
+ let current=phrase_rows(&source);
+ let shared=fs::read_to_string(r.join("data/custom_phrase.dict.yaml")).map_err(err)?;
+ let new_codes:std::collections::BTreeSet<&str>=include_str!("../../../presets/v014-template-codes.txt").lines().collect();
+ for row in phrase_rows(&shared){
+  if !new_codes.contains(row.code.as_str())||current.iter().any(|x|x.code==row.code){continue}
+  let weight=row.weight.parse::<u32>().unwrap_or(100);
+  let catalog:serde_json::Value=serde_json::from_str(include_str!("../../../presets/phrases.json")).map_err(err)?;
+  let group=catalog.as_array().and_then(|rows|rows.iter().find(|p|p["code"].as_str()==Some(row.code.as_str()))).and_then(|p|p["group"].as_str()).unwrap_or("自定义模板");
+  output=edit_dictionary(&output,"","",&row.code,&row.rime_text,weight,group,false)?;count+=1;
+ }
+ if count==0{return Ok(0)}
+ let path=u.join("custom_phrase.dict.yaml");
+ let mut backup=tempfile::Builder::new().prefix("custom_phrase.dict.").suffix(".bak").tempfile_in(&u).map_err(err)?;
+ backup.write_all(source.as_bytes()).map_err(err)?;backup.as_file().sync_all().map_err(err)?;backup.keep().map_err(err)?;
+ let mut tmp=tempfile::NamedTempFile::new_in(&u).map_err(err)?;
+ tmp.write_all(output.as_bytes()).map_err(err)?;tmp.as_file().sync_all().map_err(err)?;tmp.persist(path).map_err(err)?;
+ Ok(count)
+}
+
+#[tauri::command]
+pub fn app_preedit(name:String)->Result<String,String>{
+ let name=app_name(&name)?;let(r,u)=platform::paths()?;let key=format!("app_options/{name}/inline_preedit");
+ let value=patch_value(&u.join("weasel.custom.yaml"),&key)?.and_then(|v|v.as_bool()).or_else(||yaml(&r.join("data/weasel.yaml")).ok().and_then(|w|w["app_options"][name.as_str()]["inline_preedit"].as_bool()));
+ Ok(match value{Some(true)=>"inline",Some(false)=>"external",None=>"default"}.into())
+}
+#[tauri::command]
+pub fn set_app_preedit(name:String,mode:String)->Result<(),String>{
+ let name=app_name(&name)?;let(_,u)=platform::paths()?;
+ let value=match mode.as_str(){"inline"=>Value::Bool(true),"external"=>Value::Bool(false),"default"=>Value::Null,_=>return Err("未知预编辑模式".into())};
+ safe_patch(&u,"weasel.custom.yaml",&format!("app_options/{name}/inline_preedit"),value)
 }

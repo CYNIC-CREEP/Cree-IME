@@ -3,6 +3,7 @@
 #include "EditSession.h"
 #include "ResponseParser.h"
 #include "CandidateList.h"
+#include <CreeTemplateCaret.h>
 
 /* Start Composition */
 class CStartCompositionEditSession : public CEditSession {
@@ -377,6 +378,42 @@ BOOL WeaselTSF::_InsertText(com_ptr<ITfContext> pContext,
   return TRUE;
 }
 
+// Best-effort caret positioning after EndComposition, in the same write cookie.
+static void CreePlaceTemplateCaret(TfEditCookie ec, ITfContext* ctx,
+                                    ITfRange* inserted, const std::wstring& text) {
+  const LONG back=CreeTemplateCaretBack(text);
+  if (!back || !inserted || !ctx) return;
+  // Terminals may not expose a reliable editable range; never synthesize keys.
+  wchar_t image[MAX_PATH]={};
+  GetModuleFileNameW(NULL,image,MAX_PATH);
+  const wchar_t* name=wcsrchr(image,L'\\');
+  name=name?name+1:image;
+  if (!_wcsicmp(name,L"WindowsTerminal.exe")||!_wcsicmp(name,L"conhost.exe")||
+      !_wcsicmp(name,L"OpenConsole.exe")||!_wcsicmp(name,L"cmd.exe")||
+      !_wcsicmp(name,L"powershell.exe")||!_wcsicmp(name,L"pwsh.exe")) return;
+  // Do not move outside the actual committed range if a host rewrote the text.
+  wchar_t actual[64]={};
+  ULONG count=0;
+  if (FAILED(inserted->GetText(ec,0,actual,64,&count))) return;
+  std::wstring observed(actual,count);
+  const LONG observedBack=CreeTemplateCaretBack(observed);
+  if (!observedBack || (observed!=text &&
+      !(text==L"$\n\n$"&&observed==L"$\r\n\r\n$") &&
+      !(text==L"\\[\n\n\\]"&&observed==L"\\[\r\n\r\n\\]"))) return;
+  com_ptr<ITfRange> caret;
+  if (FAILED(inserted->Clone(&caret))||!caret) return;
+  if (FAILED(caret->Collapse(ec,TF_ANCHOR_END))) return;
+  LONG moved=0;
+  if (FAILED(caret->ShiftStart(ec,-observedBack,&moved,NULL))||moved!=-observedBack) return;
+  if (FAILED(caret->Collapse(ec,TF_ANCHOR_START))) return;
+  TF_SELECTION selection{};
+  selection.range=caret;
+  selection.style.ase=TF_AE_NONE;
+  selection.style.fInterimChar=FALSE;
+  if (FAILED(ctx->SetSelection(ec,1,&selection)))
+    OutputDebugStringW(L"Cree IME: host refused template caret; text retained\n");
+}
+
 // The outer write edit session already owns the context lock. Do not request
 // nested asynchronous edit sessions for start/insert/end of the same response.
 HRESULT WeaselTSF::_ApplyEditResponse(TfEditCookie ec, com_ptr<ITfContext> ctx,
@@ -393,12 +430,15 @@ HRESULT WeaselTSF::_ApplyEditResponse(TfEditCookie ec, com_ptr<ITfContext> ctx,
   HRESULT hr = S_OK;
   _committed = FALSE;
   if (!commit.empty()) {
+    com_ptr<ITfRange> templateRange;
+    const bool moveCaret=!status.composing && CreeTemplateCaretBack(commit)!=0;
     if (_IsComposing()) {
       auto composition = _pComposition;
       CInsertTextEditSession insert(this, ctx, composition, commit);
       hr = insert.DoEditSession(ec);
       if (SUCCEEDED(hr)) {
         _committed = TRUE;
+        if (moveCaret) composition->GetRange(&templateRange);
         CEndCompositionEditSession finish(this, ctx, composition, FALSE);
         hr = finish.DoEditSession(ec);
         _cand->EndUI();
@@ -413,6 +453,7 @@ HRESULT WeaselTSF::_ApplyEditResponse(TfEditCookie ec, com_ptr<ITfContext> ctx,
                                          static_cast<LONG>(commit.size()), &range);
         if (SUCCEEDED(hr)) {
           _committed = TRUE;
+          if (moveCaret && range) range->Clone(&templateRange);
           if (range && SUCCEEDED(range->Collapse(ec, TF_ANCHOR_END))) {
             TF_SELECTION selection{};
             selection.range = range;
@@ -427,6 +468,7 @@ HRESULT WeaselTSF::_ApplyEditResponse(TfEditCookie ec, com_ptr<ITfContext> ctx,
       OutputDebugStringW(L"Cree IME: commit/end edit failed\n");
       return hr; // no duplicate insertion on failure
     }
+    if (moveCaret && templateRange) CreePlaceTemplateCaret(ec,ctx,templateRange,commit);
   }
   if (_status.composing && !_IsComposing()) {
     CStartCompositionEditSession start(this, ctx,

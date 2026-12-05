@@ -9,11 +9,18 @@
 #include <cstring>
 #include <stdexcept>
 #include <WeaselIPC.h>
+#include <CreeTemplateCaret.h>
 
 static void require(bool ok,const char* label) {
   if (!ok) throw std::runtime_error(label);
 }
 static void text_tests() {
+  require(CreeTemplateCaretBack(L"$")==1,"Inline math caret");
+  require(CreeTemplateCaretBack(L"$\n\n$")==3,"Block math caret");
+  require(CreeTemplateCaretBack(L"\\(\\)")==2,"Bracket math caret");
+  require(CreeTemplateCaretBack(L"\\[\r\n\r\n\\]")==4,"CRLF math caret");
+  require(CreeTemplateCaretBack(L"\\frac{}{}")==3,"Empty fraction caret");
+  require(CreeTemplateCaretBack(L"普通文本")==0,"Normal commit unchanged");
   const std::wstring examples[]={L"$$",L"$$\n\n$$",L"\\(\\)",L"\\[\n\n\\]",L"\\frac{a}{b}",L"\\n\\t\\",L"中文·\t\U0001F642"};
   for(const auto& x:examples) {
     require(unescape_string(escape_string(x))==x,"wide escape roundtrip");
@@ -86,6 +93,8 @@ static void ipc_tests(bool completion=true){
     return true;
   };
   require(candidate("nihao",L"你好"),"Initial Chinese session: nihao");
+  require(candidate("zzbiggamma",L"Γ"),"Expanded Greek alphabet");
+  require(candidate("zzrustlet",L"let mut value = 0;"),"Rust template");
   require(ordered("t",{L"他",L"她",L"它"}),"Single-initial high-frequency order t");
   require(candidate("n",L"你"),"Single-initial n");
   require(candidate("w",L"我"),"Single-initial w");

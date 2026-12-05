@@ -124,3 +124,117 @@
 语义覆盖率	yǔ yì fù gài lǜ
 检索冗余	jiǎn suǒ rǒng yú
 多目标检索	duō mù biāo jiǎn suǒ
+所有权	suǒ yǒu quán
+借用检查器	jiè yòng jiǎn chá qì
+生命周期参数	shēng mìng zhōu qī cān shù
+可变借用	kě biàn jiè yòng
+不可变借用	bù kě biàn jiè yòng
+智能指针	zhì néng zhǐ zhēn
+引用计数	yǐn yòng jì shù
+零成本抽象	líng chéng běn chōu xiàng
+模式匹配	mó shì pǐ pèi
+特征对象	tè zhēng duì xiàng
+类型擦除	lèi xíng cā chú
+泛型约束	fàn xíng yuē shù
+关联类型	guān lián lèi xíng
+移动语义	yí dòng yǔ yì
+右值引用	yòu zhí yǐn yòng
+左值引用	zuǒ zhí yǐn yòng
+完美转发	wán měi zhuǎn fā
+虚函数表	xū hán shù biǎo
+模板实例化	mú bǎn shí lì huà
+常量表达式	cháng liàng biǎo dá shì
+内存对齐	nèi cún duì qí
+资源获取即初始化	zī yuán huò qǔ jí chū shǐ huà
+栈展开	zhàn zhǎn kāi
+对象切片	duì xiàng qiē piàn
+未定义行为	wèi dìng yì xíng wéi
+编译期求值	biān yì qī qiú zhí
+动态链接库	dòng tài liàn jiē kù
+静态链接库	jìng tài liàn jiē kù
+头文件保护	tóu wén jiàn bǎo hù
+生成器表达式	shēng chéng qì biǎo dá shì
+列表推导式	liè biǎo tuī dǎo shì
+字典推导式	zì diǎn tuī dǎo shì
+上下文管理器	shàng xià wén guǎn lǐ qì
+装饰器模式	zhuāng shì qì mó shì
+协程调度	xié chéng diào dù
+事件循环	shì jiàn xún huán
+全局解释器锁	quán jú jiě shì qì suǒ
+类型注解	lèi xíng zhù jiě
+描述符协议	miáo shù fú xié yì
+元类编程	yuán lèi biān chéng
+可迭代对象	kě dié dài duì xiàng
+迭代器协议	dié dài qì xié yì
+依赖解析	yī lài jiě xī
+包管理器	bāo guǎn lǐ qì
+断点调试	duàn diǎn diào shì
+异步迭代器	yì bù dié dài qì
+自回归模型	zì huí guī mó xíng
+扩散模型	kuò sàn mó xíng
+推理缓存	tuī lǐ huǎn cún
+键值缓存	jiàn zhí huǎn cún
+混合专家模型	hùn hé zhuān jiā mó xíng
+专家路由	zhuān jiā lù yóu
+推测解码	tuī cè jiě mǎ
+束搜索	shù sōu suǒ
+温度采样	wēn dù cǎi yàng
+核采样	hé cǎi yàng
+检索重排序	jiǎn suǒ chóng pái xù
+知识图谱检索	zhī shí tú pǔ jiǎn suǒ
+向量索引	xiàng liàng suǒ yǐn
+语义相似度	yǔ yì xiāng sì dù
+倒排文件索引	dào pái wén jiàn suǒ yǐn
+乘积量化	chéng jī liàng huà
+检索增强智能体	jiǎn suǒ zēng qiáng zhì néng tǐ
+工具调用协议	gōng jù diào yòng xié yì
+结构化输出	jié gòu huà shū chū
+并行工具调用	bìng xíng gōng jù diào yòng
+智能体记忆	zhì néng tǐ jì yì
+提示词注入	tí shì cí zhù rù
+上下文工程	shàng xià wén gōng chéng
+上下文预算	shàng xià wén yù suàn
+长上下文推理	cháng shàng xià wén tuī lǐ
+低精度推理	dī jīng dù tuī lǐ
+模型剪枝	mó xíng jiǎn zhī
+参数冻结	cān shù dòng jié
+对比学习	duì bǐ xué xí
+掩码语言模型	yǎn mǎ yǔ yán mó xíng
+多模态对齐	duō mó tài duì qí
+视觉编码器	shì jué biān mǎ qì
+对齐训练	duì qí xùn liàn
+偏好优化	piān hào yōu huà
+奖励模型	jiǎng lì mó xíng
+梯度检查点	tī dù jiǎn chá diǎn
+学习率调度	xué xí lǜ diào dù
+批处理推理	pī chǔ lǐ tuī lǐ
+秩分解	zhì fēn jiě
+正交投影	zhèng jiāo tóu yǐng
+谱分解	pǔ fēn jiě
+广义逆矩阵	guǎng yì nì jǔ zhèn
+雅可比矩阵	yǎ kě bǐ jǔ zhèn
+海森矩阵	hǎi sēn jǔ zhèn
+梯度下降法	tī dù xià jiàng fǎ
+共轭梯度法	gòng è tī dù fǎ
+最小二乘估计	zuì xiǎo èr chéng gū jì
+置信区间	zhì xìn qū jiān
+假设检验	jiǎ shè jiǎn yàn
+似然比检验	sì rán bǐ jiǎn yàn
+中心极限定理	zhōng xīn jí xiàn dìng lǐ
+大数定律	dà shù dìng lǜ
+概率密度函数	gài lǜ mì dù hán shù
+联合概率分布	lián hé gài lǜ fēn bù
+边缘概率分布	biān yuán gài lǜ fēn bù
+条件概率分布	tiáo jiàn gài lǜ fēn bù
+测度空间	cè dù kōng jiān
+完备度量空间	wán bèi dù liàng kōng jiān
+紧致性	jǐn zhì xìng
+一致连续	yī zhì lián xù
+傅里叶变换	fù lǐ yè biàn huàn
+拉普拉斯变换	lā pǔ lā sī biàn huàn
+常微分方程	cháng wēi fēn fāng chéng
+偏微分方程	piān wēi fēn fāng chéng
+边界条件	biān jiè tiáo jiàn
+初值问题	chū zhí wèn tí
+有限差分法	yǒu xiàn chā fēn fǎ
+有限元方法	yǒu xiàn yuán fāng fǎ

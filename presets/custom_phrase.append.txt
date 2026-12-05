@@ -125,3 +125,113 @@ $$\n\n$$	ltblock	100
 # ===== 符号 =====
 ·	zzdot	100
 ·	jiangehao	100
+Α	zzbigalpha	100
+Β	zzbigbeta	100
+Γ	zzbiggamma	100
+Ε	zzbigepsilon	100
+Ζ	zzbigzeta	100
+Η	zzbigeta	100
+Θ	zzbigtheta	100
+Ι	zzbigiota	100
+Κ	zzbigkappa	100
+Λ	zzbiglambda	100
+Μ	zzbigmu	100
+Ν	zzbignu	100
+Ξ	zzbigxi	100
+Ο	zzbigomicron	100
+Π	zzbigpi	100
+Ρ	zzbigrho	100
+Τ	zzbigtau	100
+Υ	zzbigupsilon	100
+Φ	zzbigphi	100
+Χ	zzbigchi	100
+Ψ	zzbigpsi	100
+ζ	zzzeta	100
+η	zzeta	100
+ι	zziota	100
+κ	zzkappa	100
+ν	zznu	100
+ξ	zzxi	100
+ο	zzomicron	100
+τ	zztau	100
+υ	zzupsilon	100
+χ	zzchi	100
+ϵ	zzvarepsilon	100
+ϑ	zzvartheta	100
+ϕ	zzvarphi	100
+ϱ	zzvarrho	100
+ς	zzvarsigma	100
+ϖ	zzvarpi	100
+∴	zztherefore	100
+∵	zzbecause	100
+∝	zzpropto	100
+≡	zzequiv	100
+∼	zzsim	100
+≅	zzcong	100
+≺	zzprec	100
+≻	zzsucc	100
+⊥	zzperp	100
+∥	zzparallel	100
+∠	zzangle	100
+°	zzdegree	100
+⊗	zzotimes	100
+⊕	zzoplus	100
+∘	zzcirc	100
+•	zzbullet	100
+∞	zzinfty	100
+∄	zznotexists	100
+⊃	zzsupset	100
+⊇	zzsupseteq	100
+∖	zzsetminus	100
+→	zzrightarrow	100
+←	zzleftarrow	100
+↔	zzleftrightarrow	100
+↦	zzmapsto	100
+⌈	zzceilleft	100
+⌉	zzceilright	100
+⌊	zzfloorleft	100
+⌋	zzfloorright	100
+∓	zzminusplus	100
+≡	zztriplebar	100
+[[\frac{}{}]]	ltfracempty	100
+[[\sqrt{}]]	ltsqrtempty	100
+[[\text{}]]	lttextempty	100
+[[\boxed{}]]	ltboxedempty	100
+[[\begin{aligned} a &= b \\ c &= d \end{aligned}]]	ltalign	100
+[[\begin{cases} x & x>0 \\ 0 & x\leq0 \end{cases}]]	ltcases	100
+[[\binom{n}{k}]]	ltbinom	100
+[[\vec{v}]]	ltvec	100
+[[\hat{x}]]	lthat	100
+[[\bar{x}]]	ltbar	100
+[[\dot{x}]]	ltdot	100
+[[\left\|x\right\|]]	ltnorm	100
+[[\left|x\right|]]	ltabs	100
+[[\log_{a}x]]	ltlog	100
+[[\limsup_{n\to\infty}]]	ltlimsup	100
+[[\liminf_{n\to\infty}]]	ltliminf	100
+fn main() {\n    \n}	zzrustmain	100
+let mut value = 0;	zzrustlet	100
+let values = vec![];	zzrustvec	100
+Result<T, E>	zzrustresult	100
+match value {\n    _ => {},\n}	zzrustmatch	100
+use std::collections::HashMap;	zzrustuse	100
+int main() {\n    return 0;\n}	zzcppmain	100
+std::vector<int> values;	zzcppvector	100
+std::cout << value << std::endl;	zzcppcout	100
+for (const auto& item : items) {\n    \n}	zzcppfor	100
+def function():\n    pass	zzpydef	100
+class Example:\n    pass	zzpyclass	100
+try:\n    pass\nexcept Exception as exc:\n    raise	zzpytry	100
+for item in items:\n    pass	zzpyfor	100
+with open(path, 'r', encoding='utf-8') as f:\n    data = f.read()	zzpywith	100
+async def main():\n    pass	zzpyasync	100
+import asyncio	zzpyimport	100
+python -m venv .venv	zzpyvenv	100
+uv add 	zzuv	100
+pip install 	zzpip	100
+cargo run	zzcargo	100
+cargo test	zzcargotest	100
+git status	zzgitstatus	100
+pytest -q	zzpytest	100
+SELECT * FROM table_name;	zzsql	100
+{\n    \n}	zzjson	100

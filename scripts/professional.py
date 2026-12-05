@@ -24,7 +24,7 @@ def build(data, source):
         if not all(s in syllables for s in code.split()):
             skipped.append(word); continue
         out.append(f'{word}\t{code}\t100')
-    header='---\nname: cree_professional\nversion: "0.0.8"\nsort: by_weight\n...\n'
+    header='---\nname: cree_professional\nversion: "0.0.14"\nsort: by_weight\n...\n'
     (data/'cree_professional.dict.yaml').write_text(header+'\n'.join(out)+'\n',encoding='utf-8')
     (data/'cree-professional.json').write_text(json.dumps({'curated':len(seen),'added':len(out),'skipped':len(skipped),'terms':out},ensure_ascii=False),encoding='utf-8')
     assert out, 'No new professional terms; check the corpus'

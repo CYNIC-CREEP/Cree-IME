@@ -68,3 +68,6 @@ button:focus:not(:focus-visible){outline:none}aside nav button:focus-visible,.co
 .phrase-center .page{max-width:none}
 .phrase-center .embedded-actions{justify-content:flex-end;margin-bottom:12px}
 @media(max-width:520px){.setting>.cree-select,.setting>.segment,.setting>.range-control{flex-basis:min(100%,var(--setting-control-width));width:min(100%,var(--setting-control-width))}.setting>.segment button{font-size:12px}}
+
+/* V0.14 lexicon workspace */
+.maintenance-results{display:grid;gap:6px;padding:12px 0;max-height:220px;overflow:auto;overflow-wrap:anywhere}.dict-pagination{justify-content:space-between;padding:10px 0}.pack-name{display:flex;align-items:center;gap:6px;text-align:left}.pack-browser{margin-top:16px;padding-bottom:12px}.pack-browser .search{margin:10px 0}.pack-browser .phrase-edit{margin:12px 0;padding:10px}.pack-browser small.block{display:block}.dict-dialog .search{margin:8px 0}
