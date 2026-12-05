@@ -4,6 +4,7 @@ from tempfile import TemporaryDirectory
 import json, shutil, hashlib
 from copy import deepcopy
 from professional import build as build_professional
+from ranking import build as build_ranking
 from ruamel.yaml import YAML
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -68,13 +69,25 @@ def stage():
         obj['schema']['icon']='icons/cree_en.ico'
         obj['schema']['ascii_icon']='icons/cree_en.ico'
         obj['translator']['enable_completion']=True
+        obj['cree_rank']={'high_frequency':True,'common_only':False}
+        filters=obj['engine']['filters']
+        filters.insert(filters.index('lua_filter@*wanxiang.super_english*F'),'lua_filter@*cree.rank')
         write(english,obj)
+        ranking=build_ranking(data,PRESETS)
+        eng_dict=data/'wanxiang_english.dict.yaml'
+        obj=read(eng_dict);obj['import_tables']=['cree_english_core','cree_english_extension'];write(eng_dict,obj)
+        zh=data/'wanxiang.schema.yaml'
+        obj=read(zh);filters=obj['engine']['filters']
+        obj['engine']['translators'].append('lua_translator@*cree.extras')
+        filters.insert(filters.index('lua_filter@*wanxiang.super_sequence*F'),'lua_filter@*cree.rank')
+        write(zh,obj)
         count=build_professional(data,PRESETS/'professional.tsv')
         main=data/'wanxiang.dict.yaml'
-        obj=read(main); obj['import_tables'].extend(['cree_professional','cree_personal']); write(main,obj)
+        obj=read(main); obj['import_tables'].extend(['cree_professional','cree_personal','cree_imported']); write(main,obj)
         # User directory shadows this empty shared table. Always rebuild the primary
         # dictionary on changes; no stale optional pack when the last word is deleted.
         (data/'cree_personal.dict.yaml').write_text('---\nname: cree_personal\nversion: "1"\nsort: by_weight\n...\n',encoding='utf-8')
+        (data/'cree_imported.dict.yaml').write_text('---\nname: cree_imported\nversion: "1"\nsort: by_weight\n...\n',encoding='utf-8')
         # Preserve upstream reverse lookup and the first two grave-key candidates.
         symbols=data/'wanxiang_symbols.yaml'
         obj=read(symbols)
@@ -92,15 +105,15 @@ def stage():
             if tuple(row[:2]) not in keys:
                 new.append(row); keys.add(tuple(row[:2]))
         with dest.open('a',encoding='utf-8',newline='\n') as f:
-            f.write('\n\n# Cree IME V0.11 bundled phrases\n')
+            f.write('\n\n# Cree IME V0.12 bundled phrases\n')
             for row in new: f.write('\t'.join(row)+'\n')
         # verify all 107 exact records; fail closed before replacing prior stage
         actual=records(dest)
         assert all(row in actual for row in additions)
         assert all(row in actual for row in existing)
         assert read(data/'default.yaml')['menu']['page_size']==6
-        assert len(list(data.rglob('*.dict.yaml')))==20
-        manifest={'product':'V0.11','base':'18.2.1','phrase_count':len(additions),'added':len(new),'professional_added':count,'files':{f.relative_to(data).as_posix():digest(f) for f in sorted(data.rglob('*')) if f.is_file()}}
+        assert len(list(data.rglob('*.dict.yaml')))==24
+        manifest={'product':'V0.12','base':'18.2.1','phrase_count':len(additions),'added':len(new),'professional_added':count,'ranking':ranking,'files':{f.relative_to(data).as_posix():digest(f) for f in sorted(data.rglob('*')) if f.is_file()}}
         (data/'cree-manifest.json').write_text(json.dumps(manifest,indent=2),encoding='utf-8')
         if OUT.exists():
             # only replace our own previous stage, never an arbitrary folder

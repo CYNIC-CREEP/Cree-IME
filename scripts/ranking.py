@@ -1,0 +1,99 @@
+"""Build disjoint English core/extension and a scoped Chinese priority patch.
+All weights are upstream weights or explicit Cree ranks, never invented corpus counts.
+"""
+import json, re, unicodedata
+from collections import defaultdict
+
+def rows(path):
+    for line in path.read_text(encoding='utf-8-sig').splitlines():
+        if '\t' in line and not line.startswith('#'):
+            yield line.split('\t')
+
+def plain(s):
+    return ''.join(c for c in unicodedata.normalize('NFD', s.lower().replace('ü','v').translate(str.maketrans('ǖǘǚǜ','vvvv'))) if not unicodedata.combining(c)).replace('ü','v')
+
+def write_dict(path,name,records):
+    with path.open('w',encoding='utf-8',newline='\n') as f:
+        f.write(f'---\nname: {name}\nversion: "0.12"\nsort: by_weight\n...\n')
+        for r in records: f.write('\t'.join(map(str,r))+'\n')
+
+def lua_string(x):
+    return json.dumps(x,ensure_ascii=False)
+
+def lua_table(mapping):
+    return 'return {\n'+''.join('  ['+lua_string(k)+']={'+','.join(lua_string(v) for v in vals)+'},\n' for k,vals in sorted(mapping.items()))+'}\n'
+
+def build(data,presets):
+    raw=list(rows(data/'dicts/en.dict.yaml'))
+    canonical={}
+    for r in raw:
+        if len(r)>=3 and r[2].isdigit() and re.fullmatch('[a-z]+',r[0].lower()) and r[0].lower()==r[1].lower():
+            key=r[0].lower()
+            canonical[key]=max(canonical.get(key,0),int(r[2]))
+    curated=set((presets/'english_common.txt').read_text(encoding='utf-8').split()) & canonical.keys()
+    ranked=sorted(canonical,key=lambda w:(-canonical[w],w))
+    core=set(ranked[:8000])|curated
+    first=[];rest=[]
+    for r in raw:
+        (first if r[0].lower() in core and r[0].lower()==r[1].lower() else rest).append(r)
+    assert len(first)+len(rest)==len(raw)
+    write_dict(data/'cree_english_core.dict.yaml','cree_english_core',first)
+    write_dict(data/'cree_english_extension.dict.yaml','cree_english_extension',rest)
+    # Keep the upstream en file byte-identical; only the active English index changes.
+    prefix=defaultdict(list)
+    for w in sorted(core,key=lambda w:(w not in curated,-canonical[w],w)):
+        for n in range(1,len(w)+1):
+            p=w[:n]
+            if len(prefix[p])<8: prefix[p].append(w)
+    for p,preferred in {'hel':['hello','help','helpful','held','helmet'],'hell':['hello','hell','hellos'],'det':['detail','detect','determine','details','detailed','detection'],'impor':['import','important','importance','importing','imported']}.items():
+        prefix[p]=list(dict.fromkeys([w for w in preferred if w in core and w.startswith(p)]+prefix[p]))[:8]
+    cn={}
+    patch=[]
+    zi=defaultdict(list)
+    for r in rows(data/'dicts/zi.dict.yaml'):
+        if len(r)>=3 and r[2].isdigit() and len(r[0])==1: zi[r[0]].append((r[1],int(r[2])))
+    for file in ['chinese_initials.txt','chinese_common.txt']:
+        for l in (presets/file).read_text(encoding='utf-8').splitlines():
+            key,*words=l.split()
+            accepted=[]
+            for rank,word in enumerate(words):
+                if len(word)==1:
+                    match=[(c,w) for c,w in zi[word] if (plain(c).startswith(key) if len(key)==1 else plain(c)==key)]
+                    if not match: continue
+                    code=max(match,key=lambda x:x[1])[0]
+                    patch.append((word,code,1000-rank))
+                accepted.append(word)
+            if accepted: cn[key]=accepted
+    # Full-word patches are validated against existing tonal entries; no new guessed readings.
+    wanted={w for k,ws in cn.items() for w in ws if len(w)>1}
+    found={}
+    for f in (data/'dicts').glob('*.dict.yaml'):
+        if f.name in ('en.dict.yaml','zi.dict.yaml'): continue
+        for r in rows(f):
+            if len(r)<3 or r[0] not in wanted: continue
+            code=r[1]
+            if len(code.split())==len(r[0]) and plain(code).replace(' ','') in cn and r[0] in cn[plain(code).replace(' ','')]:
+                found.setdefault(r[0],code)
+    for k,ws in list(cn.items()):
+        if len(k)>1:
+            cn[k]=[w for w in ws if len(w)==1 or w in found]
+            for rank,w in enumerate(cn[k]):
+                if len(w)>1: patch.append((w,found[w],1000-rank))
+    patch=list(dict.fromkeys(patch))
+    write_dict(data/'cree_priority.dict.yaml','cree_priority',patch)
+    extras={}
+    for line in (presets/'pinyin_extras.tsv').read_text(encoding='utf-8').splitlines():
+        key,*values=line.split('\t')
+        extras[key.replace(' ','')]=[v for v in values if v][:2]
+    for k,v in {'jia':['+'],'jiajia':['+'],'jiahao':['+'],'jian':['−','-'],'jianhao':['−','-'],'jianqu':['−','-'],'cheng':['×'],'chengyi':['×'],'chenghao':['×'],'chu':['÷'],'chuyi':['÷'],'chuhao':['÷'],'jiajianchengchu':['+','−','×','÷','+ − × ÷']}.items(): extras[k]=v
+    lua=data/'lua'/'cree';lua.mkdir(exist_ok=True)
+    (lua/'english_prefix.lua').write_text(lua_table(prefix),encoding='utf-8')
+    (lua/'chinese_priority.lua').write_text(lua_table(cn),encoding='utf-8')
+    (lua/'pinyin_extras.lua').write_text(lua_table(extras),encoding='utf-8')
+    for f in (presets/'lua').glob('*.lua'):
+        (lua/f.name).write_bytes(f.read_bytes())
+    summary={'english_core_rows':len(first),'english_extension_rows':len(rest),'english_core_words':len(core),'chinese_codes':len(cn),'chinese_patch_rows':len(patch),'extras_codes':len(extras)}
+    (data/'cree-ranking.json').write_text(json.dumps(summary,ensure_ascii=False),encoding='utf-8')
+    assert cn['t'][:3]==['他','她','它']
+    assert prefix['det'][:3]==['detail','detect','determine']
+    return summary

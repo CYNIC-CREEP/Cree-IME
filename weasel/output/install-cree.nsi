@@ -7,15 +7,15 @@
 !include "StrFunc.nsh"
 ${UnStrStr}
 ${StrStr}
-Name "Cree IME V0.11 Beta"
-OutFile "archives\Cree-IME-V0.11-Setup.exe"
+Name "Cree IME V0.12 Beta"
+OutFile "archives\Cree-IME-V0.12-Setup.exe"
 InstallDir "$PROGRAMFILES64\Cree IME"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
-VIProductVersion "0.0.11.0"
+VIProductVersion "0.0.12.0"
 VIAddVersionKey "ProductName" "Cree IME"
-VIAddVersionKey "FileVersion" "0.0.11.0"
-VIAddVersionKey "FileDescription" "Cree IME V0.11 Beta installer"
+VIAddVersionKey "FileVersion" "0.0.12.0"
+VIAddVersionKey "FileDescription" "Cree IME V0.12 Beta installer"
 !define MUI_ICON "..\resource\weasel.ico"
 !define PRODUCTKEY "Software\CreeIME\InputMethod"
 !define UNINSTALLKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\CreeIME"
@@ -40,6 +40,7 @@ Function .onInit
   StrCpy $UpgradeFrom ""
   SetRegView 64
   ReadRegStr $R0 HKLM "${UNINSTALLKEY}" "DisplayVersion"
+  StrCmp $R0 "V0.11" upgrade_check
   StrCmp $R0 "V0.10" upgrade_check
   StrCmp $R0 "V0.09" upgrade_check
   StrCmp $R0 "V0.08" upgrade_check
@@ -60,7 +61,7 @@ Function .onInit
   StrCmp $R0 "" 0 existing
   IfFileExists "$INSTDIR" existing
   IfSilent allowed
-  MessageBox MB_OKCANCEL|MB_ICONINFORMATION "Cree IME V0.11 测试版，支持 Windows 10/11 x64。可与小狼毫共存。实际打字及 Typora 兼容性尚待验证。建议先备份重要输入法数据。继续安装？" IDOK allowed
+  MessageBox MB_OKCANCEL|MB_ICONINFORMATION "Cree IME V0.12 测试版，支持 Windows 10/11 x64。可与小狼毫共存。实际打字及 Typora 兼容性尚待验证。建议先备份重要输入法数据。继续安装？" IDOK allowed
   SetErrorLevel 3
   Abort
 incompatible:
@@ -82,7 +83,7 @@ upgrade_check:
   StrCmp $R1 "$APPDATA\CreeIME" upgrade_confirm existing
 upgrade_confirm:
   IfSilent allowed
-  MessageBox MB_OKCANCEL|MB_ICONINFORMATION "将升级 $UpgradeFrom 至 V0.11 Beta，保留用户数据并备份。请关闭 Cree 设置窗口，切换到其他输入法。继续？" IDOK allowed
+  MessageBox MB_OKCANCEL|MB_ICONINFORMATION "将升级 $UpgradeFrom 至 V0.12 Beta，保留用户数据并备份。请关闭 Cree 设置窗口，切换到其他输入法。继续？" IDOK allowed
   SetErrorLevel 3
   Abort
 existing:
@@ -172,8 +173,8 @@ install_new:
   ; Write a recoverable uninstall entry before registering native components.
   SetRegView 64
   WriteUninstaller "$INSTDIR\uninstall.exe"
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.11 Beta"
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.11"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.12 Beta"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.12"
   WriteRegStr HKLM "${UNINSTALLKEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
   WriteRegStr HKLM "${UNINSTALLKEY}" "InstallLocation" "$INSTDIR"
   WriteRegDWORD HKLM "${UNINSTALLKEY}" "NoModify" 1

@@ -69,17 +69,33 @@ static void ipc_tests(bool completion=true){
   require(p.request(WEASEL_IPC_ECHO,1,id,&r)==id,"read-only status");
   require(r.find(L"status.ascii_mode=")!=std::wstring::npos,"status field");
   require(r.find(L"\ncommit=")==std::wstring::npos,"status query must not return commit");
-  auto candidate=[&](const char* code,const wchar_t* expected){
+  auto menu=[&](const char* code){
     p.request(WEASEL_IPC_CLEAR_COMPOSITION,0,id);
     for(const char* k=code;*k;++k)
       p.request(WEASEL_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(weasel::KeyEvent(*k,0)),id,&r);
     auto begin=r.find(L"ctx.cand=");
     auto end=r.find(L'\n',begin);
     auto list=begin==std::wstring::npos?L"":r.substr(begin,end-begin);
-    bool found=list.find(expected)!=std::wstring::npos;
     p.request(WEASEL_IPC_CLEAR_COMPOSITION,0,id);
-    return found;
+    return list;
   };
+  auto candidate=[&](const char* code,const wchar_t* expected){return menu(code).find(expected)!=std::wstring::npos;};
+  auto ordered=[&](const char* code,std::initializer_list<const wchar_t*> values){
+    auto list=menu(code);size_t pos=0;
+    for(auto v:values){pos=list.find(v,pos);if(pos==std::wstring::npos)return false;pos+=wcslen(v);}
+    return true;
+  };
+  require(ordered("t",{L"他",L"她",L"它"}),"Single-initial high-frequency order t");
+  require(candidate("n",L"你"),"Single-initial n");
+  require(candidate("w",L"我"),"Single-initial w");
+  require(candidate("z",L"在"),"Single-initial z");
+  require(candidate("jia",L"+"),"Pinyin plus");
+  require(candidate("jian",L"−"),"Pinyin minus");
+  require(candidate("chengyi",L"×"),"Pinyin multiply");
+  require(candidate("chuyi",L"÷"),"Pinyin divide");
+  require(ordered("jiajianchengchu",{L"+",L"−",L"×",L"÷"}),"Four math symbols");
+  require(candidate("kaixin",L"😊"),"Full pinyin happy emoji");
+  require(candidate("shangxin",L"😢"),"Full pinyin sad emoji");
   require(candidate("nininininini",L"你你你你你你"),"personal word missing from real candidates");
   require(candidate("ciyuanyusuan",L"词元预算"),"domain word missing from real candidates");
   unsigned hits=0,total=0;
@@ -109,6 +125,10 @@ static void ipc_tests(bool completion=true){
   require(r.find(L"status.schema_id=wanxiang_english")!=std::wstring::npos,"Shift enters English");
   require(r.find(L"status.ascii_mode=1")!=std::wstring::npos,"English logical status");
   require(candidate("hell",L"hello"),"English prefix candidate missing");
+  require(ordered("det",{L"detail",L"detect",L"determine"}),"English frequency ranking det");
+  require(ordered("hell",{L"hello",L"hell"}),"English common completion hello");
+  require(candidate("impor",L"import"),"English common import");
+  require(candidate("hell",L"hell"),"Exact typed word retained");
   shift(ibus::Shift_L);
   require(r.find(L"status.schema_id=wanxiang\n")!=std::wstring::npos,"Shift returns to Pinyin");
   require(candidate("nihao",L"你好"),"Pinyin candidate after English mode");

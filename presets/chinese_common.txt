@@ -1,0 +1,103 @@
+ta 他 她 它
+ni 你 尼 呢
+wo 我 握 窝
+shi 是 时 事 十 市 实
+de 的 地 得
+zai 在 再
+yi 一 以 已 意 亿
+you 有 又 由 油
+hao 好 号 浩
+bu 不 部 步
+hui 会 回 汇
+he 和 合 河
+xiang 想 向 像 相
+zhe 这 着 者
+na 那 哪 拿
+ne 呢
+ma 吗 马 妈
+men 们 门
+le 了 乐
+zui 最 嘴
+jian 见 件 间 建
+jin 进 今 近 金
+lai 来 赖
+qu 去 取 区
+dui 对 队
+shuo 说
+mei 没 每 美
+wei 为 位 未 微
+xian 先 现 线
+dian 点 电 店
+dai 带 代 待
+ding 定 顶 订
+tong 同 通 童
+ming 名 明 命
+tian 天 田 添
+tu 图 土 兔
+nihao 你好
+xiexie 谢谢
+zaijian 再见
+zaoshanghao 早上好
+wanshanghao 晚上好
+duibuqi 对不起
+meiguanxi 没关系
+bukeqi 不客气
+qingwen 请问
+weishenme 为什么
+zenme 怎么
+zenmeyang 怎么样
+shenme 什么
+shihou 时候
+jintian 今天
+mingtian 明天
+zuotian 昨天
+xianzai 现在
+yihou 以后
+yijing 已经
+keyi 可以
+buxing 不行
+haode 好的
+wenti 问题
+yisi 意思
+juede 觉得
+zhidao 知道
+mingbai 明白
+xihuan 喜欢
+kaixin 开心
+shangxin 伤心
+gaoxing 高兴
+nanguo 难过
+xuexi 学习
+gongzuo 工作
+shijian 时间
+shiqing 事情
+shenghuo 生活
+pengyou 朋友
+daxue 大学
+laoshi 老师
+xuesheng 学生
+dianhua 电话
+diannao 电脑
+shouji 手机
+shuju 数据
+chengxu 程序
+wenjian 文件
+wangluo 网络
+shurufa 输入法
+shujuku 数据库
+zhineng 智能
+jiyu 基于
+moxing 模型
+suanfa 算法
+fangfa 方法
+jieguo 结果
+yanzheng 验证
+ceshi 测试
+gengxin 更新
+shezhi 设置
+xuanze 选择
+baocun 保存
+shanchu 删除
+tianjia 添加
+xiangmu 项目
+yuyan 语言

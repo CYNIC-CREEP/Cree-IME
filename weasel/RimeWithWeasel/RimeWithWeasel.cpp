@@ -579,13 +579,15 @@ void RimeWithWeaselHandler::StartMaintenance() {
 }
 
 void RimeWithWeaselHandler::EndMaintenance(DWORD result) {
+  const bool was_disabled=m_disabled;
   if (m_disabled) {
     Initialize();
     _UpdateUI(0);
   }
   m_session_status_map.clear();
-  // 0 = unspecified (sync/dictionary/automatic recovery); 1 = deploy OK; 2 = failure.
-  if ((result == 1 || result == 2) && _DeploymentResult)
+  // Update the same native notice after service recovery, even for unspecified
+  // maintenance completion (close instead of claiming deployment success).
+  if (_DeploymentResult && (result==1 || result==2 || (was_disabled&&!m_disabled)))
     _DeploymentResult(m_disabled ? 2 : result);
 }
 

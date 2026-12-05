@@ -23,12 +23,60 @@ namespace {
 struct CreePopup {
   HWND window = nullptr, target = nullptr;
   int selected = -1, dpi = 96, row = 36, pad = 8;
-  bool dark = false;
+  bool dark = false, activated = false;
   std::wstring labels[4];
   UINT ids[4] = {ID_WEASELTRAY_SETTINGS, ID_WEASELTRAY_DEPLOY,
                  ID_WEASELTRAY_USERCONFIG, ID_WEASELTRAY_QUIT};
 };
 CreePopup popup;
+HWND deploy_notice=nullptr;
+std::wstring deploy_text;
+bool deploy_terminal=false;
+LRESULT CALLBACK DeployNoticeProc(HWND h,UINT msg,WPARAM w,LPARAM l){
+ if(msg==WM_MOUSEACTIVATE)return MA_NOACTIVATE;
+ if(msg==WM_ERASEBKGND)return 1;
+ if(msg==WM_TIMER){
+   if(deploy_terminal){DestroyWindow(h);return 0;}
+   HANDLE mutex=OpenMutexW(SYNCHRONIZE,FALSE,L"CreeIMEDeployerMutex");
+   if(mutex)CloseHandle(mutex);else DestroyWindow(h);
+   return 0;
+ }
+ if(msg==WM_NCDESTROY){KillTimer(h,1);if(deploy_notice==h)deploy_notice=nullptr;}
+ if(msg==WM_PAINT){
+   PAINTSTRUCT ps;HDC dc=BeginPaint(h,&ps);RECT rc;GetClientRect(h,&rc);
+   DWORD light=1,size=sizeof(light);
+   RegGetValueW(HKEY_CURRENT_USER,L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",L"AppsUseLightTheme",RRF_RT_REG_DWORD,nullptr,&light,&size);
+   HBRUSH bg=CreateSolidBrush(light?RGB(249,251,255):RGB(32,39,47));FillRect(dc,&rc,bg);DeleteObject(bg);
+   SetBkMode(dc,TRANSPARENT);SetTextColor(dc,light?RGB(28,45,66):RGB(234,240,247));
+   HFONT font=CreateFontW(-MulDiv(15,GetDeviceCaps(dc,LOGPIXELSY),96),0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Microsoft YaHei UI");
+   HGDIOBJ old=SelectObject(dc,font);
+   DrawTextW(dc,deploy_text.c_str(),-1,&rc,DT_CENTER|DT_VCENTER|DT_SINGLELINE|DT_NOPREFIX);
+   SelectObject(dc,old);DeleteObject(font);EndPaint(h,&ps);return 0;
+ }
+ return DefWindowProcW(h,msg,w,l);
+}
+void SetDeployNotice(DWORD result){
+ if(result==0){if(deploy_notice)DestroyWindow(deploy_notice);return;}
+ deploy_terminal=result!=3;
+ deploy_text=result==3?L"Cree IME · 正在修改配置中":result==1?L"Cree IME · 配置已更新":L"Cree IME · 配置更新失败";
+ if(!deploy_notice){
+   HINSTANCE module=GetModuleHandleW(nullptr);
+   WNDCLASSW wc={};wc.style=CS_DROPSHADOW;wc.lpfnWndProc=DeployNoticeProc;wc.hInstance=module;wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);wc.lpszClassName=L"CreeIME.DeployNotice";
+   if(!RegisterClassW(&wc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)return;
+   POINT p;GetCursorPos(&p);MONITORINFO mi={sizeof(mi)};
+   if(!GetMonitorInfoW(MonitorFromPoint(p,MONITOR_DEFAULTTONEAREST),&mi))return;
+   HDC screen=GetDC(nullptr);int dpi=screen?GetDeviceCaps(screen,LOGPIXELSX):96;if(screen)ReleaseDC(nullptr,screen);
+   int width=MulDiv(286,dpi,96),height=MulDiv(52,dpi,96),gap=MulDiv(18,dpi,96);
+   deploy_notice=CreateWindowExW(WS_EX_TOOLWINDOW|WS_EX_TOPMOST|WS_EX_NOACTIVATE,wc.lpszClassName,L"Cree IME",WS_POPUP,mi.rcWork.right-width-gap,mi.rcWork.bottom-height-gap,width,height,nullptr,nullptr,module,nullptr);
+   if(!deploy_notice)return;
+   HRGN region=CreateRoundRectRgn(0,0,width+1,height+1,MulDiv(32,dpi,96),MulDiv(32,dpi,96));
+   if(region&&!SetWindowRgn(deploy_notice,region,FALSE))DeleteObject(region);
+   ShowWindow(deploy_notice,SW_SHOWNOACTIVATE);
+ }
+ KillTimer(deploy_notice,1);
+ InvalidateRect(deploy_notice,nullptr,FALSE);
+ SetTimer(deploy_notice,1,deploy_terminal?2300:1500,nullptr);
+}
 int px(int n) { return MulDiv(n, popup.dpi, 96); }
 COLORREF menu_color(int n) {
   if (popup.dark) {
@@ -68,7 +116,7 @@ LRESULT CALLBACK CreePopupProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
         if (i==popup.selected) {
           HBRUSH fill=CreateSolidBrush(menu_color(2));
           HGDIOBJ ob=SelectObject(dc,fill), op=SelectObject(dc,GetStockObject(NULL_PEN));
-          RoundRect(dc,row.left,row.top,row.right,row.bottom,px(18),px(18));
+          RoundRect(dc,row.left,row.top,row.right,row.bottom,px(24),px(24));
           SelectObject(dc,op);SelectObject(dc,ob);DeleteObject(fill);
         }
         SetTextColor(dc,menu_color(3));SelectObject(dc,glyph);
@@ -98,8 +146,18 @@ LRESULT CALLBACK CreePopupProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
         popup.selected=popup.selected<0?(delta>0?0:3):(popup.selected+delta+4)%4;
         InvalidateRect(h,nullptr,FALSE);return 0;
       }break;
-    case WM_ACTIVATE: if (LOWORD(w)==WA_INACTIVE) {DestroyWindow(h);return 0;}break;
-    case WM_NCDESTROY: if (popup.window==h) popup.window=nullptr;break;
+    case WM_ACTIVATE:
+      if(LOWORD(w)!=WA_INACTIVE) popup.activated=true;
+      else if(popup.activated){DestroyWindow(h);return 0;}
+      break;
+    case WM_TIMER: {
+      // Windows may reject foreground activation; mouse selection still works.
+      POINT p;RECT rc;GetCursorPos(&p);GetWindowRect(h,&rc);
+      if(!PtInRect(&rc,p)&&((GetAsyncKeyState(VK_LBUTTON)&0x8000)||(GetAsyncKeyState(VK_RBUTTON)&0x8000))){DestroyWindow(h);return 0;}
+      if(GetAsyncKeyState(VK_ESCAPE)&0x8000){DestroyWindow(h);return 0;}
+      return 0;
+    }
+    case WM_NCDESTROY: KillTimer(h,1);if (popup.window==h) popup.window=nullptr;break;
   }
   return DefWindowProcW(h,msg,w,l);
 }
@@ -134,7 +192,7 @@ bool ShowCreePopup(HWND tray, HWND target) {
   if(shcore){using GetDpi=HRESULT(WINAPI*)(HMONITOR,int,UINT*,UINT*);
     auto fn=reinterpret_cast<GetDpi>(GetProcAddress(shcore,"GetDpiForMonitor"));
     UINT dx=96,dy=96;if(fn&&SUCCEEDED(fn(monitor,0,&dx,&dy)))popup.dpi=static_cast<int>(dx);FreeLibrary(shcore);}
-  popup.row=px(36);popup.pad=px(8);popup.selected=-1;popup.target=target;
+  popup.row=px(38);popup.pad=px(10);popup.selected=-1;popup.target=target;popup.activated=false;
   DWORD light=1, size=sizeof(light);
   RegGetValueW(HKEY_CURRENT_USER,L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
       L"AppsUseLightTheme",RRF_RT_REG_DWORD,nullptr,&light,&size);
@@ -148,10 +206,11 @@ bool ShowCreePopup(HWND tray, HWND target) {
       WS_POPUP,x,y,width,height,tray,nullptr,module,nullptr);
   if(!h)return false;
   popup.window=h;
-  HRGN region=CreateRoundRectRgn(0,0,width+1,height+1,px(24),px(24));
+  HRGN region=CreateRoundRectRgn(0,0,width+1,height+1,px(40),px(40));
   if(region&&!SetWindowRgn(h,region,FALSE))DeleteObject(region);
-  SetForegroundWindow(tray);ShowWindow(h,SW_SHOW);SetForegroundWindow(h);SetFocus(h);
-  if(GetForegroundWindow()!=h){DestroyWindow(h);return false;}
+  ShowWindow(h,SW_SHOWNOACTIVATE);
+  if(SetForegroundWindow(h)){popup.activated=true;SetFocus(h);}
+  SetTimer(h,1,80,nullptr);
   UpdateWindow(h);return true;
 }
 }
@@ -180,6 +239,7 @@ BOOL WeaselTrayIcon::Create(HWND hTargetWnd) {
   return bRet;
 }
 
+void WeaselTrayIcon::DeploymentNotice(DWORD result) {SetDeployNotice(result);}
 void WeaselTrayIcon::Refresh() {
   if (!m_style.display_tray_icon &&
       !m_status.disabled)  // display notification when deploying
@@ -188,6 +248,7 @@ void WeaselTrayIcon::Refresh() {
       RemoveIcon();
       m_mode = INITIAL;
     }
+    // EndMaintenance delivers the terminal/close event for the existing window.
     m_disabled = false;
     return;
   }
@@ -213,13 +274,14 @@ void WeaselTrayIcon::Refresh() {
     SetIcon(mode == DISABLED ? IDI_RELOAD : IDI_WEASEL);
 
     if (mode_label[mode] && m_disabled == false) {
-      CString info;
-      info.LoadStringW(IDS_STR_UNDER_MAINTENANCE);
-      ShowBalloon(info, get_weasel_ime_name().c_str());
+      SetTooltipText(L"Cree IME - 正在修改配置中");
+      SetDeployNotice(3);
       m_disabled = true;
     }
-    if (m_mode != DISABLED)
+    if (m_mode != DISABLED) {
+      if(m_disabled) SetTooltipText(get_weasel_ime_name().c_str());
       m_disabled = false;
+    }
   } else if (!Visible()) {
     ShowIcon();
   }

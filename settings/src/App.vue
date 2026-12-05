@@ -18,8 +18,9 @@ watch(()=>ui.page,()=>{document.querySelector('main')?.scrollTo({top:0})})
 const media=matchMedia('(prefers-color-scheme: dark)')
 function theme(){document.documentElement.dataset.theme=ui.theme==='system'?(media.matches?'dark':'light'):ui.theme}
 watch(()=>ui.theme,theme,{immediate:true})
-onMounted(()=>{media.addEventListener('change',theme);void refresh();void refreshTransfer()})
+function clearEscFocus(e:KeyboardEvent){if(e.key==='Escape'&&document.activeElement instanceof HTMLElement&&document.activeElement.matches('aside button'))document.activeElement.blur()}
+onMounted(()=>{media.addEventListener('change',theme);window.addEventListener('keydown',clearEscFocus);void refresh();void refreshTransfer()})
 let toastTimer:ReturnType<typeof setTimeout>|undefined
 watch([notice,busy],()=>{clearTimeout(toastTimer);if(notice.value&&!busy.value)toastTimer=setTimeout(()=>notice.value='',2200)})
-onUnmounted(()=>{media.removeEventListener('change',theme);clearTimeout(toastTimer)})
+onUnmounted(()=>{media.removeEventListener('change',theme);window.removeEventListener('keydown',clearEscFocus);clearTimeout(toastTimer)})
 </script><template><div class="shell"><Sidebar/><main><div v-if="!isNative" class="preview-label">浏览器预览 · 不修改系统</div><Transition name="fade" mode="out-in"><component :is="pages[ui.page]" :key="ui.page"/></Transition><div v-if="busy" class="toast" role="status">{{busyMessage}}</div><div v-else-if="error||notice" class="toast" :class="{danger:error}" role="status"><component :is="error?AlertCircle:CheckCircle2" :size="17"/><span>{{error||notice}}</span><button aria-label="关闭提示" @click="error='';notice=''"><X :size="16"/></button></div></main></div></template>

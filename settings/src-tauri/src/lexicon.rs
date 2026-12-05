@@ -387,14 +387,14 @@ fn dictionary_path(name:&str)->Result<(PathBuf,bool),String>{
  let(root,user)=platform::paths()?;
  let m:serde_json::Value=serde_json::from_str(&fs::read_to_string(root.join("data/cree-manifest.json")).map_err(err)?).map_err(err)?;
  if !m["files"].as_object().is_some_and(|x|x.contains_key(name)){return Err("词库不在安装清单内".into())}
- if name==PERSONAL && user.join(PERSONAL).exists(){plain(&user,true)?;let p=user.join(PERSONAL);plain(&p,false)?;return Ok((p,true))}
+ if (name==PERSONAL||name==PACKS) && user.join(name).exists(){plain(&user,true)?;let p=user.join(name);plain(&p,false)?;return Ok((p,true))}
  plain(&root,true)?;let mut p=root.join("data");plain(&p,true)?;
  let mut parts=name.split('/').peekable();
  while let Some(part)=parts.next(){p.push(part);plain(&p,parts.peek().is_some())?;}
  Ok((p,false))
 }
 #[derive(Serialize)]
-pub struct DictionaryPreview{file:String,bytes:u64,personal:bool,header:String,rows:Vec<Vec<String>>,limited:bool}
+pub struct DictionaryPreview{file:String,bytes:u64,personal:bool,header:String,rows:Vec<Vec<String>>,limited:bool,row_count:Option<u64>}
 fn sample_dictionary(path:&Path,name:String,personal:bool)->Result<DictionaryPreview,String>{
  let bytes=fs::metadata(path).map_err(err)?.len();
  let mut raw=Vec::new();fs::File::open(path).map_err(err)?.take(65537).read_to_end(&mut raw).map_err(err)?;
@@ -407,7 +407,17 @@ fn sample_dictionary(path:&Path,name:String,personal:bool)->Result<DictionaryPre
    if rows.len()>=100{limited=true;break}
    rows.push(line.split('\t').take(6).map(|v|v.chars().take(400).collect::<String>()).collect());
  }
- Ok(DictionaryPreview{file:name,bytes,personal,header:header.join("\n"),rows,limited})
+ // Exact physical entry count, not the transitive count of import_tables.
+ let row_count=if bytes<=128*1024*1024{
+   let mut count=0u64;let mut body=false;
+   for line in BufReader::new(fs::File::open(path).map_err(err)?).lines(){
+     let line=line.map_err(err)?;
+     if !body{if line.trim()=="..."{body=true;}continue}
+     if !line.trim().is_empty()&&!line.trim_start().starts_with('#')&&line.contains('\t'){count+=1;}
+   }
+   Some(count)
+ }else{None};
+ Ok(DictionaryPreview{file:name,bytes,personal,header:header.join("\n"),rows,limited,row_count})
 }
 #[tauri::command]
 pub async fn preview_dictionary(name:String)->Result<DictionaryPreview,String>{
@@ -499,5 +509,127 @@ pub async fn ci_model_test()->Result<(),String>{
  if !model_info()?.present{return Err("测试模型未安装".into())}
  set_contextual(true).await?;
  crate::settings::deploy().await?;
+ Ok(())
+}
+
+// Named imported dictionaries. The enabled rows and metadata share one atomically
+// replaced file, so an interrupted update cannot split metadata from active data.
+const PACKS:&str="cree_imported.dict.yaml";
+const PACK_HEADER:&str="---\nname: cree_imported\nversion: \"1\"\nsort: by_weight\n...\n";
+const PACK_LIMIT:u64=12*1024*1024;
+#[derive(Clone,Serialize,Deserialize)]
+struct ImportPack{id:u32,name:String,enabled:bool,priority:u32,words:Vec<Word>}
+#[derive(Serialize)]
+pub struct PackInfo{id:u32,name:String,enabled:bool,priority:u32,count:usize}
+fn pack_infos(packs:&[ImportPack])->Vec<PackInfo>{
+ packs.iter().map(|p|PackInfo{id:p.id,name:p.name.clone(),enabled:p.enabled,priority:p.priority,count:p.words.len()}).collect()
+}
+fn load_packs(user:&Path,root:&Path)->Result<Vec<ImportPack>,String>{
+ let p=user.join(PACKS);if !p.exists(){return Ok(Vec::new())}
+ plain(user,true)?;plain(&p,false)?;
+ if fs::metadata(&p).map_err(err)?.len()>PACK_LIMIT{return Err("导入词库文件过大".into())}
+ let mut s=String::new();fs::File::open(p).map_err(err)?.take(PACK_LIMIT+1).read_to_string(&mut s).map_err(err)?;
+ if s.len() as u64>PACK_LIMIT{return Err("导入词库文件过大".into())}
+ if !s.trim_start_matches('\u{feff}').starts_with(PACK_HEADER){return Err("导入词库头无效，拒绝覆盖".into())}
+ let mut packs=Vec::new();
+ for l in s.lines(){if let Some(v)=l.strip_prefix("# cree-pack:"){packs.push(serde_json::from_str::<ImportPack>(v).map_err(err)?);}}
+ let valid=syllables(root)?;
+ let mut ids=BTreeSet::new();let mut total=0;
+ for pack in &packs{
+   if !ids.insert(pack.id)||!(1..=5).contains(&pack.priority)||pack.name.trim().is_empty()||pack.name.chars().count()>60{return Err("导入词库元数据无效".into())}
+   total+=pack.words.len();
+   parse(&body(&pack.words),&valid)?;
+ }
+ if packs.len()>20||total>20000{return Err("导入词库超出限制".into())}
+ Ok(packs)
+}
+fn effective_packs(packs:&[ImportPack])->Vec<Word>{
+ let mut map:BTreeMap<(String,String),Word>=BTreeMap::new();
+ let mut enabled:Vec<_>=packs.iter().filter(|p|p.enabled).collect();
+ enabled.sort_by_key(|p|(std::cmp::Reverse(p.priority),p.id));
+ for p in enabled{for w in &p.words{
+   let mut w=w.clone();
+   w.weight=w.weight.saturating_mul(p.priority).min(100000);
+   map.entry((w.word.clone(),w.code.clone())).or_insert(w);
+ }}
+ map.into_values().collect()
+}
+fn save_packs(user:&Path,packs:&[ImportPack])->Result<(),String>{
+ plain(user,true)?;
+ if packs.len()>20||packs.iter().map(|p|p.words.len()).sum::<usize>()>20000{return Err("最多 20 个词库，共 20000 条".into())}
+ let mut s=String::from(PACK_HEADER);
+ s.push_str(&body(&effective_packs(packs)));
+ for p in packs{s.push_str("# cree-pack:");s.push_str(&serde_json::to_string(p).map_err(err)?);s.push('\n');}
+ if s.len() as u64>PACK_LIMIT{return Err("导入词库超过 12 MiB".into())}
+ let target=user.join(PACKS);
+ if target.exists(){
+   plain(&target,false)?;
+   let mut backup=tempfile::Builder::new().prefix("cree_imported.").suffix(".bak").tempfile_in(user).map_err(err)?;
+   std::io::copy(&mut fs::File::open(&target).map_err(err)?,backup.as_file_mut()).map_err(err)?;
+   backup.as_file().sync_all().map_err(err)?;backup.keep().map_err(err)?;
+ }
+ let mut t=tempfile::NamedTempFile::new_in(user).map_err(err)?;
+ t.write_all(s.as_bytes()).map_err(err)?;t.as_file().sync_all().map_err(err)?;
+ t.persist(target).map_err(err)?;Ok(())
+}
+#[tauri::command]
+pub async fn list_packs()->Result<Vec<PackInfo>,String>{
+ tauri::async_runtime::spawn_blocking(||{let(r,u)=platform::paths()?;Ok(pack_infos(&load_packs(&u,&r)?))}).await.map_err(err)?
+}
+#[tauri::command]
+pub async fn inspect_pack(text:String)->Result<ImportResult,String>{
+ tauri::async_runtime::spawn_blocking(move||{
+   let(r,u)=platform::paths()?;let(prepared,converted,ambiguous,examples)=prepare_import(&text,&r)?;
+   let(words,duplicates)=parse(&prepared,&syllables(&r)?)?;
+   let packs=load_packs(&u,&r)?;
+   let total=packs.iter().map(|p|p.words.len()).sum::<usize>()+words.len();
+   if total>20000||packs.len()>=20{return Err("最多 20 个独立词库，共 20000 条".into())}
+   Ok(ImportResult{added:words.len(),duplicates,total,converted,ambiguous,examples})
+ }).await.map_err(err)?
+}
+#[tauri::command]
+pub async fn import_pack(name:String,text:String)->Result<Vec<PackInfo>,String>{
+ tauri::async_runtime::spawn_blocking(move||{
+   let _lock=WRITE_LOCK.lock().map_err(err)?;
+   let(r,u)=platform::paths()?;let name=name.trim().to_owned();
+   if name.is_empty()||name.chars().count()>60||name.chars().any(char::is_control){return Err("词库名称须为 1–60 字符".into())}
+   let mut packs=load_packs(&u,&r)?;
+   if packs.iter().any(|p|p.name==name){return Err("已存在同名词库".into())}
+   let (prepared,_,_,_)=prepare_import(&text,&r)?;
+   let (words,_)=parse(&prepared,&syllables(&r)?)?;
+   if words.is_empty(){return Err("没有可导入词条".into())}
+   let id=packs.iter().map(|p|p.id).max().unwrap_or(0).checked_add(1).ok_or("词库编号溢出")?;
+   packs.push(ImportPack{id,name,enabled:true,priority:1,words});
+   save_packs(&u,&packs)?;Ok(pack_infos(&packs))
+ }).await.map_err(err)?
+}
+#[tauri::command]
+pub async fn update_pack(id:u32,enabled:bool,priority:u32)->Result<Vec<PackInfo>,String>{
+ tauri::async_runtime::spawn_blocking(move||{
+   let _lock=WRITE_LOCK.lock().map_err(err)?;
+   if !(1..=5).contains(&priority){return Err("优先级须为 1–5".into())}
+   let(r,u)=platform::paths()?;let mut packs=load_packs(&u,&r)?;
+   let p=packs.iter_mut().find(|p|p.id==id).ok_or("词库不存在")?;p.enabled=enabled;p.priority=priority;
+   save_packs(&u,&packs)?;Ok(pack_infos(&packs))
+ }).await.map_err(err)?
+}
+#[tauri::command]
+pub async fn delete_pack(id:u32)->Result<Vec<PackInfo>,String>{
+ tauri::async_runtime::spawn_blocking(move||{
+   let _lock=WRITE_LOCK.lock().map_err(err)?;
+   let(r,u)=platform::paths()?;let mut packs=load_packs(&u,&r)?;
+   let n=packs.len();packs.retain(|p|p.id!=id);if packs.len()==n{return Err("词库不存在".into())}
+   save_packs(&u,&packs)?;Ok(pack_infos(&packs))
+ }).await.map_err(err)?
+}
+pub fn ci_pack_test()->Result<(),String>{
+ let(r,_)=platform::paths()?;let temp=tempfile::tempdir().map_err(err)?;
+ let word=Word{word:"你好".into(),code:"nǐ hǎo".into(),weight:100};
+ let mut packs=vec![ImportPack{id:1,name:"fixture".into(),enabled:true,priority:2,words:vec![word]}];
+ save_packs(temp.path(),&packs)?;
+ let got=load_packs(temp.path(),&r)?;
+ if effective_packs(&got).first().map(|w|w.weight)!=Some(200){return Err("导入词库权重失败".into())}
+ packs[0].enabled=false;save_packs(temp.path(),&packs)?;
+ if !effective_packs(&load_packs(temp.path(),&r)?).is_empty(){return Err("禁用词库失败".into())}
  Ok(())
 }

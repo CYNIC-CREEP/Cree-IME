@@ -4,7 +4,7 @@ use std::{collections::BTreeMap,fs,path::{Path,PathBuf},io::Write,process::Comma
 use crate::platform;
 pub(crate) static WRITE_LOCK: Mutex<()> = Mutex::new(());
 #[derive(Serialize)]
-pub struct Status { installed:bool,horizontal:bool,page_size:u32,font_point:u32,corner_radius:u32,font_face:String,label_font_face:String,comment_font_face:String,label_font_point:u32,comment_font_point:u32,round_corner:u32,candidate_spacing:u32,margin_x:u32,margin_y:u32,shadow_radius:u32,shift_l:String,shift_r:String,global_ascii:bool,english_completion:bool,typora_inline:bool,rules:BTreeMap<String,bool>,user_dir:String }
+pub struct Status { installed:bool,horizontal:bool,page_size:u32,font_point:u32,corner_radius:u32,font_face:String,label_font_face:String,comment_font_face:String,label_font_point:u32,comment_font_point:u32,round_corner:u32,candidate_spacing:u32,margin_x:u32,margin_y:u32,shadow_radius:u32,shift_l:String,shift_r:String,global_ascii:bool,english_completion:bool,english_high_frequency:bool,english_common_only:bool,typora_inline:bool,rules:BTreeMap<String,bool>,user_dir:String }
 fn err(e:impl std::fmt::Display)->String{e.to_string()}
 fn yaml(path:&Path)->Result<Value,String>{
     let text=fs::read_to_string(path).map_err(err)?;
@@ -71,8 +71,11 @@ pub fn read_status()->Result<Status,String>{
     let shift_r=shift("Shift_R","inline_ascii")?;
     let global_ascii=patch_value(&p,"global_ascii")?.and_then(|v|v.as_bool()).or_else(||w["global_ascii"].as_bool()).unwrap_or(false);
     let english_completion=patch_value(&p,"cree_english_completion")?.and_then(|v|v.as_bool()).or_else(||w["cree_english_completion"].as_bool()).unwrap_or(false);
+    let english_custom=user.join("wanxiang_english.custom.yaml");
+    let english_high_frequency=patch_value(&english_custom,"cree_rank/high_frequency")?.and_then(|v|v.as_bool()).unwrap_or(true);
+    let english_common_only=patch_value(&english_custom,"cree_rank/common_only")?.and_then(|v|v.as_bool()).unwrap_or(false);
     let typora_inline=patch_value(&p,"app_options/typora.exe/inline_preedit")?.and_then(|v|v.as_bool()).or_else(||w["app_options"]["typora.exe"]["inline_preedit"].as_bool()).or_else(||w["style"]["inline_preedit"].as_bool()).unwrap_or(true);
-    Ok(Status{installed:true,horizontal,page_size,font_point,corner_radius,font_face,label_font_face,comment_font_face,label_font_point,comment_font_point,round_corner,candidate_spacing,margin_x,margin_y,shadow_radius,shift_l,shift_r,global_ascii,english_completion,typora_inline,rules,user_dir:user.to_string_lossy().into_owned()})
+    Ok(Status{installed:true,horizontal,page_size,font_point,corner_radius,font_face,label_font_face,comment_font_face,label_font_point,comment_font_point,round_corner,candidate_spacing,margin_x,margin_y,shadow_radius,shift_l,shift_r,global_ascii,english_completion,english_high_frequency,english_common_only,typora_inline,rules,user_dir:user.to_string_lossy().into_owned()})
 }
 pub(crate) fn safe_patch(user:&Path,file:&str,key:&str,value:Value)->Result<(),String>{
     let _lock=WRITE_LOCK.lock().map_err(err)?;
@@ -137,6 +140,8 @@ pub fn set_input_option(key:String,value:Value)->Result<(),String>{
         "Shift_L"|"Shift_R" if value.as_str().is_some_and(|v|["commit_code","commit_text","inline_ascii","clear","noop"].contains(&v))=>("default.custom.yaml",format!("ascii_composer/switch_key/{key}")),
         "global_ascii" if value.as_bool().is_some()=>("weasel.custom.yaml","global_ascii".into()),
         "english_completion" if value.as_bool().is_some()=>("weasel.custom.yaml","cree_english_completion".into()),
+        "english_high_frequency" if value.as_bool().is_some()=>("wanxiang_english.custom.yaml","cree_rank/high_frequency".into()),
+        "english_common_only" if value.as_bool().is_some()=>("wanxiang_english.custom.yaml","cree_rank/common_only".into()),
         "typora_inline" if value.as_bool().is_some()=>("weasel.custom.yaml","app_options/typora.exe/inline_preedit".into()),
         _=>return Err("不支持的输入设置".into())
     };
@@ -184,19 +189,31 @@ fn deploy_fingerprint(root:&Path,user:&Path)->Result<String,String>{
     walk(user,"",true,&mut h,0)?;
     Ok(format!("{:x}",h.finalize()))
 }
+static DEPLOY_PHASE:std::sync::atomic::AtomicU8=std::sync::atomic::AtomicU8::new(0);
+fn phase(n:u8){DEPLOY_PHASE.store(n,std::sync::atomic::Ordering::Release)}
+#[tauri::command]
+pub fn deployment_progress()->String{
+ match DEPLOY_PHASE.load(std::sync::atomic::Ordering::Acquire){
+  1=>"正在检查配置",2=>"正在快速更新配置",3=>"正在部署输入方案",4=>"正在验证配置",_=>"正在修改配置中"
+ }.into()
+}
+struct DeployPhase;
+impl Drop for DeployPhase{fn drop(&mut self){phase(0)}}
 fn run_deploy(full:bool)->Result<String,String>{
     let _lock=WRITE_LOCK.lock().map_err(err)?;
     let(root,user)=platform::paths()?;
     let timer=std::time::Instant::now();
+    let _phase=DeployPhase;phase(1);
     let cache=user.join("cree-deploy-fingerprint-v011");
-    let before=deploy_fingerprint(&root,&user).ok();
+    let before=if full{None}else{deploy_fingerprint(&root,&user).ok()};
     let fast=!full && before.is_some() && fs::read_to_string(&cache).ok().as_ref()==before.as_ref();
     // Invalidate before any deployment, including failures.
     let _=fs::remove_file(&cache);
     let run=|arg:&str|->Result<(),String>{
+        phase(if arg=="/deploy-weasel"{2}else{3});
         let status=Command::new(deployer(root.clone())).arg(arg).status().map_err(err)?;
         if !status.success(){return Err(format!("部署失败：{status}"))}
-        verify_deployed(&user)
+        phase(4);verify_deployed(&user)
     };
     let used_fast=if fast && run("/deploy-weasel").is_ok(){true}else{run("/deploy")?;false};
     if std::env::var("GITHUB_ACTIONS").ok().as_deref()==Some("true"){
@@ -395,17 +412,18 @@ pub async fn maintenance(action:String)->Result<(),String>{
 }
 
 fn verify_deployed(user:&Path)->Result<(),String>{
-    for name in ["weasel","default","wanxiang"]{
+    for name in ["weasel","default","wanxiang","wanxiang_english"]{
         let custom=user.join(format!("{name}.custom.yaml"));
         if !custom.exists(){continue}
         let doc=yaml(&custom)?;
         let Some(patch)=doc.get("patch").and_then(Value::as_mapping) else {continue};
-        let actual=yaml(&user.join("build").join(if name=="wanxiang"{"wanxiang.schema.yaml".to_owned()}else{format!("{name}.yaml")}))?;
+        let actual=yaml(&user.join("build").join(if name=="wanxiang"||name=="wanxiang_english"{format!("{name}.schema.yaml")}else{format!("{name}.yaml")}))?;
         for (k,v) in patch{
             let Some(key)=k.as_str() else {continue};
             let tracked=match name{
                 "weasel"=>matches!(key,"style/horizontal"|"style/font_point"|"style/font_face"|"style/layout/corner_radius"|"style/label_font_face"|"style/comment_font_face"|"style/label_font_point"|"style/comment_font_point"|"style/layout/round_corner"|"style/layout/candidate_spacing"|"style/layout/margin_x"|"style/layout/margin_y"|"style/layout/shadow_radius"|"global_ascii"|"cree_english_completion"|"app_options/typora.exe/inline_preedit") || (key.starts_with("app_options/")&&key.ends_with("/ascii_mode")),
                 "wanxiang"=>matches!(key,"translator/enable_user_dict"|"translator/contextual_suggestions"),
+                "wanxiang_english"=>matches!(key,"cree_rank/high_frequency"|"cree_rank/common_only"),
                 _=>matches!(key,"menu/page_size"|"ascii_composer/switch_key/Shift_L"|"ascii_composer/switch_key/Shift_R")
             };
             if !tracked{continue}
@@ -430,6 +448,7 @@ pub fn ci_config_test()->Result<(),String>{
     verify_grave(&user)?;
     crate::app_icons::ci_icon_test()?;
     crate::lexicon::ci_preview_test()?;
+    crate::lexicon::ci_pack_test()?;
     crate::lexicon::ci_add_word()?;
     let external="---\nname: demo\ncolumns: [text, code, weight]\n...\n你你你你你你\tnǐ nǐ nǐ nǐ nǐ nǐ\t10000\n".to_string();
     crate::lexicon::inspect_import(external.clone())?;

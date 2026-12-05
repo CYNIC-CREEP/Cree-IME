@@ -1,0 +1,85 @@
+-- Cree scoped candidate ranking. Keep genuine candidates when available.
+local cn=require("cree.chinese_priority")
+local en
+local extras=require("cree.pinyin_extras")
+local wx=require("wanxiang/wanxiang")
+local M={}
+function M.init(env)
+  env.english=env.engine.schema.schema_id=="wanxiang_english"
+  if env.english and not en then en=require("cree.english_prefix") end
+  local config=env.engine.schema.config
+  env.high_frequency=config:get_bool("cree_rank/high_frequency")~=false
+  env.common_only=config:get_bool("cree_rank/common_only")==true
+end
+local function passthrough(input) for c in input:iter() do yield(c) end end
+local function full(c,n) return c.start==0 and c._end==n end
+local function key(c,english)
+  if english then return (c.text or ""):match("^%s*(.-)%s*$"):lower() end
+  return c.text
+end
+function M.func(input,env)
+  local ctx=env.engine.context
+  local raw=ctx.input or ""
+  local code=raw:lower()
+  local comp=ctx.composition
+  if not comp or comp:empty() or ctx:get_option("ascii_mode") or not code:match("^[a-z]+$") then passthrough(input);return end
+  local seg=comp:back()
+  if seg.start~=0 or seg._end~=#raw or ctx.caret_pos~=#raw then passthrough(input);return end
+  local english=env.english
+  if not english and (raw~=code or wx.get_input_method_type(env)~="pinyin") then passthrough(input);return end
+  local order
+  if english then order=en[code] else order=cn[code] end
+  local special=not english and extras[code] or nil
+  if english and not env.high_frequency and not env.common_only then passthrough(input);return end
+  if not order and not special and not (english and env.common_only) then passthrough(input);return end
+  local it,state,var=input:iter()
+  local pool,by={},{}
+  -- Bounded lookahead; not a full candidate materialization.
+  for i=1,96 do
+    local c=it(state,var);if not c then break end;var=c
+    pool[#pool+1]=c
+    if full(c,#raw) then local k=key(c,english);if not by[k] then by[k]=c end end
+  end
+  local seen={}
+  local function emit(c)
+    if not full(c,#raw) then yield(c);return end
+    local k=key(c,english)
+    if not seen[k] then seen[k]=true;yield(c) end
+  end
+  local function make(text,kind)
+    local c=Candidate(kind,0,#raw,text,"")
+    c.preedit=raw;return c
+  end
+  if english then
+    local n=0
+    for _,w in ipairs(order or {}) do
+      if w~=code or n==0 then
+        if n>=4 then break end
+        emit(by[w] or make(w,"completion"));n=n+1
+      end
+    end
+    -- Exact typed word always available on the first six even when rare.
+    emit(by[code] or make(raw,"completion"))
+    for _,w in ipairs(order or {}) do emit(by[w] or make(w,"completion")) end
+    if env.common_only then return end
+  else
+    -- Explicit custom phrases retain priority. Rank only a few validated entries;
+    -- other original candidates and manual sort filter remain available.
+    for _,c in ipairs(pool) do if full(c,#raw) and c.type=="custom_phrase" then emit(c) end end
+    for i,w in ipairs(order or {}) do
+      if i>3 then break end
+      if by[w] then emit(by[w])
+      elseif #code==1 then emit(make(w,"cree_priority")) end
+    end
+    if special then
+      local shown=0
+      for _,c in ipairs(pool) do
+        if full(c,#raw) and c.type~="cree_symbol" and not seen[c.text] then emit(c);shown=shown+1;if shown>=(code=="jiajianchengchu" and 1 or 2) then break end end
+      end
+      for _,w in ipairs(special) do emit(by[w] or make(w,"cree_symbol")) end
+    end
+  end
+  for _,c in ipairs(pool) do emit(c) end
+  for c in it,state,var do emit(c) end
+end
+return M

@@ -5,6 +5,14 @@ import {livePhrases,refreshPhrases,notice,error,isNative} from '../services/nati
 import {invoke} from '@tauri-apps/api/core'
 const q=ref(''),category=ref('全部'),limit=ref(20)
 const entries=[
+ {title:'加号 +',code:'jia · jiahao',tip:'中文模式直接输入完整拼音，选择 +。键盘 Shift + = 也可。',group:'数学符号'},
+ {title:'减号 − / -',code:'jian · jianhao · jianqu',tip:'数学减号 − 和半角连字符 - 均可选。',group:'数学符号'},
+ {title:'乘号 ×',code:'cheng · chengyi · chenghao',tip:'直接输入拼音，选择真正的乘号 ×（不是 *）。',group:'数学符号'},
+ {title:'除号 ÷',code:'chu · chuyi · chuhao',tip:'直接输入拼音，选择真正的除号 ÷（不是 /）。',group:'数学符号'},
+ {title:'加减乘除 + − × ÷',code:'jiajianchengchu',tip:'一次查询四种运算符。',group:'数学符号'},
+ {title:'开心 😊 (＾▽＾)',code:'kaixin',tip:'中文模式输入完整拼音，正常文字后可选表情。',group:'表情'},
+ {title:'伤心 😢 (╥﹏╥)',code:'shangxin · shagnxin',tip:'完整拼音触发表情，兼容该常见字母顺序误输。',group:'表情'},
+ {title:'更多表情',code:'gaoxing · nanguo · haha · jiayou · xiexie · aini · shengqi · wanan',tip:'每个匹配词提供一至两个表情或颜文字，不用斜杠。',group:'表情'},
  {title:'间隔号 ·',code:'zzdot / jiangehao',tip:'中文半角标点状态下按反引号键，再按数字 3。也可输入以下编码。',group:'符号'},
  {title:'Unicode 字符',code:'U4E00',tip:'大写 U 加十六进制编码，例如一。',group:'符号'},
  {title:'超级计算器',code:'V1+2',tip:'大写 V 加表达式，查看计算结果。',group:'工具'},
@@ -23,11 +31,11 @@ const entries=[
  {title:'候选上屏',code:'Space',tip:'选中候选后按空格上屏。',group:'快捷键'},
  {title:'取消输入',code:'Esc',tip:'取消当前输入。',group:'快捷键'},
  {title:'输入法切换',code:'Win + Space',tip:'在 Windows 中选择 Cree IME。',group:'快捷键'},
- {title:'应用规则',code:'.exe',tip:'设置进程初始中文或英文，保存后应用部署。',group:'设置'},
+ {title:'规则',code:'.exe',tip:'设置进程初始中文或英文，保存后应用部署。',group:'设置'},
  {title:'快捷短语与公式',code:'LaTeX / 公式环境',tip:'搜索输出内容或对应编码。修改后重新部署。',group:'设置'}
 ]
 const splitCodes=(code:string)=>code==='zzdot / jiangehao'?['zzdot','jiangehao']:code==='- / ='?['-','=']:code.split(' · ')
-const categories=['全部','符号','工具','日期时间','快捷键','设置','词条']
+const categories=['全部','符号','数学符号','表情','工具','日期时间','快捷键','设置','词条']
 const all=computed(()=>[...entries,...livePhrases.value.map(p=>({title:p.value,code:p.code,tip:p.group+'：输入编码后选择候选',group:'词条'}))])
 const filtered=computed(()=>all.value.filter(p=>(category.value==='全部'||p.group===category.value)&&[p.title,p.code,p.tip,p.group].join(' ').toLowerCase().includes(q.value.trim().toLowerCase())))
 watch([q,category],()=>limit.value=20)

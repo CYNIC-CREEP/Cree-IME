@@ -1,0 +1,15 @@
+local data=require("cree.pinyin_extras")
+local wx=require("wanxiang/wanxiang")
+local M={}
+function M.func(input,seg,env)
+ local ctx=env.engine.context
+ if ctx:get_option("ascii_mode") or wx.get_input_method_type(env)~="pinyin" then return end
+ if seg.start~=0 or seg._end~=#ctx.input or input~=ctx.input then return end
+ local values=data[input]
+ if not values then return end
+ for _,v in ipairs(values) do
+  local c=Candidate("cree_symbol",seg.start,seg._end,v,"")
+  c.preedit=input;c.quality=-1;yield(c)
+ end
+end
+return M
