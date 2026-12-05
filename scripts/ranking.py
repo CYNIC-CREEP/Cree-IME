@@ -14,7 +14,7 @@ def plain(s):
 
 def write_dict(path,name,records):
     with path.open('w',encoding='utf-8',newline='\n') as f:
-        f.write(f'---\nname: {name}\nversion: "0.12"\nsort: by_weight\n...\n')
+        f.write(f'---\nname: {name}\nversion: "0.13"\nsort: by_weight\n...\n')
         for r in records: f.write('\t'.join(map(str,r))+'\n')
 
 def lua_string(x):
@@ -73,18 +73,28 @@ def build(data,presets):
             if len(r)<3 or r[0] not in wanted: continue
             code=r[1]
             if len(code.split())==len(r[0]) and plain(code).replace(' ','') in cn and r[0] in cn[plain(code).replace(' ','')]:
-                found.setdefault(r[0],code)
+                found.setdefault((plain(code).replace(' ',''),r[0]),code)
     for k,ws in list(cn.items()):
         if len(k)>1:
-            cn[k]=[w for w in ws if len(w)==1 or w in found]
+            cn[k]=[w for w in ws if len(w)==1 or (k,w) in found]
             for rank,w in enumerate(cn[k]):
-                if len(w)>1: patch.append((w,found[w],1000-rank))
+                if len(w)>1: patch.append((w,found[(k,w)],1000-rank))
+    # Common transpositions already supported by upstream algebra.
+    # Only rank a genuine candidate with a verified reading; never fabricate a typo word.
+    aliases={'nihoa':'nihao','shagnxin':'shangxin','zhegnque':'zhengque'}
+    for alias,correct in aliases.items():
+        if correct in cn and alias not in cn:
+            cn[alias]=[w for w in cn[correct] if len(w)>1 and (correct,w) in found]
     patch=list(dict.fromkeys(patch))
     write_dict(data/'cree_priority.dict.yaml','cree_priority',patch)
     extras={}
     for line in (presets/'pinyin_extras.tsv').read_text(encoding='utf-8').splitlines():
         key,*values=line.split('\t')
-        extras[key.replace(' ','')]=[v for v in values if v][:2]
+        key=key.replace(' ','')
+        assert re.fullmatch('[a-z]+',key) and key not in extras, key
+        assert 1<=len(values)<=2 and values[0], key
+        extras[key]=[v for v in values if v][:2]
+    assert len(extras)>=200
     for k,v in {'jia':['+'],'jiajia':['+'],'jiahao':['+'],'jian':['−','-'],'jianhao':['−','-'],'jianqu':['−','-'],'cheng':['×'],'chengyi':['×'],'chenghao':['×'],'chu':['÷'],'chuyi':['÷'],'chuhao':['÷'],'jiajianchengchu':['+','−','×','÷','+ − × ÷']}.items(): extras[k]=v
     lua=data/'lua'/'cree';lua.mkdir(exist_ok=True)
     (lua/'english_prefix.lua').write_text(lua_table(prefix),encoding='utf-8')

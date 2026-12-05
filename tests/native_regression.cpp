@@ -85,6 +85,7 @@ static void ipc_tests(bool completion=true){
     for(auto v:values){pos=list.find(v,pos);if(pos==std::wstring::npos)return false;pos+=wcslen(v);}
     return true;
   };
+  require(candidate("nihao",L"你好"),"Initial Chinese session: nihao");
   require(ordered("t",{L"他",L"她",L"它"}),"Single-initial high-frequency order t");
   require(candidate("n",L"你"),"Single-initial n");
   require(candidate("w",L"我"),"Single-initial w");
@@ -96,13 +97,23 @@ static void ipc_tests(bool completion=true){
   require(ordered("jiajianchengchu",{L"+",L"−",L"×",L"÷"}),"Four math symbols");
   require(candidate("kaixin",L"😊"),"Full pinyin happy emoji");
   require(candidate("shangxin",L"😢"),"Full pinyin sad emoji");
+  require(candidate("weiqu",L"🥹"),"Expanded emotion emoji");
+  require(candidate("chigua",L"🍉"),"Expanded slang emoji");
+  require(candidate("weiqu",L"(╥﹏╥)"),"Expanded kaomoji");
+  require(candidate("women",L"我们"),"Common phrase women");
+  require(candidate("meiyou",L"没有"),"Common phrase meiyou");
   require(candidate("nininininini",L"你你你你你你"),"personal word missing from real candidates");
   require(candidate("ciyuanyusuan",L"词元预算"),"domain word missing from real candidates");
   unsigned hits=0,total=0;
   for(const auto& sample:std::vector<std::pair<const char*,const wchar_t*>>{
     {"nihao",L"你好"},{"xiexie",L"谢谢"},{"renzhigongneng",L"认知功能"},
     {"shujuku",L"数据库"},{"jiansuozengqiangshengcheng",L"检索增强生成"},
-    {"shangxiawenxuanze",L"上下文选择"}}) {
+    {"shangxiawenxuanze",L"上下文选择"},
+    {"nihoa",L"你好"},{"shagnxin",L"伤心"},{"zhegnque",L"正确"},
+    {"womenjintianquxuexiao",L"我们今天去学校"},{"woxiangxuexibiancheng",L"我想学习编程"},
+    {"ruguoniyoushijian",L"如果你有时间"},{"wozaikandianying",L"我在看电影"},
+    {"yinweixiayusuoyimeiqu",L"因为下雨所以没去"},
+    {"chongxinanzhuangshurufa",L"重新安装输入法"}}) {
     if(candidate(sample.first,sample.second))++hits;
     ++total;
   }
@@ -136,6 +147,29 @@ static void ipc_tests(bool completion=true){
   require(candidate("hell",L"hello"),"Right Shift English candidate");
   shift(ibus::Shift_R);
   require(candidate("nihao",L"你好"),"Right Shift returns Chinese");
+  for(int i=0;i<4;++i){
+    shift(ibus::Shift_L);
+    require(candidate("hell",L"hello"),"Repeated toggle English");
+    shift(ibus::Shift_L);
+    require(candidate("nihao",L"你好"),"Repeated toggle Chinese");
+  }
+  // Return to Chinese from English with an unfinished composition.
+  shift(ibus::Shift_L);
+  for(char k:std::string("nihao"))
+    p.request(WEASEL_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(weasel::KeyEvent(k,0)),id,&r);
+  shift(ibus::Shift_R);
+  p.request(WEASEL_IPC_CLEAR_COMPOSITION,0,id);
+  require(candidate("nihao",L"你好"),"Right Shift pending return after clearing English composition");
+  // Separate English application must not leak its schema into a Chinese session.
+  DWORD chinese=id;
+  id=p.request(WEASEL_IPC_START_SESSION,0,0,&r,L"action=session\nsession.client_app=cmd.exe\nsession.client_type=tsf\n.\n");
+  require(id!=0&&candidate("hell",L"hello"),"Independent English application");
+  DWORD english=id;
+  id=chinese;
+  p.request(WEASEL_IPC_FOCUS_IN,0,id);
+  require(p.request(WEASEL_IPC_ECHO,1,id,&r)==id && r.find(L"status.schema_id=wanxiang\n")!=std::wstring::npos,"Chinese focus restores schema status");
+  require(candidate("nihao",L"你好"),"Chinese session unaffected by English application");
+  p.request(WEASEL_IPC_END_SESSION,0,english);
   p.request(WEASEL_IPC_END_SESSION,0,id);
   require(p.request(WEASEL_IPC_ECHO,1,id)==0,"closed session rejected");
   id=p.request(WEASEL_IPC_START_SESSION,0,0,&r,L"action=session\nsession.client_app=cmd.exe\nsession.client_type=tsf\n.\n");

@@ -78,6 +78,8 @@ def stage():
         obj=read(eng_dict);obj['import_tables']=['cree_english_core','cree_english_extension'];write(eng_dict,obj)
         zh=data/'wanxiang.schema.yaml'
         obj=read(zh);filters=obj['engine']['filters']
+        obj['cree_rank']={'chinese':True}
+        obj['cree_extras']={'emoji':True,'kaomoji':True,'count':2}
         obj['engine']['translators'].append('lua_translator@*cree.extras')
         filters.insert(filters.index('lua_filter@*wanxiang.super_sequence*F'),'lua_filter@*cree.rank')
         write(zh,obj)
@@ -105,7 +107,7 @@ def stage():
             if tuple(row[:2]) not in keys:
                 new.append(row); keys.add(tuple(row[:2]))
         with dest.open('a',encoding='utf-8',newline='\n') as f:
-            f.write('\n\n# Cree IME V0.12 bundled phrases\n')
+            f.write('\n\n# Cree IME V0.13 bundled phrases\n')
             for row in new: f.write('\t'.join(row)+'\n')
         # verify all 107 exact records; fail closed before replacing prior stage
         actual=records(dest)
@@ -113,7 +115,7 @@ def stage():
         assert all(row in actual for row in existing)
         assert read(data/'default.yaml')['menu']['page_size']==6
         assert len(list(data.rglob('*.dict.yaml')))==24
-        manifest={'product':'V0.12','base':'18.2.1','phrase_count':len(additions),'added':len(new),'professional_added':count,'ranking':ranking,'files':{f.relative_to(data).as_posix():digest(f) for f in sorted(data.rglob('*')) if f.is_file()}}
+        manifest={'product':'V0.13','base':'18.2.1','phrase_count':len(additions),'added':len(new),'professional_added':count,'ranking':ranking,'files':{f.relative_to(data).as_posix():digest(f) for f in sorted(data.rglob('*')) if f.is_file()}}
         (data/'cree-manifest.json').write_text(json.dumps(manifest,indent=2),encoding='utf-8')
         if OUT.exists():
             # only replace our own previous stage, never an arbitrary folder

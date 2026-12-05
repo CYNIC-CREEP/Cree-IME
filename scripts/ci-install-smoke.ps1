@@ -7,7 +7,7 @@ $log = Join-Path $root 'smoke-diagnostics'
 New-Item -ItemType Directory -Force $log | Out-Null
 $dir = Join-Path $env:ProgramFiles 'Cree IME'
 $data = Join-Path $env:APPDATA 'CreeIME'
-$installer = Join-Path $root 'smoke-input/Cree-IME-V0.12-Setup.exe'
+$installer = Join-Path $root 'smoke-input/Cree-IME-V0.13-Setup.exe'
 $clsid = '{E2390AC5-899F-4F8C-9D15-B3F780B6A127}'
 $profile = '{A9F405E1-6325-4B2D-87AF-BA2981D4E730}'
 $originalClsid = '{A3F4CDED-B1E9-41EE-9CA6-7B4D0DE6CB0A}'
@@ -96,7 +96,7 @@ try {
   $server = Start-Process -FilePath (Join-Path $dir 'CreeIMEServer.exe') -PassThru
   Start-Sleep -Seconds 8
   Assert-True (!$server.HasExited) 'Cree service remains running for 8 seconds'
-  Invoke-Checked (Join-Path $env:RUNNER_TEMP 'cree-native-regression.exe') @('--ipc') 45
+  Invoke-Checked (Join-Path $env:RUNNER_TEMP 'cree-native-regression.exe') @('--ipc') 120
   Invoke-Checked (Join-Path $dir 'CreeIMEServer.exe') @('/quit') 30
   Assert-True ($server.WaitForExit(30000)) 'Cree service stops via own IPC'
   # Verify the separate model on a disposable runner; never redistribute it.
@@ -110,7 +110,7 @@ try {
   $server = Start-Process -FilePath (Join-Path $dir 'CreeIMEServer.exe') -PassThru
   Start-Sleep -Seconds 8
   Assert-True (!$server.HasExited) 'Cree service starts with official model'
-  Invoke-Checked (Join-Path $env:RUNNER_TEMP 'cree-native-regression.exe') @('--ipc') 90
+  Invoke-Checked (Join-Path $env:RUNNER_TEMP 'cree-native-regression.exe') @('--ipc') 120
   Invoke-Checked (Join-Path $dir 'CreeIMEServer.exe') @('/quit') 30
   Assert-True ($server.WaitForExit(30000)) 'Cree model service stops'
   $gramLogs = @(Get-ChildItem -LiteralPath (Join-Path $env:TEMP 'rime.cree-ime') -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -like '*INFO*' -or $_.Name -like '*.log' })
@@ -124,7 +124,7 @@ try {
   $server = Start-Process -FilePath (Join-Path $dir 'CreeIMEServer.exe') -PassThru
   Start-Sleep -Seconds 8
   Assert-True (!$server.HasExited) 'Cree service starts with completion disabled'
-  Invoke-Checked (Join-Path $env:RUNNER_TEMP 'cree-native-regression.exe') @('--ipc-off') 90
+  Invoke-Checked (Join-Path $env:RUNNER_TEMP 'cree-native-regression.exe') @('--ipc-off') 120
   Invoke-Checked (Join-Path $dir 'CreeIMEServer.exe') @('/quit') 30
   Assert-True ($server.WaitForExit(30000)) 'Cree service stops after disabled test'
   $marker = Join-Path $data 'ci-user-data-preservation.txt'

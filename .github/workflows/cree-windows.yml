@@ -1,4 +1,4 @@
-name: Cree IME V0.12 Beta build and tests
+name: Cree IME V0.13 Beta build and tests
 on:
   push:
     branches: [main]
@@ -87,19 +87,19 @@ jobs:
           New-Item -ItemType Directory -Force weasel/output/archives | Out-Null
           & $nsis weasel/output/install-cree.nsi
           if ($LASTEXITCODE -ne 0) { throw 'NSIS build failed' }
-          $installer = 'weasel/output/archives/Cree-IME-V0.12-Setup.exe'
+          $installer = 'weasel/output/archives/Cree-IME-V0.13-Setup.exe'
           if (!(Test-Path $installer -PathType Leaf)) { throw 'Installer missing' }
           Get-FileHash $installer -Algorithm SHA256
       - name: Install and uninstall on disposable Windows runner
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force smoke-input | Out-Null
-          Copy-Item weasel/output/archives/Cree-IME-V0.12-Setup.exe smoke-input/
+          Copy-Item weasel/output/archives/Cree-IME-V0.13-Setup.exe smoke-input/
           ./scripts/ci-install-smoke.ps1
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         with:
-          name: cree-v012-beta-staging-${{ github.sha }}
-          path: weasel/output/archives/Cree-IME-V0.12-Setup.exe
+          name: cree-v013-beta-staging-${{ github.sha }}
+          path: weasel/output/archives/Cree-IME-V0.13-Setup.exe
           if-no-files-found: error
           retention-days: 7
       - name: Collect compile-only artifacts
@@ -116,14 +116,14 @@ jobs:
           Copy-Item weasel/librime/LICENSE "$dest/LICENSE-librime.txt"
           Copy-Item docs/CI.md "$dest/DO-NOT-INSTALL.md"
           Get-ChildItem $dest -Recurse -File | Get-FileHash -Algorithm SHA256 | Format-Table -AutoSize | Out-String -Width 4096 | Set-Content "$dest/SHA256.txt"
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         if: success()
         with:
           name: cree-native-compile-only-${{ github.sha }}
           path: ${{ runner.temp }}/cree-compile-only/
           if-no-files-found: error
           retention-days: 7
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: cree-build-diagnostics-${{ github.run_id }}
@@ -141,9 +141,9 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v7
         with:
-          name: cree-v012-beta-staging-${{ github.sha }}
+          name: cree-v013-beta-staging-${{ github.sha }}
           path: smoke-input
       - name: Install verified upstream Weasel 0.17.4 on disposable runner
         shell: pwsh
@@ -167,10 +167,10 @@ jobs:
       - name: Verify Cree installation and removal with original Weasel running
         shell: pwsh
         run: ./scripts/ci-coexistence-smoke.ps1
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: cree-v012-coexistence-diagnostics
+          name: cree-v013-coexistence-diagnostics
           path: smoke-diagnostics/
           if-no-files-found: warn
           retention-days: 7
@@ -179,14 +179,14 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force delivery | Out-Null
-          Copy-Item smoke-input/Cree-IME-V0.12-Setup.exe delivery/
+          Copy-Item smoke-input/Cree-IME-V0.13-Setup.exe delivery/
           Copy-Item docs/INSTALL_BETA.md delivery/README.md
-          $hash = (Get-FileHash delivery/Cree-IME-V0.12-Setup.exe -Algorithm SHA256).Hash
-          "$hash  Cree-IME-V0.12-Setup.exe" | Set-Content delivery/SHA256.txt
-      - uses: actions/upload-artifact@v5
+          $hash = (Get-FileHash delivery/Cree-IME-V0.13-Setup.exe -Algorithm SHA256).Hash
+          "$hash  Cree-IME-V0.13-Setup.exe" | Set-Content delivery/SHA256.txt
+      - uses: actions/upload-artifact@v6
         if: success()
         with:
-          name: Cree IME V0.12
+          name: Cree IME V0.13
           path: delivery/
           if-no-files-found: error
           retention-days: 7
@@ -198,16 +198,16 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v7
         with:
-          name: Cree IME V0.11
-          run-id: 47393293837
+          name: Cree IME V0.12
+          run-id: 47465814357
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: upgrade-old
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v7
         with:
-          name: cree-v012-beta-staging-${{ github.sha }}
+          name: cree-v013-beta-staging-${{ github.sha }}
           path: upgrade-new
-      - name: Install V0.11 and upgrade in place to V0.12
+      - name: Install V0.12 and upgrade in place to V0.13
         shell: pwsh
         run: ./scripts/ci-upgrade-smoke.ps1

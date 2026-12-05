@@ -4,7 +4,7 @@ use std::{collections::BTreeMap,fs,path::{Path,PathBuf},io::Write,process::Comma
 use crate::platform;
 pub(crate) static WRITE_LOCK: Mutex<()> = Mutex::new(());
 #[derive(Serialize)]
-pub struct Status { installed:bool,horizontal:bool,page_size:u32,font_point:u32,corner_radius:u32,font_face:String,label_font_face:String,comment_font_face:String,label_font_point:u32,comment_font_point:u32,round_corner:u32,candidate_spacing:u32,margin_x:u32,margin_y:u32,shadow_radius:u32,shift_l:String,shift_r:String,global_ascii:bool,english_completion:bool,english_high_frequency:bool,english_common_only:bool,typora_inline:bool,rules:BTreeMap<String,bool>,user_dir:String }
+pub struct Status { installed:bool,horizontal:bool,page_size:u32,font_point:u32,corner_radius:u32,font_face:String,label_font_face:String,comment_font_face:String,label_font_point:u32,comment_font_point:u32,round_corner:u32,candidate_spacing:u32,margin_x:u32,margin_y:u32,shadow_radius:u32,shift_l:String,shift_r:String,global_ascii:bool,english_completion:bool,english_high_frequency:bool,english_common_only:bool,chinese_rank:bool,cree_emoji:bool,cree_kaomoji:bool,cree_extra_count:u32,typora_inline:bool,rules:BTreeMap<String,bool>,user_dir:String }
 fn err(e:impl std::fmt::Display)->String{e.to_string()}
 fn yaml(path:&Path)->Result<Value,String>{
     let text=fs::read_to_string(path).map_err(err)?;
@@ -74,8 +74,13 @@ pub fn read_status()->Result<Status,String>{
     let english_custom=user.join("wanxiang_english.custom.yaml");
     let english_high_frequency=patch_value(&english_custom,"cree_rank/high_frequency")?.and_then(|v|v.as_bool()).unwrap_or(true);
     let english_common_only=patch_value(&english_custom,"cree_rank/common_only")?.and_then(|v|v.as_bool()).unwrap_or(false);
+    let chinese_custom=user.join("wanxiang.custom.yaml");
+    let chinese_rank=patch_value(&chinese_custom,"cree_rank/chinese")?.and_then(|v|v.as_bool()).unwrap_or(true);
+    let cree_emoji=patch_value(&chinese_custom,"cree_extras/emoji")?.and_then(|v|v.as_bool()).unwrap_or(true);
+    let cree_kaomoji=patch_value(&chinese_custom,"cree_extras/kaomoji")?.and_then(|v|v.as_bool()).unwrap_or(true);
+    let cree_extra_count=if patch_value(&chinese_custom,"cree_extras/count")?.and_then(|v|v.as_u64())==Some(1){1}else{2};
     let typora_inline=patch_value(&p,"app_options/typora.exe/inline_preedit")?.and_then(|v|v.as_bool()).or_else(||w["app_options"]["typora.exe"]["inline_preedit"].as_bool()).or_else(||w["style"]["inline_preedit"].as_bool()).unwrap_or(true);
-    Ok(Status{installed:true,horizontal,page_size,font_point,corner_radius,font_face,label_font_face,comment_font_face,label_font_point,comment_font_point,round_corner,candidate_spacing,margin_x,margin_y,shadow_radius,shift_l,shift_r,global_ascii,english_completion,english_high_frequency,english_common_only,typora_inline,rules,user_dir:user.to_string_lossy().into_owned()})
+    Ok(Status{installed:true,horizontal,page_size,font_point,corner_radius,font_face,label_font_face,comment_font_face,label_font_point,comment_font_point,round_corner,candidate_spacing,margin_x,margin_y,shadow_radius,shift_l,shift_r,global_ascii,english_completion,english_high_frequency,english_common_only,chinese_rank,cree_emoji,cree_kaomoji,cree_extra_count,typora_inline,rules,user_dir:user.to_string_lossy().into_owned()})
 }
 pub(crate) fn safe_patch(user:&Path,file:&str,key:&str,value:Value)->Result<(),String>{
     let _lock=WRITE_LOCK.lock().map_err(err)?;
@@ -142,6 +147,10 @@ pub fn set_input_option(key:String,value:Value)->Result<(),String>{
         "english_completion" if value.as_bool().is_some()=>("weasel.custom.yaml","cree_english_completion".into()),
         "english_high_frequency" if value.as_bool().is_some()=>("wanxiang_english.custom.yaml","cree_rank/high_frequency".into()),
         "english_common_only" if value.as_bool().is_some()=>("wanxiang_english.custom.yaml","cree_rank/common_only".into()),
+        "chinese_rank" if value.as_bool().is_some()=>("wanxiang.custom.yaml","cree_rank/chinese".into()),
+        "cree_emoji" if value.as_bool().is_some()=>("wanxiang.custom.yaml","cree_extras/emoji".into()),
+        "cree_kaomoji" if value.as_bool().is_some()=>("wanxiang.custom.yaml","cree_extras/kaomoji".into()),
+        "cree_extra_count" if matches!(value.as_u64(),Some(1)|Some(2))=>("wanxiang.custom.yaml","cree_extras/count".into()),
         "typora_inline" if value.as_bool().is_some()=>("weasel.custom.yaml","app_options/typora.exe/inline_preedit".into()),
         _=>return Err("不支持的输入设置".into())
     };
@@ -422,7 +431,7 @@ fn verify_deployed(user:&Path)->Result<(),String>{
             let Some(key)=k.as_str() else {continue};
             let tracked=match name{
                 "weasel"=>matches!(key,"style/horizontal"|"style/font_point"|"style/font_face"|"style/layout/corner_radius"|"style/label_font_face"|"style/comment_font_face"|"style/label_font_point"|"style/comment_font_point"|"style/layout/round_corner"|"style/layout/candidate_spacing"|"style/layout/margin_x"|"style/layout/margin_y"|"style/layout/shadow_radius"|"global_ascii"|"cree_english_completion"|"app_options/typora.exe/inline_preedit") || (key.starts_with("app_options/")&&key.ends_with("/ascii_mode")),
-                "wanxiang"=>matches!(key,"translator/enable_user_dict"|"translator/contextual_suggestions"),
+                "wanxiang"=>matches!(key,"translator/enable_user_dict"|"translator/contextual_suggestions"|"cree_rank/chinese"|"cree_extras/emoji"|"cree_extras/kaomoji"|"cree_extras/count"),
                 "wanxiang_english"=>matches!(key,"cree_rank/high_frequency"|"cree_rank/common_only"),
                 _=>matches!(key,"menu/page_size"|"ascii_composer/switch_key/Shift_L"|"ascii_composer/switch_key/Shift_R")
             };
@@ -463,6 +472,10 @@ pub fn ci_config_test()->Result<(),String>{
     set_input_option("Shift_L".into(),Value::String("commit_text".into()))?;
     set_input_option("global_ascii".into(),Value::Bool(false))?;
     set_input_option("english_completion".into(),Value::Bool(true))?;
+    set_input_option("chinese_rank".into(),Value::Bool(false))?;
+    set_input_option("cree_emoji".into(),Value::Bool(false))?;
+    set_input_option("cree_kaomoji".into(),Value::Bool(true))?;
+    set_input_option("cree_extra_count".into(),serde_yaml::to_value(1).map_err(err)?)?;
     set_input_option("typora_inline".into(),Value::Bool(false))?;
     set_candidate_style("font_point".into(),serde_yaml::to_value(16).map_err(err)?)?;
     set_candidate_style("round_corner".into(),serde_yaml::to_value(16).map_err(err)?)?;
@@ -471,6 +484,12 @@ pub fn ci_config_test()->Result<(),String>{
     deploy_once()?;
     crate::lexicon::ci_verify_word()?;
     if read_status()?.shift_l!="commit_text" || read_status()?.typora_inline {return Err("输入设置读取不一致".into())}
+    let extras=read_status()?;
+    if extras.chinese_rank || extras.cree_emoji || !extras.cree_kaomoji || extras.cree_extra_count!=1 {return Err("排序或表情设置读取不一致".into())}
+    set_input_option("chinese_rank".into(),Value::Bool(true))?;
+    set_input_option("cree_emoji".into(),Value::Bool(true))?;
+    set_input_option("cree_kaomoji".into(),Value::Bool(true))?;
+    set_input_option("cree_extra_count".into(),serde_yaml::to_value(2).map_err(err)?)?;
     set_input_option("Shift_L".into(),Value::String("commit_code".into()))?;
     set_input_option("typora_inline".into(),Value::Bool(true))?;
     if !read_phrases()?.iter().any(|p|p.code=="zzcreecitest"&&p.group.as_deref()==Some("测试")){return Err("短语分类读取失败".into())}

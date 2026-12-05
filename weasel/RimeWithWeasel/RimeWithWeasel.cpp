@@ -45,29 +45,45 @@ static bool CreeIdle(RimeSessionId id) {
 static bool CreeLogicalAscii(RimeSessionId id) {
   return CreeIsEnglishSchema(id) || rime_api->get_option(id, "ascii_mode");
 }
-static void CreeSelectLanguage(RimeSessionId id, bool english) {
-  if (!id) return;
+// Schema changes are transactional with respect to the requested language.
+// Do not clear the option if the schema switch failed; retry at an idle boundary.
+static bool CreeSelectLanguage(RimeSessionId id, bool english) {
+  if (!id || !CreeIdle(id)) return false;
   char schema[128] = {};
-  if (!rime_api->get_current_schema(id, schema, sizeof(schema))) return;
+  if (!rime_api->get_current_schema(id, schema, sizeof(schema))) return false;
   const std::string current(schema);
   const bool managed = current == "wanxiang" || current == "wanxiang_english";
   const char* target = english && cree_english_enabled ? "wanxiang_english" : "wanxiang";
-  if (managed && current != target && CreeIdle(id)) {
+  if (managed && current != target) {
     const char* options[] = {"ascii_punct", "full_shape", "inline_preedit", "soft_cursor", "vim_mode"};
     Bool values[5] = {};
     for (int i=0;i<5;++i) values[i]=rime_api->get_option(id,options[i]);
-    if (rime_api->select_schema(id,target))
-      for (int i=0;i<5;++i) rime_api->set_option(id,options[i],values[i]);
+    if (!rime_api->select_schema(id,target)) {
+      // Avoid an English fallback candidate when the selected schema failed.
+      if (english) rime_api->set_option(id,"ascii_mode",True);
+      return false;
+    }
+    for (int i=0;i<5;++i) rime_api->set_option(id,options[i],values[i]);
   }
   rime_api->set_option(id,"ascii_mode",english && !CreeIsEnglishSchema(id));
+  return CreeLogicalAscii(id)==english;
 }
-static void CreeReconcileLanguage(RimeSessionId id) {
+static void CreeRequestLanguage(SessionStatus& state, bool english) {
+  state.pending_ascii = english ? 1 : 0;
+  if (CreeSelectLanguage(state.session_id,english)) state.pending_ascii=-1;
+}
+static void CreeReconcileLanguage(SessionStatus& state) {
+  const auto id=state.session_id;
   if (!id || !CreeIdle(id)) return;
+  if (state.pending_ascii>=0) {
+    CreeRequestLanguage(state,state.pending_ascii!=0);
+    return;
+  }
   if (CreeIsEnglishSchema(id)) {
-    if (rime_api->get_option(id,"ascii_mode")) CreeSelectLanguage(id,false);
-    else if (!cree_english_enabled) CreeSelectLanguage(id,true);
+    if (rime_api->get_option(id,"ascii_mode")) CreeRequestLanguage(state,false);
+    else if (!cree_english_enabled) CreeRequestLanguage(state,true);
   } else if (cree_english_enabled && rime_api->get_option(id,"ascii_mode")) {
-    CreeSelectLanguage(id,true);
+    CreeRequestLanguage(state,true);
   }
 }
 WeaselSessionId _GenerateNewWeaselSessionId(SessionStatusMap sm, DWORD pid) {
@@ -198,6 +214,8 @@ void RimeWithWeaselHandler::Initialize() {
 #endif
   CleanOldLogs();
   cree_english_enabled = false;
+  m_global_ascii_mode = false;
+  m_app_options.clear();
 
   RimeConfig config = {NULL};
   if (rime_api->config_open("weasel", &config)) {
@@ -256,21 +274,16 @@ DWORD RimeWithWeaselHandler::AddSession(LPWSTR buffer, EatLine eat) {
       return 0;
   }
   RimeSessionId session_id = (RimeSessionId)rime_api->create_session();
+  if (!session_id) return 0;
   // Explicit English mode must not leak into newly opened applications.
   char current_schema[128] = {};
   if (rime_api->get_current_schema(session_id, current_schema, sizeof(current_schema)) &&
       std::string(current_schema) == "wanxiang_english") {
     rime_api->select_schema(session_id, "wanxiang");
   }
-  if (m_global_ascii_mode) {
-    for (const auto& pair : m_session_status_map) {
-      if (pair.first) {
-        rime_api->set_option(session_id, "ascii_mode",
-                             !!pair.second.status.is_ascii_mode);
-        break;
-      }
-    }
-  }
+  const auto previous=m_session_status_map.find(m_active_session);
+  const bool inherit=m_global_ascii_mode && previous!=m_session_status_map.end() && previous->second.session_id;
+  const bool inherited_ascii=inherit && (previous->second.pending_ascii>=0 ? previous->second.pending_ascii!=0 : previous->second.stable_ascii);
 
   WeaselSessionId ipc_id =
       _GenerateNewWeaselSessionId(m_session_status_map, m_pid);
@@ -280,7 +293,12 @@ DWORD RimeWithWeaselHandler::AddSession(LPWSTR buffer, EatLine eat) {
   session_status.style = m_base_style;
   session_status.session_id = session_id;
   _ReadClientInfo(ipc_id, buffer);
-  CreeReconcileLanguage(session_id);
+  // An explicitly enabled global mode follows the active session, not map order.
+  if (inherit) CreeRequestLanguage(session_status,inherited_ascii);
+  else if (CreeIsEnglishSchema(session_id))
+    CreeRequestLanguage(session_status,rime_api->get_option(session_id,"ascii_mode")!=0);
+  else CreeReconcileLanguage(session_status);
+  session_status.stable_ascii=CreeLogicalAscii(session_id);
 
   RIME_STRUCT(RimeStatus, status);
   if (rime_api->get_status(session_id, &status)) {
@@ -364,11 +382,18 @@ BOOL RimeWithWeaselHandler::ProcessKeyEvent(KeyEvent keyEvent,
     return FALSE;
   RimeSessionId session_id = to_session_id(ipc_id);
   auto& state = get_session_status(ipc_id);
+  if (!session_id) return FALSE;
   if (state.pending_ascii >= 0 && CreeIdle(session_id)) {
-    CreeSelectLanguage(session_id,state.pending_ascii != 0);
-    state.pending_ascii = -1;
-    state.status.is_ascii_mode = CreeLogicalAscii(session_id);
+    CreeReconcileLanguage(state);
+    // Do not consume a new Chinese key in the wrong schema if switching failed.
+    if (state.pending_ascii == 0 && CreeIsEnglishSchema(session_id)) {
+      _Respond(ipc_id,eat);
+      _UpdateUI(ipc_id);
+      return FALSE;
+    }
   }
+  const bool was_english_schema=CreeIsEnglishSchema(session_id);
+  const bool was_raw_ascii=rime_api->get_option(session_id,"ascii_mode");
   Bool handled = rime_api->process_key(session_id, keyEvent.keycode,
                                        expand_ibus_modifier(keyEvent.mask));
   // vim_mode when keydown only
@@ -385,10 +410,17 @@ BOOL RimeWithWeaselHandler::ProcessKeyEvent(KeyEvent keyEvent,
       rime_api->set_option(session_id, "ascii_mode", True);
     }
   }
-  CreeReconcileLanguage(session_id);
+  // Right Shift with inline_ascii may reset its option after a composition.
+  // Record the intent before that happens; preserve the existing text until commit.
+  if (was_english_schema && !was_raw_ascii && CreeIsEnglishSchema(session_id) &&
+      rime_api->get_option(session_id,"ascii_mode"))
+    state.pending_ascii=0;
+  else if (!was_english_schema && was_raw_ascii!=!!rime_api->get_option(session_id,"ascii_mode") &&
+           CreeIdle(session_id))
+    state.pending_ascii=rime_api->get_option(session_id,"ascii_mode") ? 1 : 0;
+  m_active_session = ipc_id;
   _Respond(ipc_id, eat);
   _UpdateUI(ipc_id);
-  m_active_session = ipc_id;
   return (BOOL)handled;
 }
 
@@ -406,6 +438,9 @@ void RimeWithWeaselHandler::ClearComposition(WeaselSessionId ipc_id) {
   if (m_disabled)
     return;
   rime_api->clear_composition(to_session_id(ipc_id));
+  auto& state=get_session_status(ipc_id);
+  CreeReconcileLanguage(state);
+  _SyncStableLanguage(ipc_id);
   if (m_active_session == ipc_id) _UpdateUI(ipc_id);
 }
 
@@ -446,10 +481,14 @@ bool RimeWithWeaselHandler::ChangePage(bool backward,
 void RimeWithWeaselHandler::FocusIn(DWORD client_caps, WeaselSessionId ipc_id) {
   DLOG(INFO) << "Focus in: ipc_id = " << ipc_id
              << ", client_caps = " << client_caps;
-  if (m_disabled)
+  if (m_disabled || !FindSession(ipc_id))
     return;
-  _UpdateUI(ipc_id);
   m_active_session = ipc_id;
+  // Status-only queries remain read-only; resolve pending changes at focus/key boundaries.
+  auto& state=get_session_status(ipc_id);
+  if (state.pending_ascii>=0) CreeReconcileLanguage(state);
+  _SyncStableLanguage(ipc_id);
+  _UpdateUI(ipc_id);
 }
 
 void RimeWithWeaselHandler::FocusOut(DWORD param, WeaselSessionId ipc_id) {
@@ -591,6 +630,23 @@ void RimeWithWeaselHandler::EndMaintenance(DWORD result) {
     _DeploymentResult(m_disabled ? 2 : result);
 }
 
+void RimeWithWeaselHandler::_SyncStableLanguage(WeaselSessionId ipc_id) {
+  auto it=m_session_status_map.find(ipc_id);
+  if (it==m_session_status_map.end() || !it->second.session_id ||
+      it->second.pending_ascii>=0 || !CreeIdle(it->second.session_id)) return;
+  auto& state=it->second;
+  const bool actual=CreeLogicalAscii(state.session_id);
+  const bool changed=state.stable_ascii!=actual;
+  state.stable_ascii=actual;
+  if (!changed || !m_global_ascii_mode || ipc_id!=m_active_session) return;
+  for (auto& pair : m_session_status_map) {
+    if (pair.first==ipc_id || !pair.second.session_id) continue;
+    CreeRequestLanguage(pair.second,actual);
+    if (pair.second.pending_ascii<0)
+      pair.second.stable_ascii=CreeLogicalAscii(pair.second.session_id);
+  }
+}
+
 void RimeWithWeaselHandler::SetOption(WeaselSessionId ipc_id,
                                       const std::string& opt,
                                       bool val) {
@@ -598,15 +654,21 @@ void RimeWithWeaselHandler::SetOption(WeaselSessionId ipc_id,
     auto it = m_session_status_map.find(id);
     if (it == m_session_status_map.end() || !it->second.session_id) return;
     auto sid = it->second.session_id;
-    if (opt == "ascii_mode" && (cree_english_enabled || CreeIsEnglishSchema(sid))) {
-      if (!CreeIdle(sid)) { it->second.pending_ascii = val ? 1 : 0; return; }
-      CreeSelectLanguage(sid,val);
-      it->second.pending_ascii = -1;
+    if (opt == "ascii_mode") {
+      CreeRequestLanguage(it->second,val);
     } else rime_api->set_option(sid,opt.c_str(),val);
   };
   if (!ipc_id && m_global_ascii_mode && opt == "ascii_mode") {
-    for (auto& pair : m_session_status_map) apply(pair.first);
-  } else apply(ipc_id ? ipc_id : m_active_session);
+    for (auto& pair : m_session_status_map) {
+      apply(pair.first);
+      if (pair.second.session_id && pair.second.pending_ascii<0)
+        pair.second.stable_ascii=CreeLogicalAscii(pair.second.session_id);
+    }
+  } else {
+    const auto target=ipc_id ? ipc_id : m_active_session;
+    apply(target);
+    if (opt=="ascii_mode") _SyncStableLanguage(target);
+  }
 }
 
 void RimeWithWeaselHandler::OnUpdateUI(std::function<void()> const& cb) {
@@ -643,6 +705,7 @@ void RimeWithWeaselHandler::_UpdateUI(WeaselSessionId ipc_id) {
   }
 
   SessionStatus& session_status = get_session_status(ipc_id);
+  if (session_id) m_ui->style()=session_status.style;
   if (rime_api->get_option(session_id, "inline_preedit"))
     session_status.style.client_caps |= INLINE_PREEDIT_CAPABLE;
   else
@@ -677,6 +740,8 @@ void RimeWithWeaselHandler::_LoadSchemaSpecificSettings(
   _UpdateUIStyle(&config, m_ui, false);
   SessionStatus& session_status = get_session_status(ipc_id);
   session_status.style = m_ui->style();
+  session_status.loaded_schema_id=schema_id;
+  session_status.__synced=false;
   UIStyle& style = session_status.style;
   // load schema color style config
   const int BUF_SIZE = 255;
@@ -862,6 +927,11 @@ bool RimeWithWeaselHandler::_Respond(WeaselSessionId ipc_id, EatLine eat, bool t
     rime_api->free_commit(&commit);
   }
 
+  // Consume committed text before selecting another schema (which may reset composition).
+  if (takeCommit) {
+    CreeReconcileLanguage(session_status);
+    _SyncStableLanguage(ipc_id);
+  }
   bool is_composing = false;
   RIME_STRUCT(RimeStatus, status);
   if (rime_api->get_status(session_id, &status)) {
@@ -878,20 +948,13 @@ bool RimeWithWeaselHandler::_Respond(WeaselSessionId ipc_id, EatLine eat, bool t
                        std::to_string(status.is_full_shape) + '\n');
     messages.push_back(std::string("status.schema_id=") +
                        std::string(status.schema_id) + '\n');
-    if (takeCommit && m_global_ascii_mode &&
-        (session_status.status.is_ascii_mode != status.is_ascii_mode)) {
-      for (auto& pair : m_session_status_map) {
-        if (pair.first != ipc_id && pair.second.session_id) {
-          auto sid=pair.second.session_id;
-          if (cree_english_enabled && !CreeIdle(sid))
-            pair.second.pending_ascii = status.is_ascii_mode ? 1 : 0;
-          else {
-            CreeSelectLanguage(sid,!!status.is_ascii_mode);
-            pair.second.status.is_ascii_mode = CreeLogicalAscii(sid);
-            pair.second.pending_ascii = -1;
-          }
-        }
-      }
+    // Refresh the per-session style before the response, not one key later.
+    // The status-only query must not mutate configuration or consume text.
+    if (takeCommit && status.schema_id && std::string(status.schema_id)!=".default" &&
+        session_status.loaded_schema_id!=status.schema_id) {
+      _LoadSchemaSpecificSettings(ipc_id,status.schema_id);
+      _LoadAppInlinePreeditSet(ipc_id,true);
+      _UpdateInlinePreeditStatus(ipc_id);
     }
     if (takeCommit) session_status.status = status;
     rime_api->free_status(&status);
@@ -1503,7 +1566,8 @@ void RimeWithWeaselHandler::_GetStatus(Status& stat,
       m_last_schema_id = schema_id;
       if (schema_id != ".default") {  // don't load for schema select menu
         bool inline_preedit = session_status.style.inline_preedit;
-        _LoadSchemaSpecificSettings(ipc_id, schema_id);
+        if (session_status.loaded_schema_id!=schema_id)
+          _LoadSchemaSpecificSettings(ipc_id, schema_id);
         _LoadAppInlinePreeditSet(ipc_id, true);
         if (session_status.style.inline_preedit != inline_preedit)
           // in case of inline_preedit set in schema

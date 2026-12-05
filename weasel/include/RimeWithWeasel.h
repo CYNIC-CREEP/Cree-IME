@@ -29,6 +29,9 @@ struct SessionStatus {
   RimeStatus status;
   bool __synced;
   int pending_ascii = -1;
+  // Stable language at an idle boundary, not temporary inline ASCII.
+  bool stable_ascii = false;
+  std::string loaded_schema_id;
   RimeSessionId session_id;
 };
 typedef std::map<DWORD, SessionStatus> SessionStatusMap;
@@ -71,6 +74,7 @@ class RimeWithWeaselHandler : public weasel::RequestHandler {
   void _Setup();
   bool _IsDeployerRunning();
   void _UpdateUI(WeaselSessionId ipc_id);
+  void _SyncStableLanguage(WeaselSessionId ipc_id);
   void _LoadSchemaSpecificSettings(WeaselSessionId ipc_id,
                                    const std::string& schema_id);
   void _LoadAppInlinePreeditSet(WeaselSessionId ipc_id,

@@ -1,7 +1,7 @@
 -- Cree scoped candidate ranking. Keep genuine candidates when available.
 local cn=require("cree.chinese_priority")
 local en
-local extras=require("cree.pinyin_extras")
+local extras=require("cree.extra_options")
 local wx=require("wanxiang/wanxiang")
 local M={}
 function M.init(env)
@@ -10,9 +10,17 @@ function M.init(env)
   local config=env.engine.schema.config
   env.high_frequency=config:get_bool("cree_rank/high_frequency")~=false
   env.common_only=config:get_bool("cree_rank/common_only")==true
+  env.chinese_rank=config:get_bool("cree_rank/chinese")~=false
+  extras.init(env)
 end
 local function passthrough(input) for c in input:iter() do yield(c) end end
 local function full(c,n) return c.start==0 and c._end==n end
+local function has_han(text)
+  for _,u in utf8.codes(text) do
+    if (u>=0x3400 and u<=0x9fff) or (u>=0x20000 and u<=0x323af) then return true end
+  end
+  return false
+end
 local function key(c,english)
   if english then return (c.text or ""):match("^%s*(.-)%s*$"):lower() end
   return c.text
@@ -28,10 +36,10 @@ function M.func(input,env)
   local english=env.english
   if not english and (raw~=code or wx.get_input_method_type(env)~="pinyin") then passthrough(input);return end
   local order
-  if english then order=en[code] else order=cn[code] end
-  local special=not english and extras[code] or nil
+  if english then order=en[code] elseif env.chinese_rank then order=cn[code] end
+  local special=not english and extras.values(code,env) or nil
   if english and not env.high_frequency and not env.common_only then passthrough(input);return end
-  if not order and not special and not (english and env.common_only) then passthrough(input);return end
+  if not order and not special and not english then passthrough(input);return end
   local it,state,var=input:iter()
   local pool,by={},{}
   -- Bounded lookahead; not a full candidate materialization.
@@ -66,15 +74,25 @@ function M.func(input,env)
     -- Explicit custom phrases retain priority. Rank only a few validated entries;
     -- other original candidates and manual sort filter remain available.
     for _,c in ipairs(pool) do if full(c,#raw) and c.type=="custom_phrase" then emit(c) end end
+    -- Preserve the leading complete native Chinese candidate for multi-letter inputs.
+    -- Keep learned/model ranking ahead of static suggestions.
+    if #code>1 and (order or special) then
+      for _,c in ipairs(pool) do
+        if full(c,#raw) and c.type~="cree_symbol" and has_han(c.text) then emit(c);break end
+      end
+    end
     for i,w in ipairs(order or {}) do
-      if i>3 then break end
+      if i>(#code==1 and 3 or 2) then break end
       if by[w] then emit(by[w])
       elseif #code==1 then emit(make(w,"cree_priority")) end
     end
     if special then
       local shown=0
       for _,c in ipairs(pool) do
-        if full(c,#raw) and c.type~="cree_symbol" and not seen[c.text] then emit(c);shown=shown+1;if shown>=(code=="jiajianchengchu" and 1 or 2) then break end end
+        if full(c,#raw) and c.type~="cree_symbol" and has_han(c.text) and not seen[c.text] then
+          emit(c);shown=shown+1
+          if shown>=1 then break end
+        end
       end
       for _,w in ipairs(special) do emit(by[w] or make(w,"cree_symbol")) end
     end
