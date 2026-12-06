@@ -86,7 +86,7 @@ class WeaselPanel
   void _CaptureRect(CRect& rect);
   bool m_mouse_entry = false;
   void _CreateLayout();
-  void _RepositionWindow(const bool& adj = false);
+  void _RepositionWindow();
   bool _DrawPreedit(const Text& text, CDCHandle dc, const CRect& rc);
   bool _DrawPreeditBack(const Text& text, CDCHandle dc, const CRect& rc);
   bool _DrawCandidates(CDCHandle& dc, bool back = false);

@@ -74,6 +74,7 @@ STDMETHODIMP CCandidateList::GetGUID(GUID* pguid) {
 
 STDMETHODIMP CCandidateList::Show(BOOL showCandidateWindow) {
   _visibility.request(showCandidateWindow != FALSE && _pbShow != FALSE);
+  if (!_visibility.requested) _caretLease.reset();
   if (_visibility.visible())
     _ui->Show();
   else
@@ -227,34 +228,64 @@ void CCandidateList::InvalidateInputPosition() {
   _caretLease.reset();
   _ui->InvalidateInputPosition();
 }
-bool CCandidateList::HoldInputPosition(HWND view) const {
-  CreeDpiScope dpiScope;
-  if (!view || !IsWindow(view) || !_visibility.visible()) return false;
-  RECT bounds{}; MONITORINFO info{};info.cbSize=sizeof(info);
-  const auto monitor=MonitorFromWindow(view,MONITOR_DEFAULTTONULL);
-  // A window spanning screens is ambiguous: never reuse its previous DPI.
-  if (!monitor || !GetClientRect(view,&bounds) || !GetMonitorInfo(monitor,&info)) return false;
-  POINT lt{bounds.left,bounds.top},rb{bounds.right,bounds.bottom};
+namespace {
+// Never hold a cached position when the view moved, is hidden, lost foreground,
+// or spans monitors. Valid fresh coordinates can still be accepted in those views.
+bool CreeViewBounds(HWND view,HMONITOR monitor,CreeRect& bounds) {
+  if (!view || !monitor || !IsWindowVisible(view)) return false;
+  const HWND root=GetAncestor(view,GA_ROOT);
+  const HWND foreground=GetForegroundWindow();
+  if (!root || !foreground || IsIconic(root) || root!=GetAncestor(foreground,GA_ROOT)) return false;
+  RECT rect{}; MONITORINFO info{};info.cbSize=sizeof(info);
+  if (!GetClientRect(view,&rect) || !GetMonitorInfo(monitor,&info)) return false;
+  POINT lt{rect.left,rect.top},rb{rect.right,rect.bottom};
   if (!ClientToScreen(view,&lt) || !ClientToScreen(view,&rb) ||
       lt.x<info.rcMonitor.left || lt.y<info.rcMonitor.top ||
       rb.x>info.rcMonitor.right || rb.y>info.rcMonitor.bottom) return false;
-  return _caretLease.may_hold(reinterpret_cast<std::uintptr_t>(view),
-      reinterpret_cast<std::uintptr_t>(monitor),GetTickCount64());
+  bounds=CreeRect{lt.x,lt.y,rb.x,rb.y};
+  return rb.x>lt.x && rb.y>lt.y;
 }
-void CCandidateList::StageInputPosition(RECT const& rc, HWND view) {
-  if (!CreeValidCaret(rc.left,rc.top,rc.right,rc.bottom)) return;
-  _caretLease.locate(reinterpret_cast<std::uintptr_t>(view),reinterpret_cast<std::uintptr_t>(MonitorFromRect(&rc,MONITOR_DEFAULTTONEAREST)),GetTickCount64());
-  _ui->StageInputPosition(rc);
+}
+bool CCandidateList::HoldInputPosition(HWND view) const {
+  CreeDpiScope dpiScope;
+  if (!_uiElementBegun || !_visibility.visible()) return false;
+  CreeRect bounds{};
+  const auto monitor=MonitorFromWindow(view,MONITOR_DEFAULTTONULL);
+  return CreeViewBounds(view,monitor,bounds) &&
+    _caretLease.may_hold(reinterpret_cast<std::uintptr_t>(view),
+      reinterpret_cast<std::uintptr_t>(monitor),bounds);
+}
+bool CCandidateList::RecordInputPosition(RECT const& rc, HWND view) {
+  CreeDpiScope dpiScope;
+  const auto monitor=MonitorFromRect(&rc,MONITOR_DEFAULTTONEAREST);
+  const auto v=reinterpret_cast<std::uintptr_t>(view);
+  const auto mon=reinterpret_cast<std::uintptr_t>(monitor);
+  CreeRect bounds{};
+  const bool safe=CreeViewBounds(view,monitor,bounds);
+  const auto& old=_caretLease.anchor;
+  const bool duplicate=_caretLease.valid && v==_caretLease.view && mon==_caretLease.monitor &&
+    CreeNearCaret(rc.left,rc.top,rc.right,rc.bottom,old.l,old.t,old.r,old.b);
+  _caretLease.view=v;_caretLease.monitor=mon;_caretLease.viewport=bounds;
+  _caretLease.safe_view=safe;_caretLease.valid=true;
+  if (!duplicate) _caretLease.anchor=CreeRect{rc.left,rc.top,rc.right,rc.bottom};
+  return !duplicate;
+}
+bool CCandidateList::StageInputPosition(RECT const& rc, HWND view) {
+  if (!CreeValidCaret(rc.left,rc.top,rc.right,rc.bottom) || rc.top==rc.bottom) return false;
+  const bool changed=RecordInputPosition(rc,view);
+  if (changed) _ui->StageInputPosition(rc);
   if (_uiElementBegun && _pbShow) _visibility.located();
+  return changed;
 }
-void CCandidateList::UpdateInputPosition(RECT const& rc, HWND view) {
-  if (!CreeValidCaret(rc.left,rc.top,rc.right,rc.bottom)) return;
-  _caretLease.locate(reinterpret_cast<std::uintptr_t>(view),reinterpret_cast<std::uintptr_t>(MonitorFromRect(&rc,MONITOR_DEFAULTTONEAREST)),GetTickCount64());
-  _ui->UpdateInputPosition(rc);
+bool CCandidateList::UpdateInputPosition(RECT const& rc, HWND view) {
+  if (!CreeValidCaret(rc.left,rc.top,rc.right,rc.bottom) || rc.top==rc.bottom) return false;
+  const bool changed=RecordInputPosition(rc,view);
+  if (changed) _ui->UpdateInputPosition(rc);
   if (_uiElementBegun && _pbShow) {
     _visibility.located();
     if (_visibility.visible()) _ui->Show();
   }
+  return changed;
 }
 
 void CCandidateList::Destroy() {

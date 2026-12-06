@@ -67,8 +67,12 @@ STDAPI WeaselTSF::OnLayoutChange(ITfContext* pContext,
   if (pContext != _pTextEditSinkContext)
     return S_OK;
 
-  if (lcode == TF_LC_CHANGE)
+  if (lcode == TF_LC_DESTROY) {
+    _positionReads.cancel();
+    _HideUI();
+  } else if (lcode == TF_LC_CHANGE && !_applyingResponse) {
     _UpdateCompositionWindow(pContext);
+  }
   return S_OK;
 }
 

@@ -1,4 +1,5 @@
 #pragma once
+#include <CreeInputPolicy.h>
 #include <CreePendingKey.h>
 
 #include "Globals.h"
@@ -121,6 +122,7 @@ class WeaselTSF : public ITfTextInputProcessorEx,
   void _SetComposition(com_ptr<ITfComposition> pComposition, com_ptr<ITfContext> context);
   void _SetCompositionPosition(const RECT& rc, HWND view=nullptr);
   BOOL _UpdateCompositionWindow(com_ptr<ITfContext> pContext);
+  bool _CompletePositionRead(std::uint64_t ticket) { return _positionReads.finish(ticket); }
   void _FinalizeComposition(ITfComposition* expected);
   bool _OwnsComposition(ITfComposition* expected) const { return expected && _pComposition.p == expected; }
   bool _MatchesPositionComposition(ITfComposition* expected) const { return _pComposition.p == expected; }
@@ -243,6 +245,7 @@ class WeaselTSF : public ITfTextInputProcessorEx,
   // guidatom for the display attibute.
   TfGuidAtom _gaDisplayAttributeInput;
   unsigned long _editEpoch = 0;
+  CreePositionReads _positionReads;
   ULONGLONG _nextServiceLaunch = 0;
   ULONGLONG _nextReconnect = 0;
   bool _updatingLanguageBar = false;

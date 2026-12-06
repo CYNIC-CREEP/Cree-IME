@@ -53,19 +53,31 @@ inline unsigned CreeStableDpi(unsigned previous,unsigned queried,bool valid){
   return valid&&queried ? queried : (previous?previous:96);
 }
 
-// Retain a last confirmed caret only during a short layout gap in the same
-// live view and monitor. A new composition, focus change or cross-screen move
-// must reset the lease. No keystroke waits or timers on the hot path.
+// A transient layout miss is not loss of focus. Retain a confirmed anchor
+// only within the current composition, focused view and unchanged viewport.
+struct CreeRect {
+  long l=0,t=0,r=0,b=0;
+  bool operator==(const CreeRect& other) const {
+    return CreeSameCaret(l,t,r,b,other.l,other.t,other.r,other.b);
+  }
+};
 struct CreeCaretLease {
   std::uintptr_t view=0, monitor=0;
-  std::uint64_t confirmed=0;
-  void reset(){view=monitor=0;confirmed=0;}
-  void locate(std::uintptr_t v,std::uintptr_t m,std::uint64_t now){
-    view=v;monitor=m;confirmed=now;
+  CreeRect viewport{}, anchor{};
+  bool valid=false, safe_view=false;
+  void reset(){*this=CreeCaretLease{};}
+  bool may_hold(std::uintptr_t v,std::uintptr_t m,const CreeRect& bounds) const {
+    return valid&&safe_view&&v&&m&&v==view&&m==monitor&&bounds==viewport;
   }
-  bool may_hold(std::uintptr_t v,std::uintptr_t m,std::uint64_t now) const {
-    return view&&monitor&&v==view&&m==monitor&&now>=confirmed&&now-confirmed<=120;
-  }
+};
+// At most one asynchronous layout read is outstanding. A newer synchronous
+// result or composition boundary retires the previous ticket, even if TSF
+// delivers that callback later.
+struct CreePositionReads {
+  std::uint64_t serial=0,pending=0;
+  std::uint64_t begin(){if(pending)return 0;return pending=++serial;}
+  bool finish(std::uint64_t id){if(!id||id!=pending)return false;pending=0;return true;}
+  void cancel(){pending=0;}
 };
 inline bool CreeNearCaret(long l,long t,long r,long b,long pl,long pt,long pr,long pb) {
   const auto withinTolerance=[](long a,long z){const auto delta=static_cast<std::int64_t>(a)-z;return delta>=-2&&delta<=2;};

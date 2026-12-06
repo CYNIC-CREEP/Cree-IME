@@ -50,8 +50,8 @@ class CCandidateList : public ITfIntegratableCandidateListUIElement,
   /* Update */
   void UpdateUI(const weasel::Context& ctx, const weasel::Status& status);
   void UpdateStyle(const weasel::UIStyle& sty);
-  void UpdateInputPosition(RECT const& rc, HWND view=nullptr);
-  void StageInputPosition(RECT const& rc, HWND view=nullptr);
+  bool UpdateInputPosition(RECT const& rc, HWND view=nullptr);
+  bool StageInputPosition(RECT const& rc, HWND view=nullptr);
   bool HoldInputPosition(HWND view) const;
   void InvalidateInputPosition();
   void Destroy();
@@ -71,6 +71,7 @@ class CCandidateList : public ITfIntegratableCandidateListUIElement,
 
  private:
   // void _UpdateOwner();
+  bool RecordInputPosition(RECT const& rc, HWND view);
   HWND _GetActiveWnd();
   HRESULT _UpdateUIElement();
 

@@ -1256,6 +1256,13 @@ void WeaselPanel::MoveTo(RECT const& rc) {
   CreeDpiScope dpiScope;
   if (m_painting || m_refreshing) return;
   if (!CreeValidCaret(rc.left,rc.top,rc.right,rc.bottom)) return;
+  // A composing frame uses precisely the same anchor, DPI and geometry path
+  // whether its position came from a key response or a layout notification.
+  if (m_status.composing) {
+    StagePosition(rc);
+    if (m_frameDirty) Refresh();
+    return;
+  }
   if (!m_layout) {
     // A position can arrive before the first layout. Retain it for that layout.
     if (CreeValidCaret(rc.left,rc.top,rc.right,rc.bottom)) {
@@ -1296,7 +1303,7 @@ void WeaselPanel::MoveTo(RECT const& rc) {
     m_anchorRect=RECT{p.x,p.y,p.x,p.y}; m_hasAnchor=true;
     m_anchorMonitor=MonitorFromPoint(p,MONITOR_DEFAULTTONEAREST);
     if (m_anchorMonitor!=m_hMonitor) { m_sticky=false; Refresh(); return; }
-    _RepositionWindow(true);
+    _RepositionWindow();
     RedrawWindow();
   } else if (!(hadCaret && monitor==m_hMonitor && rc.left == previousCaret.left && rc.bottom != previousCaret.bottom &&
                abs(rc.bottom - previousCaret.bottom) < 3) ||
@@ -1314,7 +1321,7 @@ void WeaselPanel::MoveTo(RECT const& rc) {
     // buffer current m_istorepos status
     bool m_istorepos_buf = m_istorepos;
     // with parameter to avoid vertical flicker
-    _RepositionWindow(true);
+    _RepositionWindow();
     // m_istorepos status changed by _RepositionWindow, or tips to show,
     // redrawing is required
     if (m_frameDirty || m_istorepos != m_istorepos_buf || !m_ctx.aux.empty() ||
@@ -1323,7 +1330,7 @@ void WeaselPanel::MoveTo(RECT const& rc) {
   }
 }
 
-void WeaselPanel::_RepositionWindow(const bool& adj) {
+void WeaselPanel::_RepositionWindow() {
   m_hasFramePosition=false;
   RECT rcWorkArea;
   memset(&rcWorkArea, 0, sizeof(rcWorkArea));
@@ -1353,8 +1360,7 @@ void WeaselPanel::_RepositionWindow(const bool& adj) {
           COLORTRANSPARENT(m_style.shadow_color))
              ? m_layout->offsetX
              : (m_layout->offsetX / 2);
-    if (adj)
-      y -= (DPI_SCALE(m_style.shadow_offset_y) > 0 ||
+    y -= (DPI_SCALE(m_style.shadow_offset_y) > 0 ||
             COLORTRANSPARENT(m_style.shadow_color))
                ? m_layout->offsetY
                : (m_layout->offsetY / 2);
@@ -1366,8 +1372,7 @@ void WeaselPanel::_RepositionWindow(const bool& adj) {
     if (DPI_SCALE(m_style.shadow_offset_x) < 0)
       x += m_layout->offsetX;
   }
-  if (adj)
-    m_istorepos = false;
+  m_istorepos = false;
   if (x > rcWorkArea.right)
     x = rcWorkArea.right;  // over workarea right
   if (x < rcWorkArea.left)
