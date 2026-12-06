@@ -49,6 +49,10 @@ class Installer(unittest.TestCase):
     self.assertIn('[IO.File]::GetAccessControl($path,$sections)',guard)
     self.assertNotIn('Get-Acl -',guard)
     self.assertIn('GetAccessRules($true,$true',guard)
+    probe=(Path(__file__).resolve().parents[1]/'scripts/ci-path-guard.ps1').read_text(encoding='utf-8-sig')
+    self.assertTrue(probe.rstrip().endswith('exit 0'))
+    self.assertIn('if($LASTEXITCODE -ne $want){throw',probe)
+    self.assertIn('if($p.ExitCode -ne $expected){throw',probe)
  def test_native_gate(self):
     self.assertLess(N.index('program_ready:'),N.index('CreeIMESetup.exe" /upgrade'))
     self.assertLess(N.index('CreeIMESetup.exe" /upgrade'),N.index('CreeIMESetup.exe" /check-upgrade'))

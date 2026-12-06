@@ -125,3 +125,9 @@ SectionEnd
   Remove-Item -LiteralPath $probe,$exe,$seen -Force -ErrorAction SilentlyContinue
   Stop-Transcript
 }
+
+# All assertions and cleanup above must complete without a terminating error.
+# The final deliberately rejected validator subprocess returns 1. Do not let
+# the Actions pwsh wrapper propagate that expected native exit code as a job failure.
+Write-Host 'PASS: all real NSIS silent path guard cases'
+exit 0
