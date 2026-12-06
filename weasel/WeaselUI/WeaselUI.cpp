@@ -14,11 +14,7 @@ class weasel::UIImpl {
   void Refresh() {
     if (!panel.IsWindow())
       return;
-    if (timer) {
-      // The next frame replaces a transient tip without hiding the panel.
-      KillTimer(panel.m_hWnd, AUTOHIDE_TIMER);
-      timer = 0;
-    }
+    // Refreshing a transient tip does not cancel its scheduled hide.
     panel.Refresh();
   }
   void Show();
@@ -31,37 +27,37 @@ class weasel::UIImpl {
                                _In_ UINT_PTR idEvent,
                                _In_ DWORD dwTime);
   static const int AUTOHIDE_TIMER = 20121220;
-  static UINT_PTR timer;
+  bool timer=false;
+  ULONGLONG deadline=0;
+  void CancelTimer() {
+    if (panel.IsWindow()) {
+      KillTimer(panel.m_hWnd,AUTOHIDE_TIMER);
+      RemovePropW(panel.m_hWnd,L"CreeIME.UI.AutoHide");
+    }
+    timer=false;deadline=0;
+  }
   bool shown;
   bool showRequested=false;
 };
 
-UINT_PTR UIImpl::timer = 0;
-
 void UIImpl::Show() {
   CreeDpiScope dpiScope;
   showRequested=true;
+  CancelTimer();
   if (!panel.IsWindow())
     return;
   if (!panel.CanShowFrame()) { if (panel.IsWindowVisible()) panel.ShowWindow(SW_HIDE); shown=false; return; }
   if (!panel.IsWindowVisible()) panel.ShowWindow(SW_SHOWNA);
   shown = panel.IsWindowVisible()!=FALSE;
-  if (timer) {
-    KillTimer(panel.m_hWnd, AUTOHIDE_TIMER);
-    timer = 0;
-  }
 }
 
 void UIImpl::Hide() {
   showRequested=false;
+  CancelTimer();
   if (!panel.IsWindow())
     return;
   if (panel.IsWindowVisible()) panel.ShowWindow(SW_HIDE);
   shown = false;
-  if (timer) {
-    KillTimer(panel.m_hWnd, AUTOHIDE_TIMER);
-    timer = 0;
-  }
 }
 
 void UIImpl::ShowWithTimeout(size_t millisec) {
@@ -73,22 +69,23 @@ void UIImpl::ShowWithTimeout(size_t millisec) {
   if (!panel.CanShowFrame()) { if (panel.IsWindowVisible()) panel.ShowWindow(SW_HIDE); shown=false; return; }
   if (!panel.IsWindowVisible()) panel.ShowWindow(SW_SHOWNA);
   shown = panel.IsWindowVisible()!=FALSE;
-  SetTimer(panel.m_hWnd, AUTOHIDE_TIMER, static_cast<UINT>(millisec),
-           &UIImpl::OnTimer);
-  timer = UINT_PTR(this);
+  CancelTimer();
+  deadline=GetTickCount64()+millisec;
+  if (!SetPropW(panel.m_hWnd,L"CreeIME.UI.AutoHide",reinterpret_cast<HANDLE>(this)) ||
+      !SetTimer(panel.m_hWnd,AUTOHIDE_TIMER,static_cast<UINT>(millisec),&UIImpl::OnTimer)) {
+    Hide();return;
+  }
+  timer=true;
 }
 VOID CALLBACK UIImpl::OnTimer(_In_ HWND hwnd,
                               _In_ UINT uMsg,
                               _In_ UINT_PTR idEvent,
                               _In_ DWORD dwTime) {
   DLOG(INFO) << "OnTimer:";
-  KillTimer(hwnd, idEvent);
-  UIImpl* self = (UIImpl*)timer;
-  timer = 0;
-  if (self) {
-    self->Hide();
-    self->shown = false;
-  }
+  auto* self=reinterpret_cast<UIImpl*>(GetPropW(hwnd,L"CreeIME.UI.AutoHide"));
+  if (!self || !self->timer || self->panel.m_hWnd!=hwnd) {KillTimer(hwnd,idEvent);return;}
+  if (GetTickCount64()<self->deadline) return;
+  self->Hide();
 }
 
 bool UI::Create(HWND parent) {

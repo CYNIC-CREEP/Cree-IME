@@ -39,7 +39,7 @@ Var LayoutTitle
 Var LayoutText
 Var LayoutFont
 Var LayoutLogo
-Var LayoutLogoIcon
+Var LayoutLogoBitmap
 Var LayoutCompactDelta
 Var InstallParent
 Var PathMode
@@ -267,9 +267,9 @@ Function FreeBrandLogo
   StrCmp $LayoutLogo "" +3
   System::Call 'user32::DestroyWindow(p $LayoutLogo)i'
   StrCpy $LayoutLogo ""
-  StrCmp $LayoutLogoIcon "" +3
-  System::Call 'user32::DestroyIcon(p $LayoutLogoIcon)i'
-  StrCpy $LayoutLogoIcon ""
+  StrCmp $LayoutLogoBitmap "" +3
+  System::Call 'gdi32::DeleteObject(p $LayoutLogoBitmap)i'
+  StrCpy $LayoutLogoBitmap ""
 FunctionEnd
 
 ; Separate square icon from the wizard bitmap and dialog height.
@@ -286,7 +286,7 @@ Function DrawBrandLogo
   Push $8
   Push $9
   InitPluginsDir
-  File "/oname=$PLUGINSDIR\cree-installer.ico" "cree-installer.ico"
+  File "/oname=$PLUGINSDIR\cree-wizard-logo.bmp" "cree-wizard-logo.bmp"
   System::Call '*(i 0,i 0,i 0,i 0)p.r1'
   StrCmp $1 0 logo_pop
   System::Call 'user32::GetClientRect(p $LayoutPage,p r1)i.r2'
@@ -300,13 +300,13 @@ Function DrawBrandLogo
   IntOp $4 $4 - $7
   IntOp $5 $6 * 17
   IntOp $5 $5 / 100
-  System::Call 'user32::LoadImageW(p 0,w "$PLUGINSDIR\cree-installer.ico",i 1,i r8,i r8,i 0x10)p.r9'
+  System::Call 'user32::LoadImageW(p 0,w "$PLUGINSDIR\cree-wizard-logo.bmp",i 0,i r8,i r8,i 0x2010)p.r9'
   StrCmp $9 0 logo_free
-  StrCpy $LayoutLogoIcon $9
-  System::Call 'user32::CreateWindowExW(i 0,w "STATIC",w "",i 0x50000203,i r4,i r5,i r8,i r8,p $LayoutPage,p 4901,p 0,p 0)p.r0'
+  StrCpy $LayoutLogoBitmap $9
+  System::Call 'user32::CreateWindowExW(i 0,w "STATIC",w "",i 0x5000000E,i r4,i r5,i r8,i r8,p $LayoutPage,p 4901,p 0,p 0)p.r0'
   StrCmp $0 0 logo_failed
   StrCpy $LayoutLogo $0
-  SendMessage $LayoutLogo 0x0170 $LayoutLogoIcon 0
+  SendMessage $LayoutLogo 0x0172 0 $LayoutLogoBitmap
   Goto logo_free
 logo_failed:
   Call FreeBrandLogo

@@ -27,13 +27,6 @@ fn run(action:&str)->Result<SystemInput,String>{
 }
 #[cfg(not(target_os="windows"))]
 fn run(_: &str)->Result<SystemInput,String>{Err("仅支持 Windows".into())}
-async fn execute(action:&'static str)->Result<SystemInput,String>{
-    tauri::async_runtime::spawn_blocking(move||run(action)).await.map_err(|e|e.to_string())?
-}
-#[tauri::command]
-pub async fn system_input_status()->Result<SystemInput,String>{execute("read").await}
-#[tauri::command]
-pub async fn set_system_default(enabled:bool)->Result<SystemInput,String>{execute(if enabled{"enable"}else{"restore"}).await}
 #[cfg(target_os="windows")]
 fn autostart(value:Option<bool>)->Result<bool,String>{
     use winreg::{RegKey,enums::*};

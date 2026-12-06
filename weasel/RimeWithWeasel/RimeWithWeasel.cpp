@@ -1761,7 +1761,8 @@ void RimeWithWeaselHandler::_GetStatus(Status& stat,
         // refresh icon after schema changed
         _RefreshTrayIcon(session_id, _UpdateUICallback);
         m_ui->style() = session_status.style;
-        if (m_show_notifications.find("schema") != m_show_notifications.end() &&
+        if (!stat.composing && !_IsSessionTSF(session_id) &&
+            m_show_notifications.find("schema") != m_show_notifications.end() &&
             m_show_notifications_time > 0) {
           ctx.aux.str = stat.schema_name;
           m_ui->Update(ctx, stat);

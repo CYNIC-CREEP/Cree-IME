@@ -81,6 +81,7 @@ class WeaselPanel
   int DPI_SCALE(T t) {
     return (int)(t * dpiScaleLayout);
   }
+  bool PrepareHiddenMonitor();
   void _InitFontRes(bool forced = false);
   void _CaptureRect(CRect& rect);
   bool m_mouse_entry = false;

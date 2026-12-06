@@ -184,6 +184,11 @@ class Stage(unittest.TestCase):
      l,top,r,bottom=bounds
      self.assertGreaterEqual(min(l,top,im.width-r,im.height-bottom),32)
      self.assertLessEqual(abs((r-l)-(bottom-top)),1)
+  with Image.open(root/'output'/'cree-wizard-logo.bmp') as im:
+   self.assertEqual(im.size,(512,512))
+   self.assertEqual(im.mode,'RGB')
+   for corner in [(0,0),(0,511),(511,0),(511,511),(15,15)]:
+    self.assertEqual(im.getpixel(corner),(255,255,255))
   with Image.open(root/'output'/'cree-installer.ico') as im:
    self.assertTrue({(16,16),(32,32),(48,48),(256,256)}.issubset(im.ico.sizes()))
   self.assertIn('File /r "cree-data\\*.*"',n)

@@ -165,6 +165,7 @@ void WeaselPanel::Refresh() {
     m_layout->DoLayout(dc, pDWR);
     ReleaseDC(dc);
     _RepositionWindow();
+    if (!PrepareHiddenMonitor()) { m_frameDirty=true; return; }
     if (m_frameDirty || m_ctx != m_octx || style_changed || dpi!=previous_dpi ||
         !m_hasDrawStatus || !(m_lastDrawStatus==m_status)) {
       RedrawWindow();
@@ -177,6 +178,20 @@ void WeaselPanel::Refresh() {
   }
 }
 
+// Move only a HIDDEN window to the target monitor before publishing any bitmap.
+// This lets the OS finish its DPI transition without scaling visible old pixels.
+bool WeaselPanel::PrepareHiddenMonitor() {
+  if (!m_hasFramePosition || !m_anchorMonitor || !IsWindow()) return m_hasFramePosition;
+  if (MonitorFromWindow(m_hWnd,MONITOR_DEFAULTTONULL)==m_anchorMonitor) return true;
+  if (IsWindowVisible()) ShowWindow(SW_HIDE);
+  m_hasDrawableFrame=false; m_frameDirty=true;
+  MONITORINFO mi{};mi.cbSize=sizeof(mi);
+  if (!GetMonitorInfo(m_anchorMonitor,&mi)) return false;
+  // A 1x1 hidden placeholder cannot overlap the preceding display.
+  if (!::SetWindowPos(m_hWnd,nullptr,mi.rcMonitor.left+1,mi.rcMonitor.top+1,1,1,
+      SWP_NOACTIVATE|SWP_NOZORDER|SWP_NOOWNERZORDER)) return false;
+  return MonitorFromWindow(m_hWnd,MONITOR_DEFAULTTONULL)==m_anchorMonitor;
+}
 void WeaselPanel::_InitFontRes(bool forced) {
   // Re-resolve from the original caret/mouse anchor after a display topology change.
   if (m_hasAnchor) m_anchorMonitor=MonitorFromRect(&m_anchorRect,MONITOR_DEFAULTTONEAREST);
@@ -1194,7 +1209,6 @@ LRESULT WeaselPanel::OnDestroy(UINT uMsg,
   m_hasFramePosition=false;
   m_hasDrawableFrame=false;
   m_frameDirty=true;
-  pDWR.reset();
   delete m_layout;
   m_layout = NULL;
   return 0;
@@ -1222,7 +1236,7 @@ void WeaselPanel::ResetAnchor() {
   m_anchorMonitor=nullptr; m_hMonitor=nullptr; m_dpiMonitor=nullptr;
   m_dpiReady=false; m_dpiPending=false; m_hasDrawStatus=false;
   m_hasDrawableFrame=false; m_istorepos=false; m_sticky=false; m_frameDirty=true;
-  pDWR.reset();
+  m_inputPos.SetRectEmpty();
 }
 void WeaselPanel::StagePosition(RECT const& rc) {
   CreeDpiScope dpiScope;
@@ -1230,7 +1244,7 @@ void WeaselPanel::StagePosition(RECT const& rc) {
   const auto monitor=MonitorFromRect(&rc,MONITOR_DEFAULTTONEAREST);
   if (!m_hasAnchor || monitor!=m_anchorMonitor) {
     if (IsWindowVisible()) ShowWindow(SW_HIDE);
-    m_dpiReady=false; m_sticky=false; m_istorepos=false;
+    m_dpiReady=false; m_hasDrawableFrame=false; m_sticky=false; m_istorepos=false;
   }
   if (!m_hasCaret || !EqualRect(&m_lastCaret,&rc) || !m_hasAnchor) m_frameDirty=true;
   m_lastCaret=rc; m_hasCaret=true; m_anchorRect=rc; m_hasAnchor=true;

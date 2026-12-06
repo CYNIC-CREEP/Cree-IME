@@ -10,6 +10,9 @@ class AtomicPanel(unittest.TestCase):
     reposition=P.split('void WeaselPanel::_RepositionWindow(',1)[1].split('void WeaselPanel::_TextOut',1)[0]
     self.assertNotIn('SetWindowPos(',reposition)
     self.assertIn('m_framePosition=POINT{x,y}',reposition)
+    prepare=P.split('bool WeaselPanel::PrepareHiddenMonitor()',1)[1].split('void WeaselPanel::_InitFontRes',1)[0]
+    self.assertLess(prepare.index('ShowWindow(SW_HIDE)'),prepare.index('::SetWindowPos('))
+    self.assertIn('if (!PrepareHiddenMonitor())',P)
     self.assertIn('m_layout->GetContentSize()',reposition)
  def test_target_bitmap_and_single_publish(self):
     paint=P.split('void WeaselPanel::DoPaint(',1)[1].split('void WeaselPanel::RedrawWindow()',1)[0]
@@ -40,6 +43,9 @@ class AtomicPanel(unittest.TestCase):
     self.assertIn('CreeMonitorDpi(hMonitor',P)
     self.assertIn('CreeDpiScope dpiScope;',ui)
     self.assertIn('showRequested=true;',ui)
+    self.assertNotIn('UIImpl::timer =',ui)
+    self.assertIn('GetPropW(hwnd,L"CreeIME.UI.AutoHide")',ui)
+    self.assertIn('GetTickCount64()<self->deadline',ui)
     self.assertIn('showRequested=false;',ui)
     self.assertIn('pimpl_->showRequested && pimpl_->panel.CanShowFrame()',ui)
     self.assertIn('!m_dpiReady || !pDWR || !pDWR->pRenderTarget',P)

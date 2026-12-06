@@ -54,6 +54,7 @@ def build(data,presets):
         if len(r)>=3 and r[2].isdigit() and len(r[0])==1: zi[r[0]].append((r[1],int(r[2])))
     for file in ['chinese_initials.txt','chinese_common.txt']:
         for l in (presets/file).read_text(encoding='utf-8').splitlines():
+            if not l.strip(): continue
             key,*words=l.split()
             accepted=[]
             for rank,word in enumerate(words):
