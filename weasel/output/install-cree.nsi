@@ -37,6 +37,7 @@ Var LayoutPage
 Var LayoutTitle
 Var LayoutText
 Var LayoutFont
+Var LayoutCompactDelta
 Var InstallParent
 Var PathMode
 ManifestDPIAware true
@@ -58,6 +59,7 @@ SetFont "Microsoft YaHei UI" 9
 !define MUI_INSTFILESPAGE_PROGRESSBAR smooth
 ShowInstDetails hide
 !define MUI_PAGE_CUSTOMFUNCTION_SHOW LayoutWelcome
+!define MUI_PAGE_CUSTOMFUNCTION_DESTROYED RestoreBrandPage
 !insertmacro MUI_PAGE_WELCOME
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipLicenseOnUpgrade
 !insertmacro MUI_PAGE_LICENSE "..\LICENSE.txt"
@@ -68,6 +70,7 @@ ShowInstDetails hide
 !define MUI_PAGE_CUSTOMFUNCTION_SHOW ShowProgress
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_PAGE_CUSTOMFUNCTION_SHOW LayoutFinish
+!define MUI_PAGE_CUSTOMFUNCTION_DESTROYED RestoreBrandPage
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
@@ -78,6 +81,7 @@ Function LayoutWelcome
   StrCpy $LayoutTitle $mui.WelcomePage.Title
   StrCpy $LayoutText $mui.WelcomePage.Text
   Call LayoutBrandPage
+  Call CompactBrandPage
 FunctionEnd
 
 Function LayoutFinish
@@ -85,6 +89,7 @@ Function LayoutFinish
   StrCpy $LayoutTitle $mui.FinishPage.Title
   StrCpy $LayoutText $mui.FinishPage.Text
   Call LayoutBrandPage
+  Call CompactBrandPage
 FunctionEnd
 
 ; Native MUI2 controls retain their own common white background.
@@ -147,6 +152,108 @@ layout_done:
   Pop $2
   Pop $1
   Pop $0
+FunctionEnd
+
+
+; Only the welcome/finish pages shrink. License, directory and progress retain
+; their original dimensions. Restore on page destruction, including Back.
+!macro CreeShiftFooter ID
+  GetDlgItem $0 $HWNDPARENT ${ID}
+  StrCmp $0 0 +6
+  System::Call 'user32::GetWindowRect(p r0,p r1)i.r2'
+  System::Call 'user32::MapWindowPoints(p 0,p $HWNDPARENT,p r1,i 2)i'
+  System::Call '*$1(i .r3,i .r4,i .r5,i .r6)'
+  IntOp $4 $4 + $7
+  System::Call 'user32::SetWindowPos(p r0,p 0,i r3,i r4,i 0,i 0,i 0x15)i'
+!macroend
+
+Function ShiftBrandFooter
+  !insertmacro CreeShiftFooter 1
+  !insertmacro CreeShiftFooter 2
+  !insertmacro CreeShiftFooter 3
+  !insertmacro CreeShiftFooter 1035
+  !insertmacro CreeShiftFooter 1045
+  !insertmacro CreeShiftFooter 1028
+  !insertmacro CreeShiftFooter 1256
+FunctionEnd
+
+Function CompactBrandPage
+  StrCmp $LayoutCompactDelta "" 0 compact_done
+  Push $0
+  Push $1
+  Push $2
+  Push $3
+  Push $4
+  Push $5
+  Push $6
+  Push $7
+  System::Call '*(i 0,i 0,i 0,i 0)p.r1'
+  StrCmp $1 0 compact_pop
+  System::Call 'user32::GetClientRect(p $LayoutPage,p r1)i.r2'
+  StrCmp $2 0 compact_free
+  System::Call '*$1(i .r3,i .r4,i .r5,i .r6)'
+  IntOp $7 $6 / 5
+  IntOp $6 $6 - $7
+  System::Call 'user32::SetWindowPos(p $LayoutPage,p 0,i 0,i 0,i r5,i r6,i 0x16)i.r2'
+  StrCmp $2 0 compact_free
+  StrCpy $LayoutCompactDelta $7
+  IntOp $7 0 - $7
+  Call ShiftBrandFooter
+  System::Call 'user32::GetWindowRect(p $HWNDPARENT,p r1)i.r2'
+  StrCmp $2 0 compact_free
+  System::Call '*$1(i .r3,i .r4,i .r5,i .r6)'
+  IntOp $5 $5 - $3
+  IntOp $6 $6 - $4
+  IntOp $6 $6 + $7
+  System::Call 'user32::SetWindowPos(p $HWNDPARENT,p 0,i 0,i 0,i r5,i r6,i 0x16)i'
+compact_free:
+  System::Free $1
+compact_pop:
+  Pop $7
+  Pop $6
+  Pop $5
+  Pop $4
+  Pop $3
+  Pop $2
+  Pop $1
+  Pop $0
+compact_done:
+FunctionEnd
+
+Function RestoreBrandPage
+  StrCmp $LayoutCompactDelta "" restore_done
+  Push $0
+  Push $1
+  Push $2
+  Push $3
+  Push $4
+  Push $5
+  Push $6
+  Push $7
+  System::Call '*(i 0,i 0,i 0,i 0)p.r1'
+  StrCmp $1 0 restore_pop
+  StrCpy $7 $LayoutCompactDelta
+  System::Call 'user32::GetWindowRect(p $HWNDPARENT,p r1)i.r2'
+  StrCmp $2 0 restore_free
+  System::Call '*$1(i .r3,i .r4,i .r5,i .r6)'
+  IntOp $5 $5 - $3
+  IntOp $6 $6 - $4
+  IntOp $6 $6 + $7
+  System::Call 'user32::SetWindowPos(p $HWNDPARENT,p 0,i 0,i 0,i r5,i r6,i 0x16)i'
+  Call ShiftBrandFooter
+restore_free:
+  System::Free $1
+restore_pop:
+  StrCpy $LayoutCompactDelta ""
+  Pop $7
+  Pop $6
+  Pop $5
+  Pop $4
+  Pop $3
+  Pop $2
+  Pop $1
+  Pop $0
+restore_done:
 FunctionEnd
 
 Function ShowProgress
@@ -400,6 +507,12 @@ FunctionEnd
 
 Section "Cree IME"
   StrCmp $UpgradeFrom "" check_fresh_path
+  ; Re-check the registered path immediately before any update operation.
+  SetRegView 64
+  ReadRegStr $R0 HKLM "${UNINSTALLKEY}" "InstallLocation"
+  StrCmp $R0 $INSTDIR +3
+  SetErrorLevel 20
+  Quit
   StrCpy $PathMode "Installed"
   Goto validate_before_install
 check_fresh_path:

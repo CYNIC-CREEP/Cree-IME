@@ -19,7 +19,7 @@ try {
         if($f -and ($full.Equals($f,[StringComparison]::OrdinalIgnoreCase) -or
             $full.StartsWith($f.TrimEnd('\')+'\',[StringComparison]::OrdinalIgnoreCase))){throw 'System or user-data directory is not allowed'}
     }
-    foreach($f in @($env:ProgramFiles,[Environment]::GetEnvironmentVariable('ProgramFiles(x86)'))){
+    foreach($f in @($env:ProgramFiles,$env:ProgramW6432,[Environment]::GetEnvironmentVariable('ProgramFiles(x86)'))){
         if($f -and $full.Equals($f,[StringComparison]::OrdinalIgnoreCase)){throw 'Cannot install over Program Files itself'}
     }
     $trusted=@('S-1-5-18','S-1-5-32-544','S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464')
@@ -27,7 +27,7 @@ try {
         $item=Get-Item -LiteralPath $path -Force
         if($item.PSIsContainer -ne $directory -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)){throw "Unsafe filesystem object: $path"}
         $acl=Get-Acl -LiteralPath $path
-        if(!$root -and $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -notin $trusted){throw "Untrusted owner: $path"}
+        if($acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -notin $trusted){throw "Untrusted owner: $path"}
         $danger=[int64][Security.AccessControl.FileSystemRights]::Write -bor
                 [int64][Security.AccessControl.FileSystemRights]::Delete -bor
                 [int64][Security.AccessControl.FileSystemRights]::DeleteSubdirectoriesAndFiles -bor

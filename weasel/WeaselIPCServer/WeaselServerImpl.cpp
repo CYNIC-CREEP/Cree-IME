@@ -200,7 +200,9 @@ DWORD ServerImpl::OnEcho(WEASEL_IPC_COMMAND uMsg, DWORD wParam, DWORD lParam) {
 
 DWORD ServerImpl::OnQueryCandidates(WEASEL_IPC_COMMAND, DWORD wParam, DWORD lParam) {
   if (!m_pRequestHandler || wParam!=0 || lParam!=0) return 0;
-  const auto* body=reinterpret_cast<const wchar_t*>(channel->ReceiveBuffer());
+  // The server stores the request payload at buffer[0], not at the legacy
+  // ReceiveBuffer offset (sizeof(PipeMessage)). Preserve old session handling.
+  const auto* body=reinterpret_cast<const wchar_t*>(channel->ReceiveBuffer()-sizeof(PipeMessage));
   const size_t len=wcsnlen_s(body,65);
   if (!len || len>64) return 0;
   const std::wstring code(body,len);
