@@ -98,14 +98,6 @@ WeaselPanel::~WeaselPanel() {
   // pDWR.reset();
 }
 
-void WeaselPanel::_ResizeWindow() {
-  const CSize size = m_layout->GetContentSize();
-  RECT rc{};
-  if (GetWindowRect(&rc) && rc.right-rc.left==size.cx && rc.bottom-rc.top==size.cy) return;
-  SetWindowPos(NULL, 0, 0, size.cx, size.cy,
-               SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOREDRAW);
-}
-
 void WeaselPanel::_CreateLayout() {
   if (m_layout != NULL)
     delete m_layout;
@@ -132,7 +124,7 @@ void WeaselPanel::_CreateLayout() {
 
 // 更新界面
 void WeaselPanel::Refresh() {
-  if (m_refreshing) return;
+  if (m_refreshing || m_painting) return;
   struct RefreshGuard { bool& value; explicit RefreshGuard(bool& v):value(v){value=true;} ~RefreshGuard(){value=false;} } guard(m_refreshing);
   bool should_show_icon =
       (m_status.ascii_mode || !m_status.composing || !m_ctx.aux.empty());
@@ -167,14 +159,15 @@ void WeaselPanel::Refresh() {
     CDCHandle dc = GetDC();
     m_layout->DoLayout(dc, pDWR);
     ReleaseDC(dc);
-    _ResizeWindow();
     _RepositionWindow();
-    if (m_ctx != m_octx || style_changed || dpi!=previous_dpi ||
+    if (m_frameDirty || m_ctx != m_octx || style_changed || dpi!=previous_dpi ||
         !m_hasDrawStatus || !(m_lastDrawStatus==m_status)) {
-      m_octx = m_ctx;
-      m_lastDrawStatus=m_status;
-      m_hasDrawStatus=true;
       RedrawWindow();
+      if (!m_frameDirty) {
+        m_octx = m_ctx;
+        m_lastDrawStatus=m_status;
+        m_hasDrawStatus=true;
+      }
     }
   }
 }
@@ -946,15 +939,30 @@ bool WeaselPanel::_DrawCandidates(CDCHandle& dc, bool back) {
 
 // draw client area
 void WeaselPanel::DoPaint(CDCHandle dc) {
+  if (m_painting || !m_layout || !m_hasFramePosition) return;
+  struct PaintGuard { bool& value; explicit PaintGuard(bool& v):value(v){value=true;} ~PaintGuard(){value=false;} } guard(m_painting);
+  m_frameDirty=true;
+  // Render at the destination layout size, not the old HWND client size.
+  const CSize size=m_layout->GetContentSize();
+  if (size.cx<=0 || size.cy<=0) { ShowWindow(SW_HIDE); return; }
   // turn off WS_EX_TRANSPARENT, for better resp performance
   ModifyStyleEx(WS_EX_TRANSPARENT, WS_EX_LAYERED);
-  GetClientRect(&rcw);
-  // prepare memDC
+  rcw.SetRect(0,0,size.cx,size.cy);
   CDCHandle hdc = ::GetDC(m_hWnd);
+  if (!hdc) return;
   CDCHandle memDC = ::CreateCompatibleDC(hdc);
-  HBITMAP memBitmap = ::CreateCompatibleBitmap(hdc, rcw.Width(), rcw.Height());
-  ::SelectObject(memDC, memBitmap);
+  HBITMAP memBitmap = memDC ? ::CreateCompatibleBitmap(hdc,size.cx,size.cy) : NULL;
   ReleaseDC(hdc);
+  if (!memDC || !memBitmap) {
+    if (memDC) ::DeleteDC(memDC);
+    if (memBitmap) ::DeleteObject(memBitmap);
+    return;
+  }
+  HGDIOBJ oldBitmap=::SelectObject(memDC,memBitmap);
+  if (!oldBitmap || oldBitmap==HGDI_ERROR) {
+    ::DeleteDC(memDC); ::DeleteObject(memBitmap); return;
+  }
+  bool renderOk=true;
   bool drawn = false;
   if (!hide_candidates) {
     CRect auxrc = m_layout->GetAuxiliaryRect();
@@ -1019,9 +1027,10 @@ void WeaselPanel::DoPaint(CDCHandle dc) {
     // begin  texts drawing, if pRenderTarget failed, force to reinit
     // directwrite resources
     if (FAILED(pDWR->pRenderTarget->BindDC(memDC, &rcw))) {
-      _InitFontRes(true);
-      pDWR->pRenderTarget->BindDC(memDC, &rcw);
+      // Retry on the next full layout, never commit a partially drawn frame.
+      renderOk=false;
     }
+    if (renderOk) {
     pDWR->pRenderTarget->BeginDraw();
     // draw auxiliary string
     if (!m_ctx.aux.str.empty())
@@ -1032,9 +1041,7 @@ void WeaselPanel::DoPaint(CDCHandle dc) {
     // draw candidates string
     if (m_candidateCount)
       drawn |= _DrawCandidates(memDC);
-    if (FAILED(pDWR->pRenderTarget->EndDraw())) {
-      _InitFontRes(true);
-      Refresh();
+    if (FAILED(pDWR->pRenderTarget->EndDraw())) renderOk=false;
     }
     // end texts drawing
 
@@ -1070,11 +1077,16 @@ void WeaselPanel::DoPaint(CDCHandle dc) {
     if (!drawn)
       ShowWindow(SW_HIDE);
   }
-  _LayerUpdate(rcw, memDC);
+  if (renderOk) m_frameDirty=!_LayerUpdate(rcw, memDC);
 
-  // clean objs
+  // clean objs, restoring the original selected GDI object first
+  ::SelectObject(memDC,oldBitmap);
   ::DeleteDC(memDC);
   ::DeleteObject(memBitmap);
+  if (!renderOk) {
+    // Existing resources are invalid; next Refresh rebuilds them and layout together.
+    pDWR.reset();
+  }
 }
 
 // 由于某些软件并不依赖 WM_PAINT 消息来重绘，在消息循环中直接忽略掉了 WM_PAINT
@@ -1085,18 +1097,19 @@ void WeaselPanel::RedrawWindow() {
   ReleaseDC(hdc);
 }
 
-void WeaselPanel::_LayerUpdate(const CRect& rc, CDCHandle dc) {
+bool WeaselPanel::_LayerUpdate(const CRect& rc, CDCHandle dc) {
   HDC ScreenDC = ::GetDC(NULL);
-  CRect rect;
-  GetWindowRect(&rect);
-  POINT WindowPosAtScreen = {rect.left, rect.top};
+  if (!ScreenDC) return false;
+  POINT WindowPosAtScreen = m_framePosition;
   POINT PointOriginal = {0, 0};
   SIZE sz = {rc.Width(), rc.Height()};
 
   BLENDFUNCTION bf = {AC_SRC_OVER, 0, 0XFF, AC_SRC_ALPHA};
-  UpdateLayeredWindow(m_hWnd, ScreenDC, &WindowPosAtScreen, &sz, dc,
+  // Position, size and pixels are published in the same Win32 operation.
+  const BOOL ok=UpdateLayeredWindow(m_hWnd, ScreenDC, &WindowPosAtScreen, &sz, dc,
                       &PointOriginal, RGB(0, 0, 0), &bf, ULW_ALPHA);
   ReleaseDC(ScreenDC);
+  return ok!=FALSE;
 }
 
 LRESULT WeaselPanel::OnCreate(UINT uMsg,
@@ -1117,6 +1130,9 @@ LRESULT WeaselPanel::OnDestroy(UINT uMsg,
   m_sticky = false;
   m_hasCaret=false;
   m_hasDrawStatus=false;
+  m_hasAnchor=false;
+  m_hasFramePosition=false;
+  m_frameDirty=true;
   delete m_layout;
   m_layout = NULL;
   return 0;
@@ -1126,11 +1142,15 @@ LRESULT WeaselPanel::OnDpiChanged(UINT uMsg,
                                   WPARAM wParam,
                                   LPARAM lParam,
                                   BOOL& bHandled) {
-  Refresh();
+  // UpdateLayeredWindow itself can synchronously deliver WM_DPICHANGED.
+  // The anchor is the source of scale and position, not the suggested rectangle.
+  bHandled=TRUE;
+  if (!m_refreshing && !m_painting) Refresh();
   return LRESULT();
 }
 
 void WeaselPanel::MoveTo(RECT const& rc) {
+  if (!CreeValidCaret(rc.left,rc.top,rc.right,rc.bottom)) return;
   if (!m_layout) {
     // A position can arrive before the first layout. Retain it for that layout.
     if (CreeValidCaret(rc.left,rc.top,rc.right,rc.bottom)) {
@@ -1145,7 +1165,10 @@ void WeaselPanel::MoveTo(RECT const& rc) {
   const auto monitor=MonitorFromRect(&rc,MONITOR_DEFAULTTONEAREST);
   const bool same=m_hasCaret && CreeSameCaret(rc.left,rc.top,rc.right,rc.bottom,
        m_lastCaret.left,m_lastCaret.top,m_lastCaret.right,m_lastCaret.bottom);
-  if (same && monitor==m_hMonitor && !m_layout->ShouldDisplayStatusIcon() && m_ctx.aux.empty()) return;
+  if (same && monitor==m_hMonitor && !m_layout->ShouldDisplayStatusIcon() && m_ctx.aux.empty()) {
+    if (m_frameDirty) Refresh();
+    return;
+  }
   const RECT previousCaret=m_lastCaret;
   const bool hadCaret=m_hasCaret;
   // Compare with last accepted position so slow movement cannot be suppressed forever.
@@ -1183,7 +1206,7 @@ void WeaselPanel::MoveTo(RECT const& rc) {
     _RepositionWindow(true);
     // m_istorepos status changed by _RepositionWindow, or tips to show,
     // redrawing is required
-    if (m_istorepos != m_istorepos_buf || !m_ctx.aux.empty() ||
+    if (m_frameDirty || m_istorepos != m_istorepos_buf || !m_ctx.aux.empty() ||
         m_layout->ShouldDisplayStatusIcon() || m_redraw_by_monitor_change)
       RedrawWindow();
   }
@@ -1203,10 +1226,11 @@ void WeaselPanel::_RepositionWindow(const bool& adj) {
       m_redraw_by_monitor_change = true;
     }
   } else { return; }
-  RECT rcWindow;
-  GetWindowRect(&rcWindow);
-  int width = (rcWindow.right - rcWindow.left);
-  int height = (rcWindow.bottom - rcWindow.top);
+  if (!m_layout) return;
+  RECT rcWindow{};
+  const bool haveWindow=GetWindowRect(&rcWindow)!=FALSE;
+  const CSize size=m_layout->GetContentSize();
+  const int width=size.cx, height=size.cy;
   // keep panel visible
   rcWorkArea.right -= width;
   rcWorkArea.bottom -= height;
@@ -1256,9 +1280,12 @@ void WeaselPanel::_RepositionWindow(const bool& adj) {
     y = rcWorkArea.top;  // over workarea top
   // Never feed the clamped popup position back into the input anchor.
   // m_sticky retains the above-caret placement independently.
-  if (rcWindow.left!=x || rcWindow.top!=y)
-    SetWindowPos(HWND_TOPMOST, x, y, 0, 0,
-                 SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOREDRAW);
+  m_framePosition=POINT{x,y};
+  m_hasFramePosition=true;
+  // Do not resize or move a visible window with its previous bitmap.
+  if (!haveWindow || rcWindow.left!=x || rcWindow.top!=y ||
+      rcWindow.right-rcWindow.left!=width || rcWindow.bottom-rcWindow.top!=height)
+    m_frameDirty=true;
 }
 
 void WeaselPanel::_TextOut(const CRect& rc,

@@ -82,7 +82,6 @@ class WeaselPanel
   void _CaptureRect(CRect& rect);
   bool m_mouse_entry = false;
   void _CreateLayout();
-  void _ResizeWindow();
   void _RepositionWindow(const bool& adj = false);
   bool _DrawPreedit(const Text& text, CDCHandle dc, const CRect& rc);
   bool _DrawPreeditBack(const Text& text, CDCHandle dc, const CRect& rc);
@@ -101,7 +100,7 @@ class WeaselPanel
                 const int& inColor,
                 IDWriteTextFormat1* const pTextFormat = NULL);
 
-  void _LayerUpdate(const CRect& rc, CDCHandle dc);
+  bool _LayerUpdate(const CRect& rc, CDCHandle dc);
 
   weasel::Layout* m_layout;
   weasel::Context& m_ctx;
@@ -153,5 +152,9 @@ class WeaselPanel
   RECT m_anchorRect{};
   bool m_hasAnchor = false;
   bool m_refreshing = false;
+  bool m_painting = false;
+  bool m_frameDirty = true;
+  bool m_hasFramePosition = false;
+  POINT m_framePosition{};
   bool m_redraw_by_monitor_change = false;
 };

@@ -1,0 +1,27 @@
+"""Source contracts only: real mixed-DPI frame capture remains required."""
+from pathlib import Path
+import unittest
+ROOT=Path(__file__).resolve().parents[1]
+P=(ROOT/'weasel/WeaselUI/WeaselPanel.cpp').read_text(encoding='utf-8-sig')
+H=(ROOT/'weasel/WeaselUI/WeaselPanel.h').read_text(encoding='utf-8-sig')
+class AtomicPanel(unittest.TestCase):
+ def test_no_intermediate_geometry(self):
+    self.assertNotIn('_ResizeWindow',P+H)
+    reposition=P.split('void WeaselPanel::_RepositionWindow(',1)[1].split('void WeaselPanel::_TextOut',1)[0]
+    self.assertNotIn('SetWindowPos(',reposition)
+    self.assertIn('m_framePosition=POINT{x,y}',reposition)
+    self.assertIn('m_layout->GetContentSize()',reposition)
+ def test_target_bitmap_and_single_publish(self):
+    paint=P.split('void WeaselPanel::DoPaint(',1)[1].split('void WeaselPanel::RedrawWindow()',1)[0]
+    self.assertIn('m_layout->GetContentSize()',paint)
+    self.assertNotIn('GetClientRect(&rcw)',paint)
+    self.assertIn('if (renderOk) m_frameDirty=!_LayerUpdate(rcw, memDC)',paint)
+    self.assertIn('POINT WindowPosAtScreen = m_framePosition',P)
+    self.assertEqual(P.count('const BOOL ok=UpdateLayeredWindow('),1)
+ def test_reentry_and_retry(self):
+    self.assertIn('if (m_refreshing || m_painting) return;',P)
+    self.assertIn('if (!m_refreshing && !m_painting) Refresh();',P)
+    self.assertIn('if (m_frameDirty) Refresh();',P)
+    self.assertIn('if (!m_frameDirty) {',P)
+    self.assertIn('m_hasFramePosition=false;',P)
+if __name__=='__main__': unittest.main(verbosity=2)
