@@ -26,6 +26,26 @@ class Contracts(unittest.TestCase):
     self.assertIn("if (m_refreshing || m_painting) return",panel)
     self.assertGreaterEqual(panel.count("m_anchorMonitor ? m_anchorMonitor"),2)
     self.assertIn("SUCCEEDED(GetDpiForMonitor",panel)
+ def test_native_unicode_and_ensure(self):
+    import xml.etree.ElementTree as ET
+    manifest=ET.fromstring(read("weasel/resource/cree-utf8.manifest"))
+    self.assertEqual(manifest.find(".//{http://schemas.microsoft.com/SMI/2019/WindowsSettings}activeCodePage").text,"UTF-8")
+    for project in ("WeaselServer","WeaselDeployer"):
+        xml=ET.fromstring(read(f"weasel/{project}/{project}.vcxproj"))
+        ns={"m":"http://schemas.microsoft.com/developer/msbuild/2003"}
+        groups=xml.findall(".//m:Manifest",ns)
+        self.assertGreaterEqual(len(groups),4)
+        for group in groups:
+            self.assertIn("cree-utf8.manifest",group.find("m:AdditionalManifestFiles",ns).text)
+    w=read(".github/workflows/cree-windows.yml")
+    self.assertLess(w.index("run: ./scripts/ci-rime-unicode.ps1\n"),w.index("Compile Boost and native input method"))
+    self.assertIn("ci-rime-unicode.ps1 -VerifyBuilt",w)
+    s=read("scripts/ci-upgrade-smoke.ps1")
+    self.assertIn("$original.HasExited",s)
+    self.assertIn("$actual[0].StartTime -ne $startedBefore",s)
+    self.assertIn("$ensure.Dispose()",s)
+    self.assertIn("Assert-SameServer 'after readiness'",s)
+    self.assertIn("OpenMutexW(SYNCHRONIZE,FALSE,instance.c_str())",read("weasel/WeaselServer/WeaselServer.cpp"))
  def test_upgrade_gates(self):
     w=read(".github/workflows/cree-windows.yml")
     s=read("scripts/ci-upgrade-smoke.ps1")

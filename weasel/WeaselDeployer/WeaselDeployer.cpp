@@ -3,6 +3,7 @@
 #include "stdafx.h"
 #include <WeaselUtility.h>
 #include <fstream>
+#include <exception>
 #include "WeaselDeployer.h"
 #include "Configurator.h"
 
@@ -46,7 +47,22 @@ int APIENTRY _tWinMain(HINSTANCE hInstance,
   } else if (GetLastError() == ERROR_ALREADY_EXISTS) {
     ret = 1;
   } else {
-    ret = Run(lpCmdLine);
+    try {
+      ret = Run(lpCmdLine);
+    } catch (const std::exception& ex) {
+      // Record C++ failures without falsely reporting deployment success.
+      try {
+        std::ofstream out(WeaselLogPath() / L"deployer-exception.log", std::ios::app);
+        out << "Deployment exception: " << ex.what() << "\n";
+      } catch (...) {}
+      ret = 1;
+    } catch (...) {
+      try {
+        std::ofstream out(WeaselLogPath() / L"deployer-exception.log", std::ios::app);
+        out << "Unknown deployment exception\n";
+      } catch (...) {}
+      ret = 1;
+    }
   }
 
   if (hMutex) {

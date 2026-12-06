@@ -178,6 +178,7 @@
       </Command>
     </PostBuildEvent>
     <Manifest>
+      <AdditionalManifestFiles>$(SolutionDir)resource\cree-utf8.manifest;%(AdditionalManifestFiles)</AdditionalManifestFiles>
       <EnableDpiAwareness>PerMonitorHighDPIAware</EnableDpiAwareness>
     </Manifest>
   </ItemDefinitionGroup>
@@ -263,6 +264,7 @@
       <OutputFile>$(SolutionDir)\output\$(ProjectName).exe</OutputFile>
     </Link>
     <Manifest>
+      <AdditionalManifestFiles>$(SolutionDir)resource\cree-utf8.manifest;%(AdditionalManifestFiles)</AdditionalManifestFiles>
       <EnableDpiAwareness>PerMonitorHighDPIAware</EnableDpiAwareness>
     </Manifest>
   </ItemDefinitionGroup>
@@ -351,6 +353,7 @@
       <UseLibraryDependencyInputs>true</UseLibraryDependencyInputs>
     </ProjectReference>
     <Manifest>
+      <AdditionalManifestFiles>$(SolutionDir)resource\cree-utf8.manifest;%(AdditionalManifestFiles)</AdditionalManifestFiles>
       <EnableDpiAwareness>PerMonitorHighDPIAware</EnableDpiAwareness>
     </Manifest>
   </ItemDefinitionGroup>
@@ -398,6 +401,7 @@
       <UseLibraryDependencyInputs>true</UseLibraryDependencyInputs>
     </ProjectReference>
     <Manifest>
+      <AdditionalManifestFiles>$(SolutionDir)resource\cree-utf8.manifest;%(AdditionalManifestFiles)</AdditionalManifestFiles>
       <EnableDpiAwareness>PerMonitorHighDPIAware</EnableDpiAwareness>
     </Manifest>
   </ItemDefinitionGroup>
@@ -442,6 +446,7 @@
       </Command>
     </PostBuildEvent>
     <Manifest>
+      <AdditionalManifestFiles>$(SolutionDir)resource\cree-utf8.manifest;%(AdditionalManifestFiles)</AdditionalManifestFiles>
       <EnableDpiAwareness>PerMonitorHighDPIAware</EnableDpiAwareness>
     </Manifest>
   </ItemDefinitionGroup>

@@ -67,6 +67,10 @@ function Write-InstallFailure {
   Write-Host "Cree profile exists: $(Test-Path -LiteralPath $profileKey)"
   foreach($file in @("$env:WINDIR\System32\creeime.dll","$env:WINDIR\SysWOW64\creeime.dll",(Join-Path $data 'build\wanxiang.schema.yaml'),(Join-Path $data 'build\weasel.yaml'))){Write-Host "$file exists: $(Test-Path -LiteralPath $file)"}
   Get-Process -Name CreeIMEServer -ErrorAction SilentlyContinue | Select-Object Id,Path | Out-Host
+  # Capture crash metadata even if deployment failed before normal Rime logs.
+  Get-WinEvent -FilterHashtable @{LogName='Application';Id=1000,1001;StartTime=(Get-Date).AddMinutes(-10)} -ErrorAction SilentlyContinue |
+    Where-Object {$_.Message -match 'CreeIMEDeployer|CreeIMEServer|rime.dll'} |
+    Format-List TimeCreated,Id,ProviderName,Message | Out-String | Set-Content (Join-Path $log 'native-crash-events.txt')
   $rimeLog=Join-Path $env:TEMP 'rime.cree-ime'
   if(Test-Path -LiteralPath $rimeLog){Get-ChildItem -LiteralPath $rimeLog -File | Select-Object -First 20 | Copy-Item -Destination $log -ErrorAction SilentlyContinue}
 }

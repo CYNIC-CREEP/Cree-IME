@@ -145,6 +145,14 @@ int WINAPI _tWinMain(HINSTANCE hInstance,
   }
   const bool ensure=autostart||!wcscmp(L"/ensure",lpstrCmdLine);
   if(ensure){
+    // A server started by any supported entry point owns this instance mutex.
+    // During startup/maintenance IPC may not accept clients yet. Never start
+    // another server just because the current pipe is temporarily unavailable.
+    const std::wstring instance=L"(CreeIME)ServerInstance-"+getUsername();
+    HANDLE existing=OpenMutexW(SYNCHRONIZE,FALSE,instance.c_str());
+    const DWORD instanceError=GetLastError();
+    if(existing){CloseHandle(existing);return 0;}
+    if(instanceError==ERROR_ACCESS_DENIED)return 0;
     const std::wstring name=L"Local\\CreeIMEEnsure-"+getUsername();
     HANDLE gate=CreateMutexW(nullptr,FALSE,name.c_str());
     const DWORD err=GetLastError();

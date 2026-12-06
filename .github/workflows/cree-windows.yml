@@ -150,6 +150,9 @@ jobs:
       - name: Check C++ environment and prepare SDKs
         shell: pwsh
         run: ./scripts/ci-prepare-windows.ps1
+      - name: Execute real librime SDK with Unicode program and data paths before costly build
+        shell: pwsh
+        run: ./scripts/ci-rime-unicode.ps1
       - name: MSVC Win32 installer and TSF/IPC source precheck (no linking or installation)
         shell: pwsh
         run: ./scripts/ci-setup-precheck.ps1
@@ -189,6 +192,9 @@ jobs:
               if (!(Test-Path -LiteralPath $path -PathType Leaf) -or (Get-Item -LiteralPath $path).Length -eq 0) { throw "Missing native product: $path" }
             }
           } finally { Pop-Location }
+      - name: Verify embedded UTF-8 manifests in actual native products
+        shell: pwsh
+        run: ./scripts/ci-rime-unicode.ps1 -VerifyBuilt
       - name: Compile and run native text transport regression
         shell: pwsh
         run: ./scripts/ci-native-regression.ps1

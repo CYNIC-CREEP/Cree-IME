@@ -192,17 +192,46 @@ if(!(Test-Path (Join-Path $desktop 'Cree IME.lnk'))){throw 'Desktop shortcut mis
 $check=Start-Process -FilePath (Join-Path $dir 'CreeIMESettings.exe') -ArgumentList '--ci-verify-upgrade' -PassThru
 if(!$check.WaitForExit(30000) -or $check.ExitCode -ne 0){throw 'Upgraded deployed settings or grave key mapping mismatch'}
 $serverExe=Join-Path $dir 'CreeIMEServer.exe'
-$newServer=@(Get-Process -Name CreeIMEServer -ErrorAction SilentlyContinue)
-if($newServer.Count -ne 1){throw 'Installer returned without one ready server'}
-$pidBefore=$newServer[0].Id
-foreach($i in 1..3){
- $ensure=Start-Process -FilePath $serverExe -ArgumentList '/ensure' -PassThru
- if(!$ensure.WaitForExit(15000) -or $ensure.ExitCode -ne 0){throw 'Idempotent ensure failed'}
- $actual=@(Get-Process -Name CreeIMEServer -ErrorAction SilentlyContinue)
- if($actual.Count -ne 1 -or $actual[0].Id -ne $pidBefore){throw 'Ensure restarted running server'}
+function Get-LiveCreeServers {
+  foreach($process in @(Get-Process -Name CreeIMEServer -ErrorAction SilentlyContinue)){
+    if($process.HasExited){$process.Dispose();continue}
+    $process
+  }
 }
-$ready=Start-Process -FilePath $serverExe -ArgumentList '/ready' -PassThru
-if(!$ready.WaitForExit(60000) -or $ready.ExitCode -ne 0){throw 'Post-upgrade readiness probe failed'}
+$newServer=@(Get-LiveCreeServers)
+if($newServer.Count -ne 1){throw "Installer returned $($newServer.Count) live servers"}
+# Pin a handle and start time: same PID alone cannot prove no restart.
+$original=$newServer[0]
+$pidBefore=$original.Id
+$startedBefore=$original.StartTime
+function Assert-SameServer([string]$phase){
+  $actual=@(Get-LiveCreeServers)
+  try{
+    $details=($actual|ForEach-Object{"PID=$($_.Id) Start=$($_.StartTime.ToString('o')) Path=$($_.Path)"}) -join '; '
+    Write-Host "Server identity ($phase): original=$pidBefore; live=$($actual.Count); $details"
+    if($original.HasExited -or $actual.Count -ne 1 -or $actual[0].Id -ne $pidBefore -or $actual[0].StartTime -ne $startedBefore -or $actual[0].Path -ine $serverExe){
+      throw "Ensure restarted running server or left multiple live servers ($phase)"
+    }
+  }finally{foreach($process in $actual){$process.Dispose()}}
+}
+try{
+  Assert-SameServer 'before ensure'
+  foreach($i in 1..3){
+    $ensure=Start-Process -FilePath $serverExe -ArgumentList '/ensure' -PassThru
+    try{
+      if(!$ensure.WaitForExit(15000) -or $ensure.ExitCode -ne 0){throw 'Idempotent ensure failed'}
+      Write-Host "Ensure helper PID=$($ensure.Id), exit=$($ensure.ExitCode)"
+    }finally{$ensure.Dispose()}
+    # An exited helper may still be enumerated while its process handle exists.
+    # Discard only definitively exited processes, never a live replacement.
+    Assert-SameServer "after ensure $i"
+  }
+  $ready=Start-Process -FilePath $serverExe -ArgumentList '/ready' -PassThru
+  try{
+    if(!$ready.WaitForExit(60000) -or $ready.ExitCode -ne 0){throw 'Post-upgrade readiness probe failed'}
+  }finally{$ready.Dispose()}
+  Assert-SameServer 'after readiness'
+}finally{$original.Dispose()}
 $activation=Start-Process -FilePath (Join-Path $dir 'CreeIMESetup.exe') -ArgumentList '/ci-activate-profile' -PassThru
 if(!$activation.WaitForExit(30000) -or $activation.ExitCode -ne 0){throw 'TSF activation API failed in isolated process'}
 Write-Host 'PASS: registration unchanged, both DLL hashes, idempotent service startup, actual IPC readiness and TSF activation API'
@@ -245,5 +274,8 @@ Write-Host 'PASS: V0.20 to V0.21 upgrade, data and backup marker preserved, dupl
     $stage=Join-Path $_.FullName 'cree-install-stage.log'
     if(Test-Path -LiteralPath $stage){Copy-Item -LiteralPath $stage -Destination (Join-Path $log ($_.Name+'.log'))}
   }
+  # Include actual engine logs if any later runtime gate fails.
+  $rimeLog=Join-Path $env:TEMP 'rime.cree-ime'
+  if(Test-Path -LiteralPath $rimeLog){Get-ChildItem -LiteralPath $rimeLog -File|Select-Object -First 30|Copy-Item -Destination $log -ErrorAction SilentlyContinue}
   Stop-Transcript
 }

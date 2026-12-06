@@ -107,6 +107,7 @@
       <LargeAddressAware>true</LargeAddressAware>
     </Link>
     <Manifest>
+      <AdditionalManifestFiles>$(SolutionDir)resource\cree-utf8.manifest;%(AdditionalManifestFiles)</AdditionalManifestFiles>
       <EnableDpiAwareness>PerMonitorHighDPIAware</EnableDpiAwareness>
     </Manifest>
   </ItemDefinitionGroup>
@@ -129,6 +130,7 @@
       <OutputFile>$(SolutionDir)output\$(ProjectName)$(TargetExt)</OutputFile>
     </Link>
     <Manifest>
+      <AdditionalManifestFiles>$(SolutionDir)resource\cree-utf8.manifest;%(AdditionalManifestFiles)</AdditionalManifestFiles>
       <EnableDpiAwareness>PerMonitorHighDPIAware</EnableDpiAwareness>
     </Manifest>
   </ItemDefinitionGroup>
@@ -156,6 +158,7 @@
       <LargeAddressAware>true</LargeAddressAware>
     </Link>
     <Manifest>
+      <AdditionalManifestFiles>$(SolutionDir)resource\cree-utf8.manifest;%(AdditionalManifestFiles)</AdditionalManifestFiles>
       <EnableDpiAwareness>PerMonitorHighDPIAware</EnableDpiAwareness>
     </Manifest>
   </ItemDefinitionGroup>
@@ -182,6 +185,7 @@
       <OutputFile>$(SolutionDir)output\$(ProjectName)$(TargetExt)</OutputFile>
     </Link>
     <Manifest>
+      <AdditionalManifestFiles>$(SolutionDir)resource\cree-utf8.manifest;%(AdditionalManifestFiles)</AdditionalManifestFiles>
       <EnableDpiAwareness>PerMonitorHighDPIAware</EnableDpiAwareness>
     </Manifest>
   </ItemDefinitionGroup>
