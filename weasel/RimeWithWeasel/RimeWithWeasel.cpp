@@ -1056,7 +1056,12 @@ inline std::string _GetLabelText(const std::vector<Text>& labels,
 }
 
 bool RimeWithWeaselHandler::ResetLearning() {
-  if (m_disabled || _IsDeployerRunning()) return false;
+  if (m_disabled) return false;
+  HANDLE handle=CreateMutexW(nullptr,TRUE,L"CreeIMEDeployerMutex");
+  const DWORD mutexError=GetLastError();
+  if(!handle)return false;
+  if(mutexError==ERROR_ALREADY_EXISTS){CloseHandle(handle);return false;}
+  struct MutexGuard {HANDLE h;void release(){if(h){ReleaseMutex(h);CloseHandle(h);h=nullptr;}}~MutexGuard(){release();}} gate{handle};
   // Refuse while any live composition has uncommitted input.
   for (const auto& item:m_session_status_map)
     if (item.second.session_id && !CreeIdle(item.second.session_id)) return false;
@@ -1096,6 +1101,7 @@ bool RimeWithWeaselHandler::ResetLearning() {
       if(!MoveFileExW((backup/it->filename()).c_str(),it->c_str(),MOVEFILE_WRITE_THROUGH))
         LOG(ERROR)<<"Cree learning rollback failed; original DB retained in learning backup";
   }
+  gate.release();
   try{EndMaintenance(ok?1:2);}catch(...){return false;}
   return ok&&!m_disabled;
 }

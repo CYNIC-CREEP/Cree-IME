@@ -2,6 +2,7 @@
 
 #include "WeaselTSF.h"
 #include "CandidateList.h"
+#include "../WeaselUI/CreeDpiScope.h"
 #include <KeyEvent.h>
 #include <math.h>
 
@@ -227,6 +228,7 @@ void CCandidateList::InvalidateInputPosition() {
   _ui->InvalidateInputPosition();
 }
 bool CCandidateList::HoldInputPosition(HWND view) const {
+  CreeDpiScope dpiScope;
   if (!view || !IsWindow(view) || !_visibility.visible()) return false;
   RECT bounds{}; MONITORINFO info{};info.cbSize=sizeof(info);
   const auto monitor=MonitorFromWindow(view,MONITOR_DEFAULTTONULL);

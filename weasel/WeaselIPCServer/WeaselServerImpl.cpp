@@ -3,6 +3,8 @@
 #include <CreePipeReply.h>
 #include <CreeInputPolicy.h>
 #include <cwchar>
+#include <sstream>
+#include <climits>
 #include <mutex>
 #include <vector>
 #include <cstring>
@@ -205,9 +207,12 @@ DWORD ServerImpl::OnUpdateInputPositionFull(WEASEL_IPC_COMMAND, DWORD wParam, DW
   const auto* body=reinterpret_cast<const wchar_t*>(channel->ReceiveBuffer()-sizeof(PipeMessage));
   const size_t len=wcsnlen_s(body,96);
   if (!len || len>=96) return 0;
-  RECT rc{};int consumed=0;
-  if (swscanf_s(body,L"%ld %ld %ld %ld%n",&rc.left,&rc.top,&rc.right,&rc.bottom,&consumed)!=4 ||
-      consumed!=static_cast<int>(len) || !CreeValidCaret(rc.left,rc.top,rc.right,rc.bottom)) return 0;
+  long long l=0,t=0,r=0,b=0;wchar_t extra=0;
+  std::wistringstream stream(std::wstring(body,len));
+  if (!(stream>>l>>t>>r>>b) || (stream>>extra) ||
+      l<LONG_MIN||l>LONG_MAX||t<LONG_MIN||t>LONG_MAX||r<LONG_MIN||r>LONG_MAX||b<LONG_MIN||b>LONG_MAX) return 0;
+  RECT rc{static_cast<LONG>(l),static_cast<LONG>(t),static_cast<LONG>(r),static_cast<LONG>(b)};
+  if(!CreeValidCaret(rc.left,rc.top,rc.right,rc.bottom))return 0;
   if (static_cast<long long>(rc.right)-rc.left>32768 || static_cast<long long>(rc.bottom)-rc.top>32768) return 0;
   // No lossy coordinate compression or null-HWND logical conversion.
   m_pRequestHandler->UpdateInputPosition(rc,lParam);

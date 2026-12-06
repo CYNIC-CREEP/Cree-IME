@@ -33,12 +33,12 @@ export async function loadPalette(){
  return loadingPalette
 }
 // One shared draft survives page changes. Apply is the only theme save/deploy action.
-export async function applySettings(){
+export async function applySettings(full=false){
  if(!isNative||busy.value)return false
  if(paletteReady.value&&JSON.stringify(palette.value)!==savedPalette){
   const snapshot={...palette.value}
   if(!await act('set_candidate_theme',{theme:snapshot},'主题已保存'))return false
   savedPalette=JSON.stringify(snapshot)
  }
- return act('deploy')
+ return act(full?'deploy_full':'deploy')
 }

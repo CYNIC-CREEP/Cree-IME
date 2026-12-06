@@ -217,6 +217,27 @@ public static class CreeDeployWindow {
   Start-Sleep -Seconds 8
   Assert-True (!$server.HasExited) 'Cree service starts with completion disabled'
   Invoke-Checked (Join-Path $env:RUNNER_TEMP 'cree-native-regression.exe') @('--ipc-off') 120
+  # Explicit reset only on this disposable profile, after all previous learning gates.
+  $markerPath=Join-Path $data 'ci-reset-keep.txt'
+  Set-Content -LiteralPath $markerPath 'preserve'
+  $schemaPath=Join-Path $data 'wanxiang.custom.yaml'
+  $schemaHash=(Get-FileHash -LiteralPath $schemaPath -Algorithm SHA256).Hash
+  $dbs=@('wanxiang.userdb','en.userdb','wanxiang_english.userdb') | Where-Object {Test-Path -LiteralPath (Join-Path $data $_) -PathType Container}
+  Assert-True ($dbs.Count -gt 0) 'Real native user learning database exists before reset'
+  Invoke-Checked (Join-Path $dir 'CreeIMEServer.exe') @('/reset-learning') 120
+  $backups=@(Get-ChildItem -LiteralPath $data -Directory -Filter 'cree-learning-backup-*')
+  Assert-True ($backups.Count -eq 1) 'Reset creates a separate learning backup'
+  foreach($db in $dbs){Assert-True (Test-Path -LiteralPath (Join-Path $backups[0].FullName $db) -PathType Container) "Original learned database retained: $db"}
+  Assert-True ((Get-FileHash -LiteralPath $schemaPath -Algorithm SHA256).Hash -eq $schemaHash) 'Reset preserves schema customization'
+  Assert-True ((Get-Content -LiteralPath $markerPath -Raw).Trim() -eq 'preserve') 'Reset preserves unrelated user files'
+  Invoke-Checked (Join-Path $dir 'CreeIMEServer.exe') @('/ready') 60
+  Assert-True (!$server.HasExited) 'Reset recovers the same service process'
+  $health=Join-Path $env:RUNNER_TEMP 'cree-health-report.txt'
+  Invoke-Checked (Join-Path $dir 'CreeIMESettings.exe') @('--diagnostic-report',$health) 60
+  $healthText=Get-Content -LiteralPath $health -Raw
+  Assert-True ($healthText -match 'manifest_lua/cree/adaptive_v024.lua=true' -and $healthText -match 'tsf_com32=true' -and $healthText -match 'tsf_com64=true') 'Diagnostic verifies installed components'
+  Assert-True (!$healthText.Contains($data) -and !$healthText.Contains($dir) -and !$healthText.Contains($env:USERNAME)) 'Diagnostic contains no account name or absolute installation/user paths'
+  Copy-Item -LiteralPath $health -Destination $log
   Invoke-Checked (Join-Path $dir 'CreeIMEServer.exe') @('/quit') 30
   Assert-True ($server.WaitForExit(30000)) 'Cree service stops after disabled test'
   $marker = Join-Path $data 'ci-user-data-preservation.txt'

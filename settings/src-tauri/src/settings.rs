@@ -185,7 +185,7 @@ fn deploy_fingerprint(root:&Path,user:&Path)->Result<String,String>{
             let path=e.path();
             let meta=fs::symlink_metadata(&path).map_err(err)?;
             if user_side {
-                if name.ends_with(".bak")||name.ends_with(".userdb")||name.ends_with(".userdb.txt")||name.ends_with(".part")||name.ends_with(".lock")||name.starts_with(".tmp")||name=="cree-deploy-fingerprint-v011"||name=="user.yaml"||name=="installation.yaml"||name=="trash"||name=="sync"||rel=="weasel.custom.yaml"||rel=="build/weasel.yaml" {continue}
+                if name.ends_with(".bak")||name.ends_with(".userdb")||name.ends_with(".userdb.txt")||name.ends_with(".part")||name.ends_with(".lock")||name.starts_with(".tmp")||name=="cree-deploy-fingerprint-v011"||name=="cree-applied-weasel-v024"||name.starts_with("cree-learning-backup-")||name=="user.yaml"||name=="installation.yaml"||name=="trash"||name=="sync"||rel=="weasel.custom.yaml"||rel=="build/weasel.yaml" {continue}
             }
             // The fast path cannot safely follow user-supplied links.
             if meta.file_type().is_symlink(){return Err("含链接，使用完整部署".into())}
@@ -221,6 +221,24 @@ pub fn deployment_progress()->String{
 }
 struct DeployPhase;
 impl Drop for DeployPhase{fn drop(&mut self){phase(0)}}
+fn weasel_apply_digest(user:&Path)->Result<String,String>{
+    use sha2::{Digest,Sha256};
+    let mut hash=Sha256::new();
+    for name in ["weasel.custom.yaml","build/weasel.yaml"]{
+        let file=user.join(name);
+        if name=="weasel.custom.yaml" && !file.exists(){hash.update(b"absent");continue}
+        check_regular(&file,false)?;
+        let meta=fs::metadata(&file).map_err(err)?;
+        if meta.len()>8*1024*1024{return Err("外观配置超过限制".into())}
+        hash.update(meta.len().to_le_bytes());hash.update(fs::read(file).map_err(err)?);
+    }
+    Ok(format!("{:x}",hash.finalize()))
+}
+fn write_cache(user:&Path,path:&Path,value:&str){
+    if let Ok(mut temp)=tempfile::NamedTempFile::new_in(user){
+        if temp.write_all(value.as_bytes()).is_ok(){let _=temp.persist_noclobber(path);}
+    }
+}
 fn run_deploy(full:bool)->Result<String,String>{
     let _lock=WRITE_LOCK.lock().map_err(err)?;
     let(root,user)=platform::paths()?;
@@ -228,9 +246,16 @@ fn run_deploy(full:bool)->Result<String,String>{
     let _phase=DeployPhase;phase(1);
     let cache=user.join("cree-deploy-fingerprint-v011");
     let before=if full{None}else{deploy_fingerprint(&root,&user).ok()};
-    let fast=!full && before.is_some() && fs::read_to_string(&cache).ok().as_ref()==before.as_ref();
-    // Invalidate before any deployment, including failures.
+    let fast=!full && before.is_some() && check_regular(&cache,false).is_ok() && fs::read_to_string(&cache).ok().as_ref()==before.as_ref();
+    let applied=user.join("cree-applied-weasel-v024");
+    let same=weasel_apply_digest(&user).ok();
+    if fast && same.is_some() && check_regular(&applied,false).is_ok() &&
+        fs::read_to_string(&applied).ok().as_ref()==same.as_ref() && verify_deployed(&user).is_ok(){
+        return Ok("配置未变化，无需部署".into())
+    }
+    // Invalidate both verified markers before any deployment, including failures.
     let _=fs::remove_file(&cache);
+    let _=fs::remove_file(&applied);
     let run=|arg:&str|->Result<(),String>{
         phase(if arg=="/deploy-weasel"{2}else{3});
         let status=Command::new(deployer(root.clone())).arg(arg).status().map_err(err)?;
@@ -250,9 +275,8 @@ fn run_deploy(full:bool)->Result<String,String>{
         // For fast deployments only retain the baseline if unrelated files
         // stayed unchanged. Never overwrite arbitrary existing links.
         if !used_fast||before.as_ref()==Some(&after){
-            if let Ok(mut temp)=tempfile::NamedTempFile::new_in(&user){
-                if temp.write_all(after.as_bytes()).is_ok(){let _=temp.persist_noclobber(&cache);}
-            }
+            write_cache(&user,&cache,&after);
+            if let Ok(digest)=weasel_apply_digest(&user){write_cache(&user,&applied,&digest);}
         }
     }
     Ok(format!("{} · {:.1} 秒",if used_fast{"配置已更新"}else{"完整部署完成"},timer.elapsed().as_secs_f64()))
@@ -515,6 +539,8 @@ pub fn ci_config_test()->Result<(),String>{
     if !report.starts_with("配置已更新"){return Err(format!("快速部署未命中：{report}"))}
     set_candidate_style("font_point".into(),serde_yaml::to_value(16).map_err(err)?)?;
     run_deploy(false)?;
+    let report=run_deploy(false)?;
+    if report!="配置未变化，无需部署"{return Err(format!("无变化应用未跳过：{report}"))}
     Ok(())
 }
 
@@ -912,4 +938,107 @@ mod candidate_preview_tests{
         assert!(decode_candidate_preview("creeq1\nff\n").is_err());
         assert!(decode_candidate_preview("wrong\n").is_err());
     }
+}
+
+
+// Diagnostic summary: no actual text, user dictionary rows, account name, full
+// paths, process identifiers or raw logs are emitted.
+#[cfg(windows)]
+fn monitor_summary()->Vec<String>{
+    #[repr(C)] struct Rect{left:i32,top:i32,right:i32,bottom:i32}
+    #[link(name="user32")]
+    extern "system"{
+        fn EnumDisplayMonitors(dc:isize,clip:*const Rect,callback:unsafe extern "system" fn(isize,isize,*mut Rect,isize)->i32,data:isize)->i32;
+        fn SetThreadDpiAwarenessContext(context:isize)->isize;
+    }
+    #[link(name="shcore")]
+    extern "system"{fn GetDpiForMonitor(monitor:isize,kind:i32,x:*mut u32,y:*mut u32)->i32;}
+    unsafe extern "system" fn collect(m:isize,_dc:isize,rect:*mut Rect,data:isize)->i32{
+        if rect.is_null(){return 1}
+        let rows=&mut *(data as *mut Vec<String>);
+        if rows.len()>=32{return 0}
+        let r=&*rect;let(mut x,mut y)=(0u32,0u32);
+        let ok=GetDpiForMonitor(m,0,&mut x,&mut y)>=0;
+        rows.push(format!("display_{}={}x{}, reported_dpi={}",rows.len()+1,r.right-r.left,r.bottom-r.top,if ok{format!("{x}x{y}")}else{"unavailable".into()}));
+        1
+    }
+    let mut rows=Vec::new();
+    unsafe{
+        let old=SetThreadDpiAwarenessContext(-4);
+        EnumDisplayMonitors(0,std::ptr::null(),collect,&mut rows as *mut Vec<String> as isize);
+        if old!=0{SetThreadDpiAwarenessContext(old);}
+    }
+    rows
+}
+#[cfg(not(windows))]
+fn monitor_summary()->Vec<String>{vec![]}
+pub fn health_report()->Result<String,String>{
+    use sha2::{Digest,Sha256};
+    let(root,user)=platform::paths()?;
+    let mut lines=vec![format!("Cree IME {} diagnostic",env!("CARGO_PKG_VERSION"))];
+    lines.push(format!("compiled_config_verified={}",verify_deployed(&user).is_ok()));
+    for name in ["build/weasel.yaml","build/default.yaml","build/wanxiang.schema.yaml","build/wanxiang_english.schema.yaml"]{
+        lines.push(format!("{}={}",name,check_regular(&user.join(name),false).is_ok()));
+    }
+    let manifest:serde_json::Value=serde_json::from_str(&fs::read_to_string(root.join("data/cree-manifest.json")).map_err(err)?).map_err(err)?;
+    for name in ["dicts/jichu.dict.yaml","lua/cree/adaptive_v024.lua","lua/cree/chinese_mixed_v024.lua","lua/cree/rank_v020.lua"]{
+        let f=root.join("data").join(name);
+        let valid=(||->Result<bool,String>{
+            check_regular(&f,false)?;
+            if fs::metadata(&f).map_err(err)?.len()>64*1024*1024{return Ok(false)}
+            let actual=format!("{:x}",Sha256::digest(fs::read(&f).map_err(err)?));
+            Ok(manifest["files"][name].as_str()==Some(actual.as_str()))
+        })().unwrap_or(false);
+        lines.push(format!("manifest_{name}={valid}"));
+    }
+    #[cfg(windows)]{
+        use winreg::{RegKey,enums::*};
+        let hklm=RegKey::predef(HKEY_LOCAL_MACHINE);
+        let clsid=r"SOFTWARE\Classes\CLSID\{E2390AC5-899F-4F8C-9D15-B3F780B6A127}\InprocServer32";
+        for (name,view) in [("tsf_com32",KEY_WOW64_32KEY),("tsf_com64",KEY_WOW64_64KEY)]{
+            let registered=hklm.open_subkey_with_flags(clsid,KEY_READ|view).ok()
+              .and_then(|k|k.get_value::<String,_>("").ok())
+              .and_then(|p|PathBuf::from(p).file_name().map(|n|n.to_string_lossy().eq_ignore_ascii_case("creeime.dll"))).unwrap_or(false);
+            lines.push(format!("{name}={registered}"));
+        }
+        let profile=r"SOFTWARE\Microsoft\CTF\TIP\{E2390AC5-899F-4F8C-9D15-B3F780B6A127}\LanguageProfile\0x00000804\{A9F405E1-6325-4B2D-87AF-BA2981D4E730}";
+        lines.push(format!("tsf_profile={}",hklm.open_subkey_with_flags(profile,KEY_READ|KEY_WOW64_64KEY).is_ok()));
+        let exe=root.join("CreeIMEServer.exe");
+        let system=sysinfo::System::new_all();
+        let running=system.processes().values().filter(|p|p.exe().map(|x|x.to_string_lossy().eq_ignore_ascii_case(&exe.to_string_lossy())).unwrap_or(false)).count();
+        lines.push(format!("server_process_count={running}"));
+        lines.push("server_process_count_is_not_ipc_readiness=true".into());
+    }
+    lines.extend(monitor_summary());
+    lines.push("privacy=no input text, history, user names, absolute paths or raw logs".into());
+    Ok(lines.join("\n"))
+}
+#[tauri::command]
+pub async fn export_diagnostics()->Result<bool,String>{
+    #[cfg(windows)]{
+        let report=tauri::async_runtime::spawn_blocking(health_report).await.map_err(err)??;
+        let Some(file)=rfd::AsyncFileDialog::new().set_file_name("Cree-IME-diagnostic.txt").add_filter("Text",&["txt"]).save_file().await else{return Ok(false)};
+        let mut out=fs::OpenOptions::new().write(true).create_new(true).open(file.path()).map_err(err)?;
+        out.write_all(report.as_bytes()).map_err(err)?;Ok(true)
+    }
+    #[cfg(not(windows))]{Err("仅支持 Windows".into())}
+}
+#[tauri::command]
+pub async fn reset_learning()->Result<(),String>{
+    tauri::async_runtime::spawn_blocking(||{
+        let _lock=WRITE_LOCK.lock().map_err(err)?;
+        let(root,_)=platform::paths()?;
+        let mut child=Command::new(root.join("CreeIMEServer.exe")).arg("/reset-learning").spawn().map_err(err)?;
+        let deadline=std::time::Instant::now()+std::time::Duration::from_secs(120);
+        loop{
+            if let Some(status)=child.try_wait().map_err(err)?{
+                return if status.success(){Ok(())}else{Err("重置未完成：请确认服务已启动、所有输入均已上屏且无部署任务。若已生成备份，请勿删除。".into())}
+            }
+            if std::time::Instant::now()>=deadline{
+                let _=child.kill();let _=child.wait();
+                return Err("请求超时，服务可能仍在处理。请先检查用户目录备份，不要立即重试。".into())
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+    }).await.map_err(err)?
 }
