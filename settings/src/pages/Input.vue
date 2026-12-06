@@ -7,7 +7,7 @@ import HelpTip from '../components/HelpTip.vue'
 import CandidateRules from '../components/CandidateRules.vue'
 import {act,status,isNative,busy} from '../services/native'
 const choices=[{value:'toggle',label:'空闲时切换中英文'},{value:'temporary',label:'临时切换一次'},{value:'commit_text',label:'确认候选后切换'},{value:'commit_code',label:'输出拼音后切换'},{value:'clear',label:'取消输入后切换'},{value:'noop',label:'不切换'}]
-const hints:Record<string,string>={commit_code:'输出原始拼音，然后切换中英文。',commit_text:'确认当前候选，再切换中英文。',toggle:'仅在没有待确认输入时持续切换中英文。',temporary:'临时切换语言，完成一次输入后恢复原语言。',clear:'清除未上屏内容，再切换。',noop:'不执行中英文切换。'}
+const hints:Record<string,string>={commit_code:'输出原始拼音，然后切换中英文。',commit_text:'确认当前候选，再切换中英文。',toggle:'仅在没有待确认输入时持续切换中英文。',temporary:'有待确认内容时原始编码直接上屏，保持原语言；空闲时临时切换，完成一次输入后恢复。',clear:'清除未上屏内容，再切换。',noop:'不执行中英文切换。'}
 const correction=ref(''),correctionError=ref('')
 const correctionOptions=[{label:'关闭',value:'off'},{label:'基础',value:'basic'},{label:'增强',value:'enhanced'},{label:'自定义方案',value:'custom'}]
 async function loadCorrection(){
