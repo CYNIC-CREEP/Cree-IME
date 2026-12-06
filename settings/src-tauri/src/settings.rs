@@ -762,9 +762,39 @@ pub fn ci_redeploy_model()->Result<(),String>{
     if std::env::var("GITHUB_ACTIONS").ok().as_deref()!=Some("true") || std::env::var("RUNNER_ENVIRONMENT").ok().as_deref()!=Some("github-hosted") || std::env::var("RUNNER_OS").ok().as_deref()!=Some("Windows"){return Err("仅限云端测试".into())}
     let(_,user)=platform::paths()?;
     if !user.join("wanxiang-lts-zh-hans.gram").is_file(){return Err("模型不存在".into())}
-    run_deploy(true)?;
+    // This CI-only profile has an explicit horizontal preference from the
+    // upgrade fixture. Exercise every branch, not a fast deployment on
+    // unchanged input (which V0.24 deliberately skips).
+    let custom=user.join("weasel.custom.yaml");
+    let original=patch_value(&custom,"style/horizontal")?.and_then(|v|v.as_bool())
+        .ok_or("模型升级测试缺少显式横排配置")?;
+    let original_doc=yaml(&custom)?;
+    let report=run_deploy(true)?;
+    if !report.starts_with("完整部署完成"){return Err(format!("模型开启时完整部署未命中：{report}"))}
     let report=run_deploy(false)?;
-    if !report.starts_with("配置已更新"){return Err(format!("模型开启时快速部署未命中：{report}"))}
+    if report!="配置未变化，无需部署"{return Err(format!("模型开启时无变化应用未跳过：{report}"))}
+    set_horizontal(!original)?;
+    let changed=(||->Result<(),String>{
+        let report=run_deploy(false)?;
+        if !report.starts_with("配置已更新"){return Err(format!("模型开启时实际变更后的快速部署未命中：{report}"))}
+        verify_deployed(&user)?;
+        if yaml(&user.join("build/weasel.yaml"))?["style"]["horizontal"].as_bool()!=Some(!original)
+            && yaml(&user.join("build/weasel.yaml"))?["style"]["horizontal"].as_str()!=Some(if !original{"true"}else{"false"}){
+            return Err("模型开启时实际横排配置未更新".into())
+        }
+        let report=run_deploy(false)?;
+        if report!="配置未变化，无需部署"{return Err(format!("模型开启时快速部署后无变化应用未跳过：{report}"))}
+        Ok(())
+    })();
+    // Always restore the original fixture preference, including failed probes.
+    set_horizontal(original)?;
+    let report=run_deploy(false)?;
+    changed?;
+    if !report.starts_with("配置已更新"){return Err(format!("模型开启时恢复配置未使用快速部署：{report}"))}
+    if yaml(&custom)?!=original_doc{return Err("模型升级测试修改了其他外观配置".into())}
+    verify_deployed(&user)?;
+    let report=run_deploy(false)?;
+    if report!="配置未变化，无需部署"{return Err(format!("模型开启时恢复配置后未跳过部署：{report}"))}
     Ok(())
 }
 

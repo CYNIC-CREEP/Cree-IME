@@ -87,6 +87,21 @@ class Contracts(unittest.TestCase):
     install=read("scripts/ci-install-smoke.ps1")
     self.assertIn("Original learned database retained",install)
     self.assertIn("Diagnostic verifies installed components",install)
+ def test_model_redeploy_exercises_each_branch(self):
+    source=read("settings/src-tauri/src/settings.rs")
+    probe=source.split("pub fn ci_redeploy_model()",1)[1].split("// Independent, reversible",1)[0]
+    self.assertIn("run_deploy(true)?",probe)
+    self.assertIn("完整部署完成",probe)
+    self.assertGreaterEqual(probe.count("配置未变化，无需部署"),3)
+    self.assertIn("set_horizontal(!original)?",probe)
+    self.assertLess(probe.index("set_horizontal(!original)?"),probe.index("实际变更后的快速部署未命中"))
+    self.assertIn("set_horizontal(original)?",probe)
+    self.assertIn("恢复配置未使用快速部署",probe)
+    self.assertIn("yaml(&custom)?!=original_doc",probe)
+    self.assertIn("verify_deployed(&user)?",probe)
+    upgrade=read("scripts/ci-upgrade-smoke.ps1")
+    self.assertIn("actual changed fast deployment",upgrade)
+    self.assertIn("Assert-ProtectedModel",upgrade)
  def test_upgrade_gates(self):
     w=read(".github/workflows/cree-windows.yml")
     s=read("scripts/ci-upgrade-smoke.ps1")

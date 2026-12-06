@@ -261,8 +261,9 @@ $redeploy=Start-Process -FilePath (Join-Path $dir 'CreeIMESettings.exe') -Argume
 if(!$redeploy.WaitForExit(300000) -or $redeploy.ExitCode -ne 0){
  $detail=Join-Path $env:RUNNER_TEMP 'cree-model-redeploy-error.txt'
  if(Test-Path -LiteralPath $detail){Get-Content -LiteralPath $detail|Out-Host}
- throw 'Model-enabled full/fast redeploy failed'
+ throw 'Model-enabled full/fast/no-op redeploy failed'
 }
+Write-Host 'PASS: model-enabled full deployment, unchanged no-op, actual changed fast deployment, no-op, fast restore and final no-op'
 Assert-ProtectedModel
 $ensureAfterDeploy=Start-Process -FilePath $serverExe -ArgumentList '/ensure' -PassThru
 if(!$ensureAfterDeploy.WaitForExit(30000) -or $ensureAfterDeploy.ExitCode -ne 0){throw 'Ensure after model redeploy failed'}
