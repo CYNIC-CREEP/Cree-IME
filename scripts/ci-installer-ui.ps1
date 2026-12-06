@@ -110,6 +110,26 @@ public static class CreeWindow {
    if(!ReadyButton(h,b))throw new Exception("Button unavailable: "+id+"; "+DescribeButtons(h));
    if(!PostMessage(h,0x0111,(IntPtr)id,b))throw new Exception("Cannot post button command");
  }
+ public static void AssertHeaderLogo(IntPtr h,string path){
+   IntPtr control=GetDlgItem(h,1039);
+   RECT outer,header;
+   if(control==IntPtr.Zero || !IsWindowVisible(control) || !GetWindowRect(h,out outer) || !GetWindowRect(control,out header))
+      throw new Exception("Missing actual header bitmap control");
+   using(var bmp=new Bitmap(path)){
+     int l=Math.Max(0,header.L-outer.L),t=Math.Max(0,header.T-outer.T);
+     int r=Math.Min(bmp.Width,header.R-outer.L),b=Math.Min(bmp.Height,header.B-outer.T);
+     int minX=r,minY=b,maxX=-1,maxY=-1;
+     for(int y=t;y<b;++y)for(int x=l;x<r;++x){
+       var c=bmp.GetPixel(x,y);
+       if(c.B>135 && c.B-c.G>8 && c.G-c.R>8){
+         minX=Math.Min(minX,x);minY=Math.Min(minY,y);maxX=Math.Max(maxX,x);maxY=Math.Max(maxY,y);
+       }
+     }
+     int width=maxX-minX+1,height=maxY-minY+1;
+     if(width<12 || height<12 || Math.Abs(width-height)>Math.Max(3,Math.Max(width,height)/8))
+       throw new Exception("Header logo pixel bounds not square: "+width+"x"+height);
+   }
+ }
  public static void AssertSquareLogo(IntPtr h){
    IntPtr logo=IntPtr.Zero;
    EnumChildWindows(h,delegate(IntPtr c,IntPtr x){
@@ -242,6 +262,7 @@ function SavePage([IntPtr]$h,[string]$name){
   $file=Join-Path $out ($name+'.png')
   [CreeWindow]::Capture($h,$file)
   if($name -match '-(welcome|finish)$'){[CreeWindow]::AssertSquareLogo($h);Write-Host 'PASS: actual square brand icon control and loaded image'}
+  elseif($name -match '-(license|directory|progress-.+)$'){[CreeWindow]::AssertHeaderLogo($h,$file);Write-Host 'PASS: actual header logo pixel bounds'}
   $script:meta += [pscustomobject]@{page=$name;dpi=[CreeWindow]::GetDpiForWindow($h);text=[CreeWindow]::Contents($h);sha256=(Get-FileHash -LiteralPath $file).Hash}
   Write-Host "Captured $name"
 }

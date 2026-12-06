@@ -10,3 +10,5 @@ Baseline: V0.21 8d45f60, successful run 47621052349.
 - CI: maintain V0.20 legacy training and V0.21 baseline upgrade, all prior safety gates, add punctuation and literal-commit regression. Review and actual preflight required before native build; physical dual-monitor/desktop confirmation not implied by CI.
 
 Final review: use independent monitor probes on cache miss (not old candidate HWND); cached settings remain interactive during background reads and reject stale responses by generation. Interactive installer checks the actual square logo control and loaded image in addition to screenshot capture. Full physical mixed-DPI and console visual acceptance remains outstanding.
+
+Installer screenshot tests also measure the actual visible blue header logo's pixel bounding box (within a small raster tolerance), not merely the source bitmap dimensions. Navigation test follows the moved default-input invocation through its shared state module.
