@@ -1,8 +1,8 @@
-# Cree IME V0.24 Beta
+# Cree IME V0.25 Beta
 
-仅使用所有 Windows 构建及验收全部成功后的最终 artifact（Cree IME V0.24）。Windows 10/11 x64，需 WebView2。先暂停模型下载、退出设置、切换其他输入法并备份 `%APPDATA%\CreeIME`，再运行 Cree-IME-V0.24-Setup.exe。V0.20、V0.21、V0.22 和 V0.23 支持原位升级。首装可选受保护的本地 NTFS 独立程序目录；升级沿用已注册目录。模型、学习记录、手动排序及个人配置不应被常规升级删除或覆盖；不要删除用户目录或重新下载已安装的 LTS 模型。旧宿主若仍加载旧 DLL，请关闭后重开。未签名 Beta 可能显示 SmartScreen 警告；可信签名安排在最终 Beta 至正式版过渡阶段。
+仅在完整 Windows CI 全部成功后使用最终 artifact（Cree IME V0.25）。Windows 10/11 x64，需 WebView2。先暂停模型下载、退出设置、切换其他输入法并备份 `%APPDATA%\CreeIME`。运行 Cree-IME-V0.25-Setup.exe。升级沿用注册目录，保留学习、模型、词库与配置。新增 V0.24 实际暂存包升级门禁，原有 V0.20–V0.23 门禁不变。旧宿主可能仍持有 DLL，升级后彻底退出并重开微信等宿主；未签名 Beta 仍可能触发 SmartScreen。
 
-候选排序与多屏 DPI 尚需真实桌面体验验收。详见 DEVELOPMENT_V024.md。以下是历史说明，不适用当前版本的安装包名称或门禁数量。
+微信弹跳、物理多屏及语言记忆须实机验收。详见 DEVELOPMENT_V025.md。以下为历史说明。
 
 # Cree IME V0.17 Beta
 

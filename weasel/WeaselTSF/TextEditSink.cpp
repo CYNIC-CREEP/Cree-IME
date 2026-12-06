@@ -69,7 +69,7 @@ STDAPI WeaselTSF::OnLayoutChange(ITfContext* pContext,
 
   if (lcode == TF_LC_DESTROY) {
     _positionReads.cancel();
-    _HideUI();
+    _OnAsyncPositionMiss(nullptr,true);
   } else if (lcode == TF_LC_CHANGE && !_applyingResponse) {
     _UpdateCompositionWindow(pContext);
   }

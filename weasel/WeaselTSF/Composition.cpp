@@ -177,6 +177,14 @@ STDAPI CGetTextExtentEditSession::DoEditSession(TfEditCookie ec) {
   if (!_pTextService->_IsCurrentEditContext(_pContext)) return S_OK;
   // A queued read from a completed composition must not move the next one.
   if (!_pTextService->_MatchesPositionComposition(_pComposition)) return S_OK;
+  if (_ticket) {
+    com_ptr<ITfContextView> active;
+    if (_pContext->GetActiveView(&active) != S_OK || !active) {
+      _pTextService->_OnAsyncPositionMiss(nullptr,true);
+      return S_OK;
+    }
+    _pContextView=active;
+  }
   _pContextView->GetWnd(&viewWindow);
   if (!viewWindow) viewWindow=GetFocus(); // windowless TSF view in the same GUI thread
   auto missed=[&](){if(!_stageOnly)_pTextService->_OnAsyncPositionMiss(viewWindow,clipped);};
@@ -531,7 +539,7 @@ HRESULT WeaselTSF::_ApplyEditResponse(TfEditCookie ec, com_ptr<ITfContext> ctx,
                                        _cand->style().enhanced_position,true);
       extent.DoEditSession(ec);
       currentView=extent.viewWindow;
-      clipped=extent.clipped;
+      clipped=extent.clipped && !extent.positioned;
       if (extent.positioned && !_cand->DeferInputPosition(extent.position,currentView)) {
         _positionReads.cancel();
         if (_cand->StageInputPosition(extent.position,currentView))
