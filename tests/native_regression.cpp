@@ -172,6 +172,12 @@ static void ipc_tests(bool completion=true){
     for(auto v:values){pos=std::find(pos,list.end(),v);if(pos==list.end())return false;++pos;}
     return true;
   };
+  std::wstring preview;
+  const DWORD preview_ok=p.request(WEASEL_IPC_QUERY_CANDIDATES,0,0,&preview,L"mor");
+  require(preview_ok==1 && preview.rfind(L"creeq1\n",0)==0,"real isolated candidate query");
+  require(preview.find(L"e9bb98e8aea4")!=std::wstring::npos,"candidate preview includes 默认");
+  require(preview.find(L"\n6d6f72\n")==std::wstring::npos,"candidate preview excludes hidden mor");
+  require(p.request(WEASEL_IPC_ECHO,1,id,&r)==id,"original session survives preview");
   auto mor=menu("mor");
   require(!mor.empty() && mor.front()==L"默认","Chinese mor must prefer 默认 on a clean profile");
   for(const auto& word:mor) require(word!=L"mor"&&word!=L"mor ","hidden mor must not appear in clean first page");

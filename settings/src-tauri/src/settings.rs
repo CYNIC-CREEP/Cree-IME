@@ -864,3 +864,52 @@ mod correction_mode_tests{
         assert_eq!(correction_mode(Some(Value::Sequence(vec![]))),"custom");
     }
 }
+
+fn decode_candidate_preview(raw:&str)->Result<Vec<String>,String>{
+    let mut lines=raw.lines();
+    if lines.next()!=Some("creeq1"){return Err("候选查询响应无效".into())}
+    let mut words=Vec::new();
+    for line in lines{
+        if line.len()==0||line.len()>1024||line.len()%2!=0||words.len()>=48{return Err("候选查询响应越界".into())}
+        let mut bytes=Vec::with_capacity(line.len()/2);
+        for pair in line.as_bytes().chunks_exact(2){
+            let digit=|b:u8|match b{b'0'..=b'9'=>Some(b-b'0'),b'a'..=b'f'=>Some(b-b'a'+10),_=>None};
+            bytes.push(digit(pair[0]).ok_or("候选编码错误")?*16+digit(pair[1]).ok_or("候选编码错误")?);
+        }
+        words.push(String::from_utf8(bytes).map_err(err)?);
+    }
+    Ok(words)
+}
+#[tauri::command]
+pub async fn query_candidates(code:String)->Result<Vec<String>,String>{
+    if code.is_empty()||code.len()>64||!code.bytes().all(|b|b.is_ascii_lowercase()){return Err("请输入小写全拼编码".into())}
+    tauri::async_runtime::spawn_blocking(move||{
+        let(root,_)=platform::paths()?;
+        let dir=tempfile::tempdir().map_err(err)?;
+        let file=dir.path().join("candidates.txt");
+        let mut child=Command::new(root.join("CreeIMEServer.exe")).arg("/query-candidates").arg(&code).arg(&file).spawn().map_err(err)?;
+        let deadline=std::time::Instant::now()+std::time::Duration::from_secs(8);
+        loop{
+            if let Some(status)=child.try_wait().map_err(err)?{
+                if !status.success(){return Err("无法查询候选，请确认输入服务已启动并已应用配置".into())}
+                break
+            }
+            if std::time::Instant::now()>=deadline{let _=child.kill();let _=child.wait();return Err("候选查询超时".into())}
+            std::thread::sleep(std::time::Duration::from_millis(30));
+        }
+        let raw=fs::read_to_string(file).map_err(err)?;
+        if raw.len()>12000{return Err("候选响应过长".into())}
+        decode_candidate_preview(&raw)
+    }).await.map_err(err)?
+}
+#[cfg(test)]
+mod candidate_preview_tests{
+    use super::*;
+    #[test]fn decode(){
+        assert_eq!(decode_candidate_preview("creeq1\ne9bb98e8aea4\n6d6f72\n").unwrap(),vec!["默认".to_string(),"mor".to_string()]);
+        assert!(decode_candidate_preview("creeq1\nzz\n").is_err());
+        assert!(decode_candidate_preview("creeq1\nf\n").is_err());
+        assert!(decode_candidate_preview("creeq1\nff\n").is_err());
+        assert!(decode_candidate_preview("wrong\n").is_err());
+    }
+}

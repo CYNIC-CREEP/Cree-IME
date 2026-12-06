@@ -186,6 +186,13 @@ bool ClientImpl::QueryStatus() {
   return _SendMessage(WEASEL_IPC_ECHO,1,expected)==expected;
 }
 
+bool ClientImpl::QueryCandidates(const std::wstring& code) {
+  if (!_Connected() || _Active() || code.empty() || code.size()>64) return false;
+  for (wchar_t c:code) if(c<L'a'||c>L'z')return false;
+  channel << code.c_str();
+  return _SendMessage(WEASEL_IPC_QUERY_CANDIDATES,0,0)==1;
+}
+
 bool ClientImpl::GetResponseData(ResponseHandler const& handler) {
   if (!handler) {
     return false;
@@ -297,6 +304,7 @@ bool Client::Echo() {
 }
 
 bool Client::QueryStatus() { return m_pImpl->QueryStatus(); }
+bool Client::QueryCandidates(const std::wstring& code) { return m_pImpl->QueryCandidates(code); }
 
 bool Client::GetResponseData(ResponseHandler handler) {
   return m_pImpl->GetResponseData(handler);

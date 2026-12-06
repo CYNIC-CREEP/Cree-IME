@@ -32,6 +32,7 @@ typedef enum { COLOR_ABGR = 0, COLOR_ARGB, COLOR_RGBA } ColorFormat;
 using namespace weasel;
 
 static RimeApi* rime_api;
+static thread_local bool cree_candidate_query=false;
 // English completion follows the normal Shift language state.
 static bool cree_english_enabled = false;
 static bool CreeIsEnglishSchema(RimeSessionId id) {
@@ -626,7 +627,7 @@ void RimeWithWeaselHandler::OnNotify(void* context_object,
   // may be running in a thread when deploying rime
   RimeWithWeaselHandler* self =
       reinterpret_cast<RimeWithWeaselHandler*>(context_object);
-  if (!self || !message_type || !message_value)
+  if (!self || !message_type || !message_value || (cree_candidate_query && session_id!=0))
     return;
   m_message_type = message_type;
   m_message_value = message_value;
@@ -1037,6 +1038,48 @@ inline std::string _GetLabelText(const std::vector<Text>& labels,
   wchar_t buffer[128];
   swprintf_s<128>(buffer, format, labels.at(id).str.c_str());
   return wtou8(std::wstring(buffer));
+}
+
+bool RimeWithWeaselHandler::QueryCandidates(const std::wstring& code, EatLine eat) {
+  if (m_disabled || !eat || code.empty() || code.size()>64 ||
+      !RIME_API_AVAILABLE(rime_api,set_input) ||
+      !RIME_API_AVAILABLE(rime_api,candidate_list_begin) ||
+      !RIME_API_AVAILABLE(rime_api,candidate_list_next) ||
+      !RIME_API_AVAILABLE(rime_api,candidate_list_end)) return false;
+  for (wchar_t c:code) if(c<L'a'||c>L'z') return false;
+  // This query never invokes AddSession, ProcessKeyEvent, _Respond, _UpdateUI
+  // or any commit/selection operation; active TSF/IME state remains untouched.
+  struct Quiet { bool previous; Quiet():previous(cree_candidate_query){cree_candidate_query=true;}
+    ~Quiet(){cree_candidate_query=previous;} } quiet;
+  const RimeSessionId id=rime_api->create_session();
+  if (!id) return false;
+  struct SessionGuard { RimeSessionId id; ~SessionGuard(){rime_api->clear_composition(id);rime_api->destroy_session(id);} } session{id};
+  if (!rime_api->select_schema(id,"wanxiang")) return false;
+  rime_api->set_option(id,"ascii_mode",False);
+  rime_api->set_property(id,"client_app","cree-candidate-preview");
+  rime_api->set_property(id,"client_type","preview");
+  const std::string input=wtou8(code);
+  if (!rime_api->set_input(id,input.c_str())) return false;
+  std::wstring result=L"creeq1\n";
+  RimeCandidateListIterator iter{};
+  if (rime_api->candidate_list_begin(id,&iter)) {
+    struct IteratorGuard { RimeCandidateListIterator* p; ~IteratorGuard(){rime_api->candidate_list_end(p);} } guard{&iter};
+    const wchar_t hex[]=L"0123456789abcdef";
+    for (unsigned i=0;i<48 && rime_api->candidate_list_next(&iter);++i) {
+      const char* p=iter.candidate.text;
+      if(!p) continue;
+      const size_t len=strnlen_s(p,513);
+      if(!len||len>512)continue;
+      // Bound total response to well below the 64KiB pipe payload.
+      if(result.size()+2*len+1>12000)break;
+      for(size_t j=0;j<len;++j){
+        const unsigned char b=static_cast<unsigned char>(p[j]);
+        result.push_back(hex[b>>4]);result.push_back(hex[b&15]);
+      }
+      result.push_back(L'\n');
+    }
+  }
+  return eat(result);
 }
 
 bool RimeWithWeaselHandler::QueryStatus(DWORD ipc_id, EatLine eat) {

@@ -198,6 +198,17 @@ DWORD ServerImpl::OnEcho(WEASEL_IPC_COMMAND uMsg, DWORD wParam, DWORD lParam) {
   return session;
 }
 
+DWORD ServerImpl::OnQueryCandidates(WEASEL_IPC_COMMAND, DWORD wParam, DWORD lParam) {
+  if (!m_pRequestHandler || wParam!=0 || lParam!=0) return 0;
+  const auto* body=reinterpret_cast<const wchar_t*>(channel->ReceiveBuffer());
+  const size_t len=wcsnlen_s(body,65);
+  if (!len || len>64) return 0;
+  const std::wstring code(body,len);
+  for (wchar_t c:code) if(c<L'a'||c>L'z') return 0;
+  auto eat=[this](std::wstring& msg)->bool { *channel<<msg; return true; };
+  return m_pRequestHandler->QueryCandidates(code,eat)?1:0;
+}
+
 DWORD ServerImpl::OnStartSession(WEASEL_IPC_COMMAND uMsg,
                                  DWORD wParam,
                                  DWORD lParam) {
@@ -404,6 +415,7 @@ void ServerImpl::HandlePipeMessage(PipeMessage pipe_msg, _Resp resp) {
   PIPE_MSG_HANDLE(WEASEL_IPC_HIGHLIGHT_CANDIDATE_ON_CURRENT_PAGE,
                   OnHighlightCandidateOnCurrentPage);
   PIPE_MSG_HANDLE(WEASEL_IPC_CHANGE_PAGE, OnChangePage);
+  PIPE_MSG_HANDLE(WEASEL_IPC_QUERY_CANDIDATES, OnQueryCandidates);
   PIPE_MSG_HANDLE(WEASEL_IPC_TRAY_COMMAND, OnCommand);
   END_MAP_PIPE_MSG_HANDLE(result);
 

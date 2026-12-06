@@ -16,6 +16,8 @@
 #include <WinUser.h>
 #include <memory>
 #include <atlstr.h>
+#include <shellapi.h>
+#pragma comment(lib,"Shell32.lib")
 #pragma comment(lib, "Shcore.lib")
 CAppModule _Module;
 
@@ -62,6 +64,31 @@ int WINAPI _tWinMain(HINSTANCE hInstance,
 
   hRes = _Module.Init(NULL, hInstance);
   ATLASSERT(SUCCEEDED(hRes));
+
+  // One-shot client mode. No server restart or active-session manipulation.
+  if (wcsncmp(lpstrCmdLine,L"/query-candidates",17)==0) {
+    int argc=0;
+    LPWSTR* argv=CommandLineToArgvW(GetCommandLineW(),&argc);
+    if(!argv)return 6;
+    if(argc!=4||wcscmp(argv[1],L"/query-candidates")){LocalFree(argv);return 6;}
+    const std::wstring code=argv[2],path=argv[3];
+    LocalFree(argv);
+    weasel::Client client;
+    std::string reply;
+    if(!client.Connect() || !client.QueryCandidates(code) ||
+       !client.GetResponseData([&](LPWSTR data,DWORD length){
+         const size_t n=wcsnlen_s(data,length);
+         if(n>12000||n==length)return false;
+         reply=wtou8(std::wstring(data,n));return true;
+       }))return 6;
+    if(reply.rfind("creeq1\n",0)!=0)return 6;
+    HANDLE out=CreateFileW(path.c_str(),GENERIC_WRITE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
+    if(out==INVALID_HANDLE_VALUE)return 6;
+    DWORD count=0;
+    const bool ok=WriteFile(out,reply.data(),static_cast<DWORD>(reply.size()),&count,nullptr)!=FALSE && count==reply.size();
+    CloseHandle(out);
+    return ok?0:6;
+  }
 
   if (!wcscmp(L"/userdir", lpstrCmdLine)) {
     CreateDirectory(WeaselUserDataPath().c_str(), NULL);

@@ -48,6 +48,7 @@ class RimeWithWeaselHandler : public weasel::RequestHandler {
   virtual void Finalize();
   virtual DWORD FindSession(WeaselSessionId ipc_id);
   virtual bool QueryStatus(DWORD ipc_id, EatLine eat);
+  virtual bool QueryCandidates(const std::wstring& code, EatLine eat);
   virtual DWORD AddSession(LPWSTR buffer, EatLine eat = 0);
   virtual DWORD RemoveSession(WeaselSessionId ipc_id);
   virtual BOOL ProcessKeyEvent(weasel::KeyEvent keyEvent,

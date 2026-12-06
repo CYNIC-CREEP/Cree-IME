@@ -8,6 +8,14 @@ type Rule={code:string,text:string,action:string}
 const rows=ref<Rule[]>([])
 const code=ref(''),text=ref(''),action=ref('hide')
 const loaded=ref(false),loading=ref(false),message=ref('')
+const candidates=ref<string[]>([]),querying=ref(false),queriedCode=ref('')
+async function query(){
+ const k=code.value.trim().toLowerCase()
+ if(!/^[a-z]{1,64}$/.test(k)||querying.value||busy.value)return
+ querying.value=true;candidates.value=[];queriedCode.value='';message.value=''
+ try{const result=await invoke<string[]>('query_candidates',{code:k});if(code.value.trim().toLowerCase()===k){candidates.value=result;queriedCode.value=k}}
+ catch(e){message.value=String(e)}finally{querying.value=false}
+}
 const options=[{value:'hide',label:'隐藏'},{value:'top',label:'置顶'},{value:'up',label:'提高优先级'},{value:'down',label:'降低优先级'}]
 async function load(){
  if(!isNative||loading.value)return
@@ -32,7 +40,8 @@ async function remove(r:Rule){await save(rows.value.filter(x=>x.code!==r.code||x
 <h2 class="section-label">候选调频</h2>
 <div class="panel phrase-edit">
  <div class="field-label">显示规则<HelpTip text="仅调整中文全拼同一编码下的候选显示。隐藏不删除词库或学习记录；恢复默认后仍遵循自动候选治理。置顶、提高及降低在前48个候选内生效。保存后点击应用。"/></div>
- <input v-model="code" placeholder="编码，例如 mor" maxlength="64" :disabled="!loaded||busy"/>
+ <div class="row-actions"><input v-model="code" placeholder="编码，例如 mor" maxlength="64" :disabled="!loaded||busy||querying"/><button class="primary" :disabled="!loaded||busy||querying||!code.trim()" @click="query">{{querying?'查询中…':'查询候选'}}</button></div>
+ <div v-if="queriedCode===code.trim().toLowerCase()&&queriedCode" class="candidate-query"><small v-if="!candidates.length">当前已部署方案没有候选</small><button v-for="(w,i) in candidates" :key="i" class="primary" @click="text=w.trim()">{{w}}</button></div>
  <input v-model="text" placeholder="候选文字，例如 mor" maxlength="128" :disabled="!loaded||busy"/>
  <div class="row-actions">
   <CreeSelect label="调频行为" :model-value="action" :options="options" :disabled="!loaded||busy" @update:model-value="action=String($event)"/>
@@ -46,3 +55,5 @@ async function remove(r:Rule){await save(rows.value.filter(x=>x.code!==r.code||x
  <small v-if="loaded&&!rows.length">没有自定义显示规则</small>
 </div>
 </template>
+
+<style scoped>.candidate-query{display:flex;flex-wrap:wrap;gap:6px;max-height:180px;overflow:auto}.candidate-query button{padding:5px 10px;white-space:normal;overflow-wrap:anywhere}</style>
