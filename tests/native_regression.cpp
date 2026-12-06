@@ -193,6 +193,11 @@ static void ipc_tests(bool completion=true){
   require(candidate("chengyi",L"×"),"Pinyin multiply");
   require(candidate("chuyi",L"÷"),"Pinyin divide");
   require(ordered("jiajianchengchu",{L"+",L"−",L"×",L"÷"}),"Four math symbols");
+  for(const auto& symbol:std::vector<std::pair<const char*,const wchar_t*>>{
+    {"douhao",L"，"},{"dunhao",L"、"},{"gantanhao",L"！"},{"jingtanhao",L"！"},
+    {"wenhao",L"？"},{"juhao",L"。"},{"fenhao",L"；"},{"maohao",L"："},
+    {"shuminghao",L"《》"},{"shengluehao",L"……"}})
+    require(candidate(symbol.first,symbol.second),"Exact punctuation-name candidate");
   require(candidate("kaixin",L"😊"),"Full pinyin happy emoji");
   require(candidate("shangxin",L"😢"),"Full pinyin sad emoji");
   require(candidate("weiqu",L"🥹"),"Expanded emotion emoji");
@@ -234,6 +239,13 @@ static void ipc_tests(bool completion=true){
     p.request(WEASEL_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(weasel::KeyEvent(key,0)),id,&r);
     p.request(WEASEL_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(weasel::KeyEvent(key,ibus::RELEASE_MASK)),id,&r);
   };
+  p.request(WEASEL_IPC_CLEAR_COMPOSITION,0,id);
+  for(char k:std::string("hello"))
+    p.request(WEASEL_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(weasel::KeyEvent(k,0)),id,&r);
+  shift(ibus::Shift_R);
+  require(r.find(L"commit=hello\n")!=std::wstring::npos && r.find(L"status.ascii_mode=0")!=std::wstring::npos,
+          "Temporary Shift commits literal hello and stays Chinese");
+  require(candidate("nihao",L"你好"),"Next input Chinese after literal commit");
   if (!completion) {
     shift(ibus::Shift_L);
     require(r.find(L"status.ascii_mode=1")!=std::wstring::npos,"Disabled completion: ordinary English");
@@ -294,7 +306,10 @@ static void ipc_tests(bool completion=true){
   for(char k:std::string("nihao"))
     p.request(WEASEL_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(weasel::KeyEvent(k,0)),id,&r);
   shift(ibus::Shift_R);
-  require(r.find(L"status.schema_id=wanxiang\n")!=std::wstring::npos,"Right Shift commits old composition and enters temporary Chinese");
+  require(r.find(L"commit=nihao\n")!=std::wstring::npos && r.find(L"status.schema_id=wanxiang_english\n")!=std::wstring::npos,
+          "Right Shift commits literal pending English and retains English");
+  shift(ibus::Shift_R);
+  require(r.find(L"status.schema_id=wanxiang\n")!=std::wstring::npos,"Idle Right Shift enters temporary Chinese");
   type("nihao");
   require(r.find(L"你好")!=std::wstring::npos,"Temporary Chinese after pending composition");
   p.request(WEASEL_IPC_CLEAR_COMPOSITION,0,id);

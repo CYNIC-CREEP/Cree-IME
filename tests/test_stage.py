@@ -27,6 +27,8 @@ class Stage(unittest.TestCase):
   zh=read(OUT/'wanxiang.schema.yaml')
   filters=zh['engine']['filters']
   self.assertIn('lua_filter@*cree.rank_v020',filters)
+   self.assertIn('lua_filter@*cree.punctuation_v022',filters)
+   self.assertLess(filters.index('lua_filter@*cree.punctuation_v022'),filters.index('lua_filter@*cree.sequence_v020*F'))
   self.assertLess(filters.index('lua_filter@*cree.rank_v020'),filters.index('lua_filter@*cree.sequence_v020*F'))
   self.assertNotIn('lua_filter@*wanxiang.super_sequence*F',filters)
   self.assertEqual(filters.count('lua_filter@*cree.sequence_v020*F'),1)

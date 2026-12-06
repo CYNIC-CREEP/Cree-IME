@@ -447,6 +447,21 @@ BOOL RimeWithWeaselHandler::ProcessKeyEvent(KeyEvent keyEvent,
         _Respond(ipc_id,eat);return FALSE;
       }
       const bool current=CreeLogicalAscii(session_id);
+      if (mode=="temporary" && !CreeIdle(session_id)) {
+        const char* input=rime_api->get_input(session_id);
+        const std::string raw=input?input:"";
+        if (!raw.empty()) {
+          rime_api->clear_composition(session_id);
+          if (!CreeIdle(session_id)) {_Respond(ipc_id,eat);return FALSE;}
+          const bool origin=state.temporary.active()?state.temporary.origin!=0:current;
+          state.temporary.reset();
+          state.pending_ascii=origin?1:0;
+          m_active_session=ipc_id;
+          _Respond(ipc_id,eat,true,raw);
+          _UpdateUI(ipc_id);
+          return TRUE;
+        }
+      }
       if (!CreeIdle(session_id)) {
         rime_api->commit_composition(session_id);
         if (!CreeIdle(session_id)) {_Respond(ipc_id,eat);return FALSE;}
@@ -1085,19 +1100,20 @@ bool RimeWithWeaselHandler::QueryCandidates(const std::wstring& code, EatLine ea
 bool RimeWithWeaselHandler::QueryStatus(DWORD ipc_id, EatLine eat) {
   return FindSession(ipc_id) && _Respond(ipc_id, eat, false);
 }
-bool RimeWithWeaselHandler::_Respond(WeaselSessionId ipc_id, EatLine eat, bool takeCommit) {
+bool RimeWithWeaselHandler::_Respond(WeaselSessionId ipc_id, EatLine eat, bool takeCommit,
+                                      const std::string& literalCommit) {
   CreePerfScope trace(L"server.response");
   std::set<std::string> actions;
   std::list<std::string> messages;
 
   SessionStatus& session_status = get_session_status(ipc_id);
   RimeSessionId session_id = session_status.session_id;
+  std::string committed;
   RIME_STRUCT(RimeCommit, commit);
   if (takeCommit && rime_api->get_commit(session_id, &commit)) {
     actions.insert("commit");
 
-    std::string commit_text = escape_string<char>(commit.text);
-    messages.push_back(std::string("commit=") + commit_text + '\n');
+    if (commit.text) committed=commit.text;
     rime_api->free_commit(&commit);
     if (session_status.temporary.active() && session_status.pending_ascii<0 && CreeIdle(session_id)) {
       session_status.pending_ascii=session_status.temporary.origin;
@@ -1105,6 +1121,13 @@ bool RimeWithWeaselHandler::_Respond(WeaselSessionId ipc_id, EatLine eat, bool t
     }
   }
 
+  if (takeCommit) {
+    committed+=literalCommit;
+    if (!committed.empty()) {
+      actions.insert("commit");
+      messages.push_back(std::string("commit=")+escape_string<char>(committed)+'\n');
+    }
+  }
   // Consume committed text before selecting another schema (which may reset composition).
   if (takeCommit) {
     CreeReconcileLanguage(session_status);
