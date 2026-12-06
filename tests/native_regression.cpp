@@ -430,6 +430,8 @@ static void window_delete_regression(){
   HWND window=nullptr;RECT initial{};
   unsigned samples=0,moves=0,resizes=0;
   auto sample=[&](){
+    // A subsequent request acts as a barrier after the previous key/UI work.
+    require(p.request(WEASEL_IPC_ECHO,0,id)==id,"window test session barrier");
     HWND hwnd=nullptr;RECT rect{};
     for(int i=0;i<20;++i){
       hwnd=nullptr;EnumWindows(find_candidate,reinterpret_cast<LPARAM>(&hwnd));

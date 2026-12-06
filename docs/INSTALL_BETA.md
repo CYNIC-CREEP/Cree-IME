@@ -1,3 +1,7 @@
+# Cree IME V0.26 Beta
+
+正常覆盖升级，备份用户目录并彻底退出微信等应用以释放旧 DLL。候选窗口诊断入口：关于 → 诊断 → 候选窗口诊断 → 开始；切换到微信复现后返回停止并导出。完整验收成功后使用最终交付 artifact（Cree IME V0.26）。
+
 # Cree IME V0.25 Beta
 
 仅在完整 Windows CI 全部成功后使用最终 artifact（Cree IME V0.25）。Windows 10/11 x64，需 WebView2。先暂停模型下载、退出设置、切换其他输入法并备份 `%APPDATA%\CreeIME`。运行 Cree-IME-V0.25-Setup.exe。升级沿用注册目录，保留学习、模型、词库与配置。新增 V0.24 实际暂存包升级门禁，原有 V0.20–V0.23 门禁不变。旧宿主可能仍持有 DLL，升级后彻底退出并重开微信等宿主；未签名 Beta 仍可能触发 SmartScreen。

@@ -4,8 +4,8 @@ import {invoke} from '@tauri-apps/api/core'
 const diagnosing=ref(false)
 const trace=ref({running:false,samples:0,moves:0,resizes:0,shows:0,hides:0})
 const tracingBusy=ref(false)
-async function refreshTrace(){if(isNative)try{trace.value=await invoke('window_trace_status')}catch{}}
-async function toggleTrace(){if(tracingBusy.value)return;tracingBusy.value=true;try{trace.value=await invoke(trace.value.running?'stop_window_trace':'start_window_trace')}catch(e){error.value=String(e)}finally{tracingBusy.value=false}}
+async function refreshTrace(){if(isNative)try{trace.value=await invoke<typeof trace.value>('window_trace_status')}catch{}}
+async function toggleTrace(){if(tracingBusy.value)return;tracingBusy.value=true;try{trace.value=await invoke<typeof trace.value>(trace.value.running?'stop_window_trace':'start_window_trace')}catch(e){error.value=String(e)}finally{tracingBusy.value=false}}
 async function exportTrace(){try{if(await invoke<boolean>('export_window_trace'))notice.value='窗口诊断已导出'}catch(e){error.value=String(e)}}
 let tracePoll:ReturnType<typeof setInterval>|undefined
 onMounted(()=>{void refreshTrace();tracePoll=setInterval(refreshTrace,500)})

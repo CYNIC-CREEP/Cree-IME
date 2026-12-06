@@ -1017,6 +1017,10 @@ void WeaselPanel::DoPaint(CDCHandle dc) {
   rcw.SetRect(0,0,size.cx,size.cy);
   if (!dc || !EnsurePaintSurface(dc,size.cx,size.cy)) return;
   CDCHandle memDC=m_paintDC;
+  const int savedDC=::SaveDC(memDC);
+  if(!savedDC)return;
+  struct RestorePaintDC {HDC dc;int state;~RestorePaintDC(){::RestoreDC(dc,state);}} restore{memDC,savedDC};
+  ::IntersectClipRect(memDC,0,0,size.cx,size.cy);
   // Flush batched GDI before CPU writes to the DIB, then clear all pixels
   // including the unused allocation margin (no previous-frame alpha residue).
   ::GdiFlush();
