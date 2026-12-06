@@ -53,7 +53,9 @@ class CCandidateList : public ITfIntegratableCandidateListUIElement,
   bool UpdateInputPosition(RECT const& rc, HWND view=nullptr);
   bool StageInputPosition(RECT const& rc, HWND view=nullptr);
   bool HoldInputPosition(HWND view) const;
-  void InvalidateInputPosition();
+  bool DeferInputPosition(RECT const& rc, HWND view) const;
+  void NoteAsyncPositionMiss(HWND view,bool clipped);
+  void InvalidateInputPosition(bool retainRequest=false);
   void Destroy();
   void DestroyAll();
   void StartUI();

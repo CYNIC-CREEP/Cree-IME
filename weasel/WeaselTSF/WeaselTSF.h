@@ -123,6 +123,7 @@ class WeaselTSF : public ITfTextInputProcessorEx,
   void _SetCompositionPosition(const RECT& rc, HWND view=nullptr);
   BOOL _UpdateCompositionWindow(com_ptr<ITfContext> pContext);
   bool _CompletePositionRead(std::uint64_t ticket) { return _positionReads.finish(ticket); }
+  void _OnAsyncPositionMiss(HWND view,bool clipped);
   void _FinalizeComposition(ITfComposition* expected);
   bool _OwnsComposition(ITfComposition* expected) const { return expected && _pComposition.p == expected; }
   bool _MatchesPositionComposition(ITfComposition* expected) const { return _pComposition.p == expected; }

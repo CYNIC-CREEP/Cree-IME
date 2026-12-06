@@ -167,7 +167,6 @@ class CGetTextExtentEditSession : public CEditSession {
 };
 
 STDAPI CGetTextExtentEditSession::DoEditSession(TfEditCookie ec) {
-  com_ptr<ITfInsertAtSelection> pInsertAtSelection;
   com_ptr<ITfRange> pRange;
   com_ptr<ITfRange> selected;
   RECT rc{};
@@ -179,19 +178,20 @@ STDAPI CGetTextExtentEditSession::DoEditSession(TfEditCookie ec) {
   // A queued read from a completed composition must not move the next one.
   if (!_pTextService->_MatchesPositionComposition(_pComposition)) return S_OK;
   _pContextView->GetWnd(&viewWindow);
-
-  if (FAILED(_pContext->QueryInterface(IID_ITfInsertAtSelection,
-                                       (LPVOID*)&pInsertAtSelection)))
-    return E_FAIL;
-  if (FAILED(_pContext->GetSelection(ec, TF_DEFAULT_SELECTION, 1, &selection,
-                                     &nSelection)) || nSelection != 1 || !selection.range)
-    return E_FAIL;
-  selected.Attach(selection.range);
+  if (!viewWindow) viewWindow=GetFocus(); // windowless TSF view in the same GUI thread
+  auto missed=[&](){if(!_stageOnly)_pTextService->_OnAsyncPositionMiss(viewWindow,clipped);};
+  // Composition range is authoritative. Avoid a redundant GetSelection on
+  // every key when the active composition already has a usable start range.
   if (_pComposition != nullptr && _pTextService->_OwnsComposition(_pComposition) &&
-      _pComposition->GetRange(&pRange) == S_OK) {
-    pRange->Collapse(ec, TF_ANCHOR_START);
+      _pComposition->GetRange(&pRange) == S_OK && pRange) {
+    if (FAILED(pRange->Collapse(ec, TF_ANCHOR_START))) {missed();return S_OK;}
   } else {
-    pRange = selected;
+    if (FAILED(_pContext->GetSelection(ec, TF_DEFAULT_SELECTION, 1, &selection,
+                                       &nSelection)) || nSelection != 1 || !selection.range) {
+      missed();return S_OK;
+    }
+    selected.Attach(selection.range);
+    pRange=selected;
   }
 
   const HRESULT extentResult=_pContextView->GetTextExt(ec, pRange, &rc, &fClipped);
@@ -211,18 +211,19 @@ STDAPI CGetTextExtentEditSession::DoEditSession(TfEditCookie ec) {
           rc.top > rcForegroundWindow.bottom)) {
         // The old window-corner fallback could visibly jump across monitors.
         // Use only a real caret in the current view; otherwise wait for layout.
-        viewWindow = nullptr;
-        if (FAILED(_pContextView->GetWnd(&viewWindow)) || !viewWindow) return S_OK;
+        if (!viewWindow) {missed();return S_OK;}
         GUITHREADINFO info{};
         info.cbSize = sizeof(info);
         const DWORD tid = GetWindowThreadProcessId(viewWindow, nullptr);
         if (!tid || !GetGUIThreadInfo(tid, &info) || !info.hwndCaret ||
-            (info.hwndCaret != viewWindow && !IsChild(viewWindow, info.hwndCaret)))
-          return S_OK;
+            (info.hwndCaret != viewWindow && !IsChild(viewWindow, info.hwndCaret))) {
+          missed();return S_OK;
+        }
         rc = info.rcCaret;
         POINT pt{rc.left,rc.top}, end{rc.right,rc.bottom};
-        if (!ClientToScreen(info.hwndCaret,&pt) || !ClientToScreen(info.hwndCaret,&end))
-          return S_OK;
+        if (!ClientToScreen(info.hwndCaret,&pt) || !ClientToScreen(info.hwndCaret,&end)) {
+          missed();return S_OK;
+        }
         rc = RECT{pt.x,pt.y,end.x,end.y};
       }
     }
@@ -232,7 +233,7 @@ STDAPI CGetTextExtentEditSession::DoEditSession(TfEditCookie ec) {
       if (!_stageOnly && positioned) _pTextService->_SetCompositionPosition(rc,viewWindow);
     }
   }
-  if (!_stageOnly && clipped && !positioned) _pTextService->_HideUI();
+  if (!positioned) missed();
   return S_OK;
 }
 
@@ -253,9 +254,13 @@ BOOL WeaselTSF::_UpdateCompositionWindow(com_ptr<ITfContext> pContext) {
   }
   HRESULT hr = E_FAIL;
   const HRESULT request = pContext->RequestEditSession(_tfClientId, pEditSession,
-                               TF_ES_ASYNCDONTCARE | TF_ES_READ, &hr);
+                               TF_ES_ASYNC | TF_ES_READ, &hr);
   if (FAILED(request) || FAILED(hr)) _positionReads.finish(ticket);
   return SUCCEEDED(request) && SUCCEEDED(hr);
+}
+
+void WeaselTSF::_OnAsyncPositionMiss(HWND view,bool clipped) {
+  if (_IsComposing()) _cand->NoteAsyncPositionMiss(view,clipped);
 }
 
 void WeaselTSF::_SetCompositionPosition(const RECT& rc, HWND view) {
@@ -525,14 +530,14 @@ HRESULT WeaselTSF::_ApplyEditResponse(TfEditCookie ec, com_ptr<ITfContext> ctx,
       extent.DoEditSession(ec);
       currentView=extent.viewWindow;
       clipped=extent.clipped;
-      if (extent.positioned) {
+      if (extent.positioned && !_cand->DeferInputPosition(extent.position,currentView)) {
         _positionReads.cancel();
         if (_cand->StageInputPosition(extent.position,currentView))
           m_client.UpdateInputPosition(extent.position);
         positioned=true;
       }
     }
-    if (!positioned && (clipped || !_cand->HoldInputPosition(currentView))) _cand->InvalidateInputPosition();
+    if (!positioned && (clipped || !_cand->HoldInputPosition(currentView))) _cand->InvalidateInputPosition(true);
   }
   _UpdateUI(*response, _status);
   if (!positioned) _UpdateCompositionWindow(ctx);

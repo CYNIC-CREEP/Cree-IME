@@ -1,6 +1,7 @@
 #pragma once
 #include <WeaselIPCData.h>
 #include <WeaselUI.h>
+#include <CreeInputPolicy.h>
 #include "StandardLayout.h"
 #include "Layout.h"
 #include "GdiplusBlur.h"
@@ -28,6 +29,7 @@ class WeaselPanel
   BEGIN_MSG_MAP(WeaselPanel)
   MESSAGE_HANDLER(WM_CREATE, OnCreate)
   MESSAGE_HANDLER(WM_DESTROY, OnDestroy)
+  MESSAGE_HANDLER(WM_SHOWWINDOW, OnShowWindow)
   MESSAGE_HANDLER(WM_DPICHANGED, OnDpiChanged)
   MESSAGE_HANDLER(WM_MOUSEACTIVATE, OnMouseActivate)
   MESSAGE_HANDLER(WM_LBUTTONUP, OnLeftClickedUp)
@@ -40,6 +42,7 @@ class WeaselPanel
 
   LRESULT OnCreate(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled);
   LRESULT OnDestroy(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled);
+  LRESULT OnShowWindow(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled);
   LRESULT OnDpiChanged(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled);
   LRESULT OnMouseActivate(UINT uMsg,
                           WPARAM wParam,
@@ -165,4 +168,6 @@ class WeaselPanel
   bool m_hasFramePosition = false;
   POINT m_framePosition{};
   bool m_redraw_by_monitor_change = false;
+  CreeFrameCounters m_windowCounters;
+  bool m_traceWindow=false;
 };

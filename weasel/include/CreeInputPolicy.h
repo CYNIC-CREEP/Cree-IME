@@ -65,10 +65,15 @@ struct CreeCaretLease {
   std::uintptr_t view=0, monitor=0;
   CreeRect viewport{}, anchor{};
   bool valid=false, safe_view=false;
+  unsigned async_misses=0;
   void reset(){*this=CreeCaretLease{};}
   bool may_hold(std::uintptr_t v,std::uintptr_t m,const CreeRect& bounds) const {
     return valid&&safe_view&&v&&m&&v==view&&m==monitor&&bounds==viewport;
   }
+  // One or two incomplete async layout reads can be transient. If layout
+  // never recovers, do not keep a stale window indefinitely.
+  bool retain_after_async_miss(){return ++async_misses<=2;}
+  void confirmed(){async_misses=0;}
 };
 // At most one asynchronous layout read is outstanding. A newer synchronous
 // result or composition boundary retires the previous ticket, even if TSF
@@ -83,3 +88,16 @@ inline bool CreeNearCaret(long l,long t,long r,long b,long pl,long pt,long pr,lo
   const auto withinTolerance=[](long a,long z){const auto delta=static_cast<std::int64_t>(a)-z;return delta>=-2&&delta<=2;};
   return withinTolerance(l,pl)&&withinTolerance(t,pt)&&withinTolerance(r,pr)&&withinTolerance(b,pb);
 }
+
+struct CreeFrameCounters {
+  std::uint64_t shows=0,hides=0,paints=0,moves=0,resizes=0,failures=0;
+  bool published=false;
+  long x=0,y=0,w=0,h=0;
+  void visibility(bool show){if(show)++shows;else ++hides;}
+  void frame(bool ok,long nx,long ny,long nw,long nh){
+    if(!ok){++failures;return;}
+    ++paints;
+    if(published){if(x!=nx||y!=ny)++moves;if(w!=nw||h!=nh)++resizes;}
+    x=nx;y=ny;w=nw;h=nh;published=true;
+  }
+};

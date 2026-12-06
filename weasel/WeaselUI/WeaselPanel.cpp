@@ -1172,6 +1172,7 @@ bool WeaselPanel::_LayerUpdate(const CRect& rc, CDCHandle dc) {
   const BOOL ok=UpdateLayeredWindow(m_hWnd, ScreenDC, &WindowPosAtScreen, &sz, dc,
                       &PointOriginal, RGB(0, 0, 0), &bf, ULW_ALPHA);
   ReleaseDC(ScreenDC);
+  if (m_traceWindow) m_windowCounters.frame(ok!=FALSE,WindowPosAtScreen.x,WindowPosAtScreen.y,sz.cx,sz.cy);
   // Opt-in diagnostics contain only geometry and DPI, never input content.
   static const bool trace=[](){wchar_t value[4]{};return GetEnvironmentVariableW(L"CREE_IME_DPI_TRACE",value,4)==1 && value[0]==L'1';}();
   if (trace) {
@@ -1187,16 +1188,33 @@ LRESULT WeaselPanel::OnCreate(UINT uMsg,
                               WPARAM wParam,
                               LPARAM lParam,
                               BOOL& bHandled) {
+  m_windowCounters=CreeFrameCounters{};
+  wchar_t trace[4]{};
+  m_traceWindow=GetEnvironmentVariableW(L"CREE_IME_WINDOW_TRACE",trace,4)==1 && trace[0]==L'1';
   m_mouse_entry = false;
   m_hoverIndex = -1;
   Refresh();
   return TRUE;
 }
 
+LRESULT WeaselPanel::OnShowWindow(UINT, WPARAM show, LPARAM, BOOL& bHandled) {
+  if (m_traceWindow) m_windowCounters.visibility(show!=0);
+  bHandled=FALSE;
+  return 0;
+}
 LRESULT WeaselPanel::OnDestroy(UINT uMsg,
                                WPARAM wParam,
                                LPARAM lParam,
                                BOOL& bHandled) {
+  if (m_traceWindow) {
+    wchar_t line[256]{};
+    const auto& c=m_windowCounters;
+    swprintf_s(line,L"Cree window summary: shows=%llu hides=%llu paints=%llu moves=%llu resizes=%llu failures=%llu\n",
+      static_cast<unsigned long long>(c.shows),static_cast<unsigned long long>(c.hides),
+      static_cast<unsigned long long>(c.paints),static_cast<unsigned long long>(c.moves),
+      static_cast<unsigned long long>(c.resizes),static_cast<unsigned long long>(c.failures));
+    OutputDebugStringW(line);
+  }
   m_hoverIndex = -1;
   m_sticky = false;
   m_hasCaret=false;

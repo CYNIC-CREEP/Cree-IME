@@ -223,8 +223,10 @@ void CCandidateList::UpdateStyle(const UIStyle& sty) {
   _ui->style() = sty;
 }
 
-void CCandidateList::InvalidateInputPosition() {
+void CCandidateList::InvalidateInputPosition(bool retainRequest) {
+  const bool requested=retainRequest && _visibility.requested;
   _visibility.reset();
+  _visibility.request(requested);
   _caretLease.reset();
   _ui->InvalidateInputPosition();
 }
@@ -248,12 +250,25 @@ bool CreeViewBounds(HWND view,HMONITOR monitor,CreeRect& bounds) {
 }
 bool CCandidateList::HoldInputPosition(HWND view) const {
   CreeDpiScope dpiScope;
-  if (!_uiElementBegun || !_visibility.visible()) return false;
+  if (!view || !_uiElementBegun || !_visibility.visible()) return false;
   CreeRect bounds{};
   const auto monitor=MonitorFromWindow(view,MONITOR_DEFAULTTONULL);
   return CreeViewBounds(view,monitor,bounds) &&
     _caretLease.may_hold(reinterpret_cast<std::uintptr_t>(view),
       reinterpret_cast<std::uintptr_t>(monitor),bounds);
+}
+bool CCandidateList::DeferInputPosition(RECT const& rc, HWND view) const {
+  CreeDpiScope dpiScope;
+  if (!HoldInputPosition(view) || reinterpret_cast<std::uintptr_t>(MonitorFromRect(&rc,MONITOR_DEFAULTTONEAREST))!=_caretLease.monitor)
+    return false;
+  const auto& old=_caretLease.anchor;
+  // A key response can see intermediate inline layout; read changed positions
+  // after the write lock is released. Never defer a first or cross-screen frame.
+  return !CreeNearCaret(rc.left,rc.top,rc.right,rc.bottom,old.l,old.t,old.r,old.b);
+}
+void CCandidateList::NoteAsyncPositionMiss(HWND view,bool clipped) {
+  if (clipped || !HoldInputPosition(view) || !_caretLease.retain_after_async_miss())
+    InvalidateInputPosition(true);
 }
 bool CCandidateList::RecordInputPosition(RECT const& rc, HWND view) {
   CreeDpiScope dpiScope;
@@ -266,7 +281,7 @@ bool CCandidateList::RecordInputPosition(RECT const& rc, HWND view) {
   const bool duplicate=_caretLease.valid && v==_caretLease.view && mon==_caretLease.monitor &&
     CreeNearCaret(rc.left,rc.top,rc.right,rc.bottom,old.l,old.t,old.r,old.b);
   _caretLease.view=v;_caretLease.monitor=mon;_caretLease.viewport=bounds;
-  _caretLease.safe_view=safe;_caretLease.valid=true;
+  _caretLease.safe_view=safe;_caretLease.valid=true;_caretLease.confirmed();
   if (!duplicate) _caretLease.anchor=CreeRect{rc.left,rc.top,rc.right,rc.bottom};
   return !duplicate;
 }

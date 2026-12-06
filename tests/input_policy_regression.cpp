@@ -32,6 +32,8 @@ int main(){
  for(int i=0;i<1000;++i) assert(lease.may_hold(1,2,bounds));
  assert(!lease.may_hold(1,3,bounds));assert(!lease.may_hold(3,2,bounds));
  assert(!lease.may_hold(1,2,CreeRect{0,1,100,101}));
+ assert(lease.retain_after_async_miss());assert(lease.retain_after_async_miss());assert(!lease.retain_after_async_miss());
+ lease.confirmed();assert(lease.retain_after_async_miss());
  lease.safe_view=false;assert(!lease.may_hold(1,2,bounds));
  lease.reset();assert(!lease.may_hold(1,2,bounds));
  CreePositionReads reads;
@@ -39,6 +41,12 @@ int main(){
  reads.cancel();const auto second=reads.begin();
  assert(second!=first&&!reads.finish(first)&&reads.finish(second));
  assert(!reads.finish(second));assert(reads.begin());reads.cancel();
+ CreeFrameCounters counters;counters.visibility(true);
+ for(int i=0;i<1000;++i)counters.frame(true,100,200,300+i%2,40);
+ assert(counters.shows==1&&counters.hides==0&&counters.moves==0&&counters.paints==1000);
+ counters.frame(true,-400,200,300,40);assert(counters.moves==1);
+ counters.frame(false,0,0,0,0);assert(counters.moves==1&&counters.failures==1);
+ counters.visibility(false);assert(counters.hides==1);
  assert(CreeNearCaret(-500,10,-500,28,-498,12,-498,30));assert(!CreeNearCaret(1,2,3,4,4,2,3,4));
  CreeCandidateVisibility visibility;visibility.request(true);assert(!visibility.visible());
  visibility.located();assert(visibility.visible());visibility.request(false);assert(!visibility.visible());
