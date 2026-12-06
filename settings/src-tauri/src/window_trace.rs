@@ -67,7 +67,7 @@ fn sample(){
             };
             trace.rows.push(format!("{ms},{id},{event},{},{},{},{}",g.x,g.y,g.w,g.h));
         }
-        for hwnd in previous.keys().filter(|k|!current.contains_key(k)){
+        for hwnd in previous.keys().filter(|k|!current.contains_key(*k)){
             trace.status.hides+=1;
             trace.rows.push(format!("{ms},{},hide,,,,",ids[hwnd]));
         }
