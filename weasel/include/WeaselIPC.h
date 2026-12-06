@@ -33,6 +33,8 @@ enum WEASEL_IPC_COMMAND {
   WEASEL_IPC_HIGHLIGHT_CANDIDATE_ON_CURRENT_PAGE,
   WEASEL_IPC_CHANGE_PAGE,
   WEASEL_IPC_QUERY_CANDIDATES, // append only: older command numbers stay stable
+  WEASEL_IPC_UPDATE_INPUT_POS_FULL,
+  WEASEL_IPC_RESET_LEARNING,
   WEASEL_IPC_LAST_COMMAND
 };
 
@@ -59,6 +61,7 @@ struct RequestHandler {
   virtual DWORD FindSession(DWORD session_id) { return 0; }
   virtual bool QueryStatus(DWORD session_id, EatLine eat) { return false; }
   virtual bool QueryCandidates(const std::wstring& code, EatLine eat) { return false; }
+  virtual bool ResetLearning() { return false; }
   virtual DWORD AddSession(LPWSTR buffer, EatLine eat = 0) { return 0; }
   virtual DWORD RemoveSession(DWORD session_id) { return 0; }
   virtual BOOL ProcessKeyEvent(KeyEvent keyEvent,
@@ -125,6 +128,7 @@ class Client {
   bool Echo();
   bool QueryStatus(); // read-only ECHO extension, no synthetic key
   bool QueryCandidates(const std::wstring& code); // independent, no active session
+  bool ResetLearning();
   // 请求服务处理按键消息
   bool ProcessKeyEvent(KeyEvent const& keyEvent);
   // 上屏正在編輯的文字

@@ -108,6 +108,12 @@ bool ClientImpl::ChangePage(bool backward) {
 void ClientImpl::UpdateInputPosition(RECT const& rc) {
   if (!_Active())
     return;
+  // Preserve signed physical coordinates, even on 4K/negative multi-monitor layouts.
+  wchar_t body[96]{};
+  swprintf_s(body,L"%ld %ld %ld %ld",rc.left,rc.top,rc.right,rc.bottom);
+  channel << body;
+  if (_SendMessage(WEASEL_IPC_UPDATE_INPUT_POS_FULL,0,session_id)==1 || !_Active()) return;
+  // Legacy server fallback, e.g. during an upgrade with components still loaded.
   /*
   移位标志 = 1bit == 0
   height:0~127 = 7bit
@@ -186,6 +192,9 @@ bool ClientImpl::QueryStatus() {
   return _SendMessage(WEASEL_IPC_ECHO,1,expected)==expected;
 }
 
+bool ClientImpl::ResetLearning() {
+  return _Connected() && !_Active() && _SendMessage(WEASEL_IPC_RESET_LEARNING,0,0)==1;
+}
 bool ClientImpl::QueryCandidates(const std::wstring& code) {
   if (!_Connected() || _Active() || code.empty() || code.size()>64) return false;
   for (wchar_t c:code) if(c<L'a'||c>L'z')return false;
@@ -305,6 +314,7 @@ bool Client::Echo() {
 
 bool Client::QueryStatus() { return m_pImpl->QueryStatus(); }
 bool Client::QueryCandidates(const std::wstring& code) { return m_pImpl->QueryCandidates(code); }
+bool Client::ResetLearning() { return m_pImpl->ResetLearning(); }
 
 bool Client::GetResponseData(ResponseHandler handler) {
   return m_pImpl->GetResponseData(handler);

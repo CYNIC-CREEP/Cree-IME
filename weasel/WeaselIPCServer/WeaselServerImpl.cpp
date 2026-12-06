@@ -1,6 +1,8 @@
 ﻿#include "stdafx.h"
 #include "WeaselServerImpl.h"
 #include <CreePipeReply.h>
+#include <CreeInputPolicy.h>
+#include <cwchar>
 #include <mutex>
 #include <vector>
 #include <cstring>
@@ -198,6 +200,23 @@ DWORD ServerImpl::OnEcho(WEASEL_IPC_COMMAND uMsg, DWORD wParam, DWORD lParam) {
   return session;
 }
 
+DWORD ServerImpl::OnUpdateInputPositionFull(WEASEL_IPC_COMMAND, DWORD wParam, DWORD lParam) {
+  if (!m_pRequestHandler || wParam!=0 || !lParam || !m_pRequestHandler->FindSession(lParam)) return 0;
+  const auto* body=reinterpret_cast<const wchar_t*>(channel->ReceiveBuffer()-sizeof(PipeMessage));
+  const size_t len=wcsnlen_s(body,96);
+  if (!len || len>=96) return 0;
+  RECT rc{};int consumed=0;
+  if (swscanf_s(body,L"%ld %ld %ld %ld%n",&rc.left,&rc.top,&rc.right,&rc.bottom,&consumed)!=4 ||
+      consumed!=static_cast<int>(len) || !CreeValidCaret(rc.left,rc.top,rc.right,rc.bottom)) return 0;
+  if (static_cast<long long>(rc.right)-rc.left>32768 || static_cast<long long>(rc.bottom)-rc.top>32768) return 0;
+  // No lossy coordinate compression or null-HWND logical conversion.
+  m_pRequestHandler->UpdateInputPosition(rc,lParam);
+  return 1;
+}
+DWORD ServerImpl::OnResetLearning(WEASEL_IPC_COMMAND, DWORD wParam, DWORD lParam) {
+  if (!m_pRequestHandler || wParam!=0 || lParam!=0) return 0;
+  return m_pRequestHandler->ResetLearning()?1:0;
+}
 DWORD ServerImpl::OnQueryCandidates(WEASEL_IPC_COMMAND, DWORD wParam, DWORD lParam) {
   if (!m_pRequestHandler || wParam!=0 || lParam!=0) return 0;
   // The server stores the request payload at buffer[0], not at the legacy
@@ -418,6 +437,8 @@ void ServerImpl::HandlePipeMessage(PipeMessage pipe_msg, _Resp resp) {
                   OnHighlightCandidateOnCurrentPage);
   PIPE_MSG_HANDLE(WEASEL_IPC_CHANGE_PAGE, OnChangePage);
   PIPE_MSG_HANDLE(WEASEL_IPC_QUERY_CANDIDATES, OnQueryCandidates);
+  PIPE_MSG_HANDLE(WEASEL_IPC_UPDATE_INPUT_POS_FULL, OnUpdateInputPositionFull);
+  PIPE_MSG_HANDLE(WEASEL_IPC_RESET_LEARNING, OnResetLearning);
   PIPE_MSG_HANDLE(WEASEL_IPC_TRAY_COMMAND, OnCommand);
   END_MAP_PIPE_MSG_HANDLE(result);
 

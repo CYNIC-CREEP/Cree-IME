@@ -127,7 +127,7 @@ bool ShowCreePopup(HWND tray, HWND target) {
   for (int i=0;i<4&&labels_ok;++i) {
     wchar_t label[128]={};
     labels_ok=GetMenuStringW(sub,popup.ids[i],label,128,MF_BYCOMMAND)>0;
-    popup.labels[i]=label;
+    popup.labels[i]=(i==0)?L"Cree IME":label;
   }
   DestroyMenu(menu);
   if (!labels_ok) return false;
@@ -166,7 +166,9 @@ bool ShowCreePopup(HWND tray, HWND target) {
   UpdateWindow(h);return true;
 }
 }
-void WeaselTrayIcon::CustomizeMenu(HMENU hMenu) {}
+void WeaselTrayIcon::CustomizeMenu(HMENU hMenu) {
+  if(hMenu) ModifyMenuW(hMenu,ID_WEASELTRAY_SETTINGS,MF_BYCOMMAND|MF_STRING,ID_WEASELTRAY_SETTINGS,L"Cree IME");
+}
 LRESULT WeaselTrayIcon::OnTrayNotification(WPARAM wParam, LPARAM lParam) {
   if(wParam==m_tnd.uID && LOWORD(lParam)==WM_RBUTTONUP &&
      GetTargetWnd() && ShowCreePopup(GetSafeHwnd(),GetTargetWnd())) return 1;

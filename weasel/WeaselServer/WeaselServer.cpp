@@ -65,6 +65,10 @@ int WINAPI _tWinMain(HINSTANCE hInstance,
   hRes = _Module.Init(NULL, hInstance);
   ATLASSERT(SUCCEEDED(hRes));
 
+  if (!wcscmp(L"/reset-learning",lpstrCmdLine)) {
+    weasel::Client client;
+    return client.Connect() && client.ResetLearning()?0:7;
+  }
   // One-shot client mode. No server restart or active-session manipulation.
   if (wcsncmp(lpstrCmdLine,L"/query-candidates",17)==0) {
     int argc=0;

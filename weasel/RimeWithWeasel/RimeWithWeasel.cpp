@@ -483,6 +483,21 @@ BOOL RimeWithWeaselHandler::ProcessKeyEvent(KeyEvent keyEvent,
     state.left_shift.other_key(release);
     state.right_shift.other_key(release);
   }
+  if (!release && keyEvent.keycode==0xffff && (keyEvent.mask & ibus::SHIFT_MASK) && !chord &&
+      RIME_API_AVAILABLE(rime_api,delete_candidate_on_current_page)) {
+    RIME_STRUCT(RimeContext, ctx);
+    if (rime_api->get_context(session_id,&ctx)) {
+      const bool hasMenu=ctx.menu.num_candidates>0 &&
+          ctx.menu.highlighted_candidate_index<ctx.menu.num_candidates;
+      const size_t index=ctx.menu.highlighted_candidate_index;
+      rime_api->free_context(&ctx);
+      if (hasMenu) {
+        rime_api->delete_candidate_on_current_page(session_id,index);
+        m_active_session=ipc_id;_Respond(ipc_id,eat);_UpdateUI(ipc_id);
+        return TRUE;
+      }
+    }
+  }
   const bool was_english_schema=CreeIsEnglishSchema(session_id);
   const bool was_raw_ascii=rime_api->get_option(session_id,"ascii_mode");
   Bool handled;
@@ -1038,6 +1053,51 @@ inline std::string _GetLabelText(const std::vector<Text>& labels,
   wchar_t buffer[128];
   swprintf_s<128>(buffer, format, labels.at(id).str.c_str());
   return wtou8(std::wstring(buffer));
+}
+
+bool RimeWithWeaselHandler::ResetLearning() {
+  if (m_disabled || _IsDeployerRunning()) return false;
+  // Refuse while any live composition has uncommitted input.
+  for (const auto& item:m_session_status_map)
+    if (item.second.session_id && !CreeIdle(item.second.session_id)) return false;
+  namespace fs=std::filesystem;
+  const fs::path user=WeaselUserDataPath();
+  const DWORD rootAttr=GetFileAttributesW(user.c_str());
+  if (rootAttr==INVALID_FILE_ATTRIBUTES || !(rootAttr&FILE_ATTRIBUTE_DIRECTORY) ||
+      (rootAttr&FILE_ATTRIBUTE_REPARSE_POINT)) return false;
+  std::vector<fs::path> sources;
+  for(const wchar_t* name:{L"wanxiang.userdb",L"en.userdb",L"wanxiang_english.userdb"}) {
+    const auto path=user/name;
+    const DWORD attr=GetFileAttributesW(path.c_str());
+    if(attr==INVALID_FILE_ATTRIBUTES){
+      const DWORD error=GetLastError();
+      if(error==ERROR_FILE_NOT_FOUND || error==ERROR_PATH_NOT_FOUND)continue;
+      return false;
+    }
+    if(!(attr&FILE_ATTRIBUTE_DIRECTORY) || (attr&FILE_ATTRIBUTE_REPARSE_POINT))return false;
+    sources.push_back(path);
+  }
+  if(sources.empty())return true;
+  const auto backup=user/(L"cree-learning-backup-"+std::to_wstring(GetCurrentProcessId())+L"-"+std::to_wstring(GetTickCount64()));
+  if(!CreateDirectoryW(backup.c_str(),nullptr))return false;
+  std::vector<fs::path> moved;
+  moved.reserve(sources.size());
+  bool ok=true;
+  try{
+    StartMaintenance(); // closes all Rime DB handles before any rename
+    for(const auto& path:sources){
+      const auto dest=backup/path.filename();
+      if(!MoveFileExW(path.c_str(),dest.c_str(),MOVEFILE_WRITE_THROUGH)){ok=false;break;}
+      moved.push_back(path);
+    }
+  }catch(...){ok=false;}
+  if(!ok){
+    for(auto it=moved.rbegin();it!=moved.rend();++it)
+      if(!MoveFileExW((backup/it->filename()).c_str(),it->c_str(),MOVEFILE_WRITE_THROUGH))
+        LOG(ERROR)<<"Cree learning rollback failed; original DB retained in learning backup";
+  }
+  try{EndMaintenance(ok?1:2);}catch(...){return false;}
+  return ok&&!m_disabled;
 }
 
 bool RimeWithWeaselHandler::QueryCandidates(const std::wstring& code, EatLine eat) {

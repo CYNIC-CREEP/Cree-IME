@@ -180,6 +180,10 @@ static void ipc_tests(bool completion=true){
   require(p.request(WEASEL_IPC_ECHO,1,id,&r)==id,"read-only status");
   require(r.find(L"status.ascii_mode=")!=std::wstring::npos,"status field");
   require(r.find(L"\ncommit=")==std::wstring::npos,"status query must not return commit");
+  require(p.request(WEASEL_IPC_UPDATE_INPUT_POS_FULL,0,id,&r,L"-7680 2160 -7680 2190")==1,"Full signed physical caret IPC");
+  require(p.request(WEASEL_IPC_UPDATE_INPUT_POS_FULL,0,id,&r,L"8000 4200 8000 4224")==1,"Full positive caret beyond legacy saturation");
+  require(p.request(WEASEL_IPC_UPDATE_INPUT_POS_FULL,0,id,&r,L"1 2 3")==0,"Reject malformed full caret");
+  require(p.request(WEASEL_IPC_UPDATE_INPUT_POS_FULL,0,id,&r,L"1 2 3 4x")==0,"Reject trailing caret payload");
   auto menu=[&](const char* code){return candidate_page(p,id,code);};
   auto candidate=[&](const char* code,const wchar_t* expected){
     auto list=menu(code);return std::find(list.begin(),list.end(),expected)!=list.end();
