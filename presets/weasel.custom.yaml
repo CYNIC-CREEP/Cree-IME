@@ -1,5 +1,6 @@
 patch:
   "cree_english_completion": false
+  "cree_remember_app_language": false
   "style/color_scheme": cree_light
   "style/color_scheme_dark": cree_dark
   "style/horizontal": true

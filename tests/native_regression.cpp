@@ -226,6 +226,9 @@ static void ipc_tests(bool completion=true){
   require(!mor.empty() && mor.front()==L"默认","Chinese mor must prefer 默认 on a clean profile");
   for(const auto& word:mor) require(word!=L"mor"&&word!=L"mor ","hidden mor must not appear in clean first page");
   require(candidate("nihao",L"你好"),"Initial Chinese session: nihao");
+  require(candidate("python",L"Python"),"Chinese exact Python name candidate");
+  require(candidate("github",L"GitHub"),"Chinese exact GitHub name candidate");
+  require(candidate("chatgpt",L"ChatGPT"),"Chinese exact ChatGPT name candidate");
   require(candidate("zzbiggamma",L"Γ"),"Expanded Greek alphabet");
   require(candidate("zzrustlet",L"let mut value = 0;"),"Rust template");
   require(ordered("t",{L"他",L"她",L"它"}),"Single-initial high-frequency order t");
@@ -379,6 +382,34 @@ static void ipc_tests(bool completion=true){
   p.request(WEASEL_IPC_END_SESSION,0,id);
   std::cout<<"PASS: installed service IPC status, echo and session removal\n";
 }
+static void app_memory(){
+  TestPipe p;std::wstring r;
+  const auto create=[&](const std::wstring& app){
+    return p.request(WEASEL_IPC_START_SESSION,0,0,&r,L"action=session\nsession.client_app="+app+L"\nsession.client_type=tsf\n.\n");
+  };
+  auto id=create(L"cree-app-memory-a.exe");
+  require(id!=0 && r.find(L"status.ascii_mode=0")!=std::wstring::npos,"Memory A starts Chinese");
+  auto tap=[&](DWORD sid,unsigned key){
+    p.request(WEASEL_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(weasel::KeyEvent(key,0)),sid,&r);
+    p.request(WEASEL_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(weasel::KeyEvent(key,ibus::RELEASE_MASK)),sid,&r);
+  };
+  tap(id,ibus::Shift_L);
+  require(r.find(L"status.ascii_mode=1")!=std::wstring::npos,"Memory A stable English");
+  p.request(WEASEL_IPC_END_SESSION,0,id);
+  id=create(L"cree-app-memory-b.exe");
+  require(id!=0 && r.find(L"status.ascii_mode=0")!=std::wstring::npos,"Memory B independent");
+  tap(id,ibus::Shift_R);
+  require(r.find(L"status.ascii_mode=1")!=std::wstring::npos,"Temporary B English");
+  p.request(WEASEL_IPC_CLEAR_COMPOSITION,0,id);
+  p.request(WEASEL_IPC_END_SESSION,0,id);
+  id=create(L"cree-app-memory-b.exe");
+  require(id!=0 && r.find(L"status.ascii_mode=0")!=std::wstring::npos,"Temporary B not remembered");
+  p.request(WEASEL_IPC_END_SESSION,0,id);
+  id=create(L"cree-app-memory-a.exe");
+  require(id!=0 && r.find(L"status.ascii_mode=1")!=std::wstring::npos,"Recreated A remembers stable English");
+  p.request(WEASEL_IPC_END_SESSION,0,id);
+  std::cout<<"PASS: per-application language memory and temporary isolation\n";
+}
 static void benchmark(){
   TestPipe p;std::wstring r;
   DWORD id=p.request(WEASEL_IPC_START_SESSION,0,0,&r,L"action=session\nsession.client_app=cree-benchmark.exe\nsession.client_type=tsf\n.\n");
@@ -440,6 +471,6 @@ static void stress(bool long_only){
   report(long_only?"synthetic_long_sentence_keys":"synthetic_10000_keydowns",key_samples);
 }
 int wmain(int argc,wchar_t** argv){
-  try {text_tests(); if(argc>1&&std::wstring(argv[1])==L"--ipc")ipc_tests();else if(argc>1&&std::wstring(argv[1])==L"--ipc-off")ipc_tests(false);else if(argc>1&&std::wstring(argv[1])==L"--isolation")isolation_test();else if(argc>1&&std::wstring(argv[1])==L"--learn-mor")mor_upgrade(true);else if(argc>1&&std::wstring(argv[1])==L"--mor-upgrade")mor_upgrade(false);else if(argc>1&&std::wstring(argv[1])==L"--quality")quality();else if(argc>1&&std::wstring(argv[1])==L"--abbreviation-quality")abbreviation_quality();else if(argc>1&&std::wstring(argv[1])==L"--mixed-quality")mixed_quality();else if(argc>1&&std::wstring(argv[1])==L"--benchmark")benchmark();else if(argc>1&&std::wstring(argv[1])==L"--stress")stress(false);else if(argc>1&&std::wstring(argv[1])==L"--long-benchmark")stress(true); return 0;}
+  try {text_tests(); if(argc>1&&std::wstring(argv[1])==L"--ipc")ipc_tests();else if(argc>1&&std::wstring(argv[1])==L"--ipc-off")ipc_tests(false);else if(argc>1&&std::wstring(argv[1])==L"--isolation")isolation_test();else if(argc>1&&std::wstring(argv[1])==L"--learn-mor")mor_upgrade(true);else if(argc>1&&std::wstring(argv[1])==L"--mor-upgrade")mor_upgrade(false);else if(argc>1&&std::wstring(argv[1])==L"--quality")quality();else if(argc>1&&std::wstring(argv[1])==L"--abbreviation-quality")abbreviation_quality();else if(argc>1&&std::wstring(argv[1])==L"--mixed-quality")mixed_quality();else if(argc>1&&std::wstring(argv[1])==L"--app-memory")app_memory();else if(argc>1&&std::wstring(argv[1])==L"--benchmark")benchmark();else if(argc>1&&std::wstring(argv[1])==L"--stress")stress(false);else if(argc>1&&std::wstring(argv[1])==L"--long-benchmark")stress(true); return 0;}
   catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}
 }

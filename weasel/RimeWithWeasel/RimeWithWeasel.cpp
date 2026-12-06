@@ -218,6 +218,8 @@ void RimeWithWeaselHandler::Initialize() {
   CleanOldLogs();
   cree_english_enabled = false;
   m_global_ascii_mode = false;
+  m_remember_app_language=false;
+  m_app_language.clear();
   m_app_options.clear();
 
   RimeConfig config = {NULL};
@@ -243,6 +245,9 @@ void RimeWithWeaselHandler::Initialize() {
     Bool global_ascii = false;
     if (rime_api->config_get_bool(&config, "global_ascii", &global_ascii))
       m_global_ascii_mode = !!global_ascii;
+    Bool remember=False;
+    if (rime_api->config_get_bool(&config,"cree_remember_app_language",&remember))
+      m_remember_app_language=!!remember;
     if (!rime_api->config_get_int(&config, "show_notifications_time",
                                   &m_show_notifications_time))
       m_show_notifications_time = 1200;
@@ -324,7 +329,11 @@ DWORD RimeWithWeaselHandler::AddSession(LPWSTR buffer, EatLine eat) {
   session_status.english_completion=cree_english_enabled;
   _ReadClientInfo(ipc_id, buffer);
   // An explicitly enabled global mode follows the active session, not map order.
+  const auto remembered=m_app_language.find(session_status.client_app);
   if (inherit) CreeRequestLanguage(session_status,inherited_ascii);
+  else if (!m_global_ascii_mode && m_remember_app_language &&
+           remembered!=m_app_language.end())
+    CreeRequestLanguage(session_status,remembered->second);
   else if (CreeIsEnglishSchema(session_id))
     CreeRequestLanguage(session_status,rime_api->get_option(session_id,"ascii_mode")!=0);
   else CreeReconcileLanguage(session_status);
@@ -617,6 +626,12 @@ void RimeWithWeaselHandler::FocusIn(DWORD client_caps, WeaselSessionId ipc_id) {
   // Status-only queries remain read-only; resolve pending changes at focus/key boundaries.
   auto& state=get_session_status(ipc_id);
   if (state.pending_ascii>=0) CreeReconcileLanguage(state);
+  if (!m_global_ascii_mode && m_remember_app_language && state.pending_ascii<0 &&
+      !state.temporary.active() && CreeIdle(state.session_id)) {
+    const auto remembered=m_app_language.find(state.client_app);
+    if (remembered!=m_app_language.end() && remembered->second!=CreeLogicalAscii(state.session_id))
+      CreeRequestLanguage(state,remembered->second);
+  }
   _SyncStableLanguage(ipc_id);
   _UpdateUI(ipc_id);
 }
@@ -707,6 +722,10 @@ void RimeWithWeaselHandler::_ReadClientInfo(WeaselSessionId ipc_id,
   // set app specific options
   if (!app_name.empty()) {
     rime_api->set_property(session_id, "client_app", app_name.c_str());
+    // Store only normalized executable identity and language bit, in RAM.
+    // No text, paths or keystrokes are recorded.
+    if (app_name.size()<=128 && app_name.find_first_of("/\\\r\n")==std::string::npos)
+      session_status.client_app=app_name;
 
     auto it = m_app_options.find(app_name);
     if (it != m_app_options.end()) {
@@ -784,6 +803,12 @@ void RimeWithWeaselHandler::_SyncStableLanguage(WeaselSessionId ipc_id) {
   const bool actual=CreeLogicalAscii(state.session_id);
   const bool changed=state.stable_ascii!=actual;
   state.stable_ascii=actual;
+  if (changed && m_remember_app_language && !m_global_ascii_mode &&
+      ipc_id==m_active_session && !state.client_app.empty()) {
+    if (m_app_language.size()>=256 && m_app_language.find(state.client_app)==m_app_language.end())
+      m_app_language.erase(m_app_language.begin());
+    m_app_language[state.client_app]=actual;
+  }
   if (!changed || !m_global_ascii_mode || ipc_id!=m_active_session) return;
   for (auto& pair : m_session_status_map) {
     if (pair.first==ipc_id || !pair.second.session_id) continue;

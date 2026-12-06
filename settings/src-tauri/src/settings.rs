@@ -4,7 +4,7 @@ use std::{collections::BTreeMap,fs,path::{Path,PathBuf},io::Write,process::Comma
 use crate::platform;
 pub(crate) static WRITE_LOCK: Mutex<()> = Mutex::new(());
 #[derive(Serialize)]
-pub struct Status { installed:bool,horizontal:bool,page_size:u32,font_point:u32,corner_radius:u32,font_face:String,label_font_face:String,comment_font_face:String,label_font_point:u32,comment_font_point:u32,round_corner:u32,candidate_spacing:u32,margin_x:u32,margin_y:u32,shadow_radius:u32,shift_l:String,shift_r:String,global_ascii:bool,english_completion:bool,cree_emoji:bool,cree_kaomoji:bool,cree_extra_count:u32,typora_inline:bool,rules:BTreeMap<String,bool>,user_dir:String }
+pub struct Status { installed:bool,horizontal:bool,page_size:u32,font_point:u32,corner_radius:u32,font_face:String,label_font_face:String,comment_font_face:String,label_font_point:u32,comment_font_point:u32,round_corner:u32,candidate_spacing:u32,margin_x:u32,margin_y:u32,shadow_radius:u32,shift_l:String,shift_r:String,global_ascii:bool,remember_app_language:bool,english_completion:bool,cree_emoji:bool,cree_kaomoji:bool,cree_extra_count:u32,typora_inline:bool,rules:BTreeMap<String,bool>,user_dir:String }
 fn err(e:impl std::fmt::Display)->String{e.to_string()}
 fn yaml(path:&Path)->Result<Value,String>{
     let text=fs::read_to_string(path).map_err(err)?;
@@ -78,13 +78,14 @@ pub fn read_status()->Result<Status,String>{
     let shift_l=shift("Shift_L","commit_code")?;
     let shift_r=shift("Shift_R","temporary")?;
     let global_ascii=patch_value(&p,"global_ascii")?.and_then(|v|v.as_bool()).or_else(||w["global_ascii"].as_bool()).unwrap_or(false);
+    let remember_app_language=patch_value(&p,"cree_remember_app_language")?.and_then(|v|v.as_bool()).or_else(||w["cree_remember_app_language"].as_bool()).unwrap_or(false);
     let english_completion=patch_value(&p,"cree_english_completion")?.and_then(|v|v.as_bool()).or_else(||w["cree_english_completion"].as_bool()).unwrap_or(false);
     let chinese_custom=user.join("wanxiang.custom.yaml");
     let cree_emoji=patch_value(&chinese_custom,"cree_extras/emoji")?.and_then(|v|v.as_bool()).unwrap_or(true);
     let cree_kaomoji=patch_value(&chinese_custom,"cree_extras/kaomoji")?.and_then(|v|v.as_bool()).unwrap_or(true);
     let cree_extra_count=if patch_value(&chinese_custom,"cree_extras/count")?.and_then(|v|v.as_u64())==Some(1){1}else{2};
     let typora_inline=patch_value(&p,"app_options/typora.exe/inline_preedit")?.and_then(|v|v.as_bool()).or_else(||w["app_options"]["typora.exe"]["inline_preedit"].as_bool()).or_else(||w["style"]["inline_preedit"].as_bool()).unwrap_or(true);
-    Ok(Status{installed:true,horizontal,page_size,font_point,corner_radius,font_face,label_font_face,comment_font_face,label_font_point,comment_font_point,round_corner,candidate_spacing,margin_x,margin_y,shadow_radius,shift_l,shift_r,global_ascii,english_completion,cree_emoji,cree_kaomoji,cree_extra_count,typora_inline,rules,user_dir:user.to_string_lossy().into_owned()})
+    Ok(Status{installed:true,horizontal,page_size,font_point,corner_radius,font_face,label_font_face,comment_font_face,label_font_point,comment_font_point,round_corner,candidate_spacing,margin_x,margin_y,shadow_radius,shift_l,shift_r,global_ascii,remember_app_language,english_completion,cree_emoji,cree_kaomoji,cree_extra_count,typora_inline,rules,user_dir:user.to_string_lossy().into_owned()})
 }
 pub(crate) fn safe_patch(user:&Path,file:&str,key:&str,value:Value)->Result<(),String>{
     safe_patch_many(user,file,vec![(key.to_owned(),value)])
@@ -160,6 +161,7 @@ pub fn set_input_option(key:String,value:Value)->Result<(),String>{
     }
     let (file,path): (&str,&str)=match key.as_str(){
         "global_ascii" if value.as_bool().is_some()=>("weasel.custom.yaml","global_ascii"),
+        "remember_app_language" if value.as_bool().is_some()=>("weasel.custom.yaml","cree_remember_app_language"),
         "english_completion" if value.as_bool().is_some()=>("weasel.custom.yaml","cree_english_completion"),
         "cree_emoji" if value.as_bool().is_some()=>("wanxiang.custom.yaml","cree_extras/emoji"),
         "cree_kaomoji" if value.as_bool().is_some()=>("wanxiang.custom.yaml","cree_extras/kaomoji"),
@@ -464,7 +466,7 @@ fn verify_deployed(user:&Path)->Result<(),String>{
         for (k,v) in patch{
             let Some(key)=k.as_str() else {continue};
             let tracked=match name{
-                "weasel"=>matches!(key,"style/color_scheme"|"style/color_scheme_dark"|"style/horizontal"|"style/font_point"|"style/font_face"|"style/layout/corner_radius"|"style/label_font_face"|"style/comment_font_face"|"style/label_font_point"|"style/comment_font_point"|"style/layout/round_corner"|"style/layout/candidate_spacing"|"style/layout/margin_x"|"style/layout/margin_y"|"style/layout/shadow_radius"|"global_ascii"|"cree_english_completion"|"app_options/typora.exe/inline_preedit") || (key.starts_with("app_options/")&&(key.ends_with("/ascii_mode")||key.ends_with("/inline_preedit")||key.ends_with("/cree_english_completion")||key.ends_with("/cree_theme"))),
+                "weasel"=>matches!(key,"style/color_scheme"|"style/color_scheme_dark"|"style/horizontal"|"style/font_point"|"style/font_face"|"style/layout/corner_radius"|"style/label_font_face"|"style/comment_font_face"|"style/label_font_point"|"style/comment_font_point"|"style/layout/round_corner"|"style/layout/candidate_spacing"|"style/layout/margin_x"|"style/layout/margin_y"|"style/layout/shadow_radius"|"global_ascii"|"cree_remember_app_language"|"cree_english_completion"|"app_options/typora.exe/inline_preedit") || (key.starts_with("app_options/")&&(key.ends_with("/ascii_mode")||key.ends_with("/inline_preedit")||key.ends_with("/cree_english_completion")||key.ends_with("/cree_theme"))),
                 "wanxiang"=>matches!(key,"translator/enable_user_dict"|"translator/contextual_suggestions"|"cree_rank/chinese"|"cree_extras/emoji"|"cree_extras/kaomoji"|"cree_extras/count"),
                 "wanxiang_english"=>matches!(key,"cree_rank/high_frequency"|"cree_rank/common_only"),
                 _=>matches!(key,"switcher/hotkeys"|"menu/page_size"|"ascii_composer/switch_key/Shift_L"|"ascii_composer/switch_key/Shift_R"|"cree_shift/Shift_L"|"cree_shift/Shift_R")
@@ -506,6 +508,7 @@ pub fn ci_config_test()->Result<(),String>{
     set_input_option("Shift_L".into(),Value::String("commit_text".into()))?;
     set_input_option("Shift_R".into(),Value::String("noop".into()))?;
     set_input_option("global_ascii".into(),Value::Bool(false))?;
+    set_input_option("remember_app_language".into(),Value::Bool(true))?;
     set_input_option("english_completion".into(),Value::Bool(true))?;
     set_input_option("cree_emoji".into(),Value::Bool(false))?;
     set_input_option("cree_kaomoji".into(),Value::Bool(true))?;
@@ -519,6 +522,7 @@ pub fn ci_config_test()->Result<(),String>{
     crate::lexicon::ci_verify_word()?;
     if read_status()?.shift_l!="commit_text" || read_status()?.shift_r!="noop" || read_status()?.typora_inline {return Err("输入设置读取不一致".into())}
     let extras=read_status()?;
+    if !extras.remember_app_language{return Err("应用记忆设置读取不一致".into())}
     if extras.cree_emoji || !extras.cree_kaomoji || extras.cree_extra_count!=1 {return Err("排序或表情设置读取不一致".into())}
     set_input_option("cree_emoji".into(),Value::Bool(true))?;
     set_input_option("cree_kaomoji".into(),Value::Bool(true))?;
@@ -560,6 +564,7 @@ pub fn ci_verify_upgrade()->Result<(),String>{
 pub fn ci_disable_english()->Result<(),String>{
  if std::env::var("GITHUB_ACTIONS").ok().as_deref()!=Some("true")||std::env::var("RUNNER_ENVIRONMENT").ok().as_deref()!=Some("github-hosted"){return Err("仅限云端测试".into())}
  set_input_option("english_completion".into(),Value::Bool(false))?;
+ set_input_option("remember_app_language".into(),Value::Bool(false))?;
  run_deploy(false)?;
  Ok(())
 }

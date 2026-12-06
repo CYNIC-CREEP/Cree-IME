@@ -32,6 +32,7 @@ struct SessionStatus {
   int pending_ascii = -1;
   // Stable language at an idle boundary, not temporary inline ASCII.
   bool stable_ascii = false;
+  std::string client_app;
   bool english_completion = false;
   CreeRightShiftTap left_shift, right_shift;
   CreeTemporaryLanguage temporary;
@@ -133,6 +134,8 @@ class RimeWithWeaselHandler : public weasel::RequestHandler {
   SessionStatusMap m_session_status_map;
   bool m_current_dark_mode;
   bool m_global_ascii_mode;
+  bool m_remember_app_language=false;
+  std::map<std::string,bool> m_app_language;
   std::string m_shift_left = "commit_code";
   std::string m_shift_right = "temporary";
   int m_show_notifications_time;
