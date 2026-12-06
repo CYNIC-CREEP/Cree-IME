@@ -139,7 +139,7 @@ public static class CreeWindow {
        throw new Exception("Header logo clipped or missing safe padding");
    }
  }
- public static void AssertSquareLogo(IntPtr h){
+ public static void AssertSquareLogo(IntPtr h,string path){
    IntPtr logo=IntPtr.Zero;
    EnumChildWindows(h,delegate(IntPtr c,IntPtr x){
      if(GetDlgCtrlID(c)==4901 && IsWindowVisible(c))logo=c;
@@ -151,6 +151,25 @@ public static class CreeWindow {
    var unused=new StringBuilder(1);UIntPtr image;
    if(SendMessageTimeout(logo,0x0173,UIntPtr.Zero,unused,2,500,out image)==IntPtr.Zero || image==UIntPtr.Zero)
      throw new Exception("Installer square logo has no bitmap");
+   RECT outer;
+   if(!GetWindowRect(h,out outer))throw new Exception("Missing parent geometry");
+   using(var bmp=new Bitmap(path)){
+     int l=r.L-outer.L,t=r.T-outer.T,w=r.R-r.L,height=r.B-r.T;
+     if(l<0 || t<0 || l+w>bmp.Width || t+height>bmp.Height)throw new Exception("Logo outside wizard");
+     int inset=Math.Max(1,w/16);
+     foreach(int x in new[]{l+inset,l+w-1-inset})
+       foreach(int y in new[]{t+inset,t+height-1-inset}){
+         var c=bmp.GetPixel(x,y);
+         if(c.R<245 || c.G<245 || c.B<245)throw new Exception("Wizard bitmap corner is not white");
+       }
+     int blue=0;
+     for(int y=t;y<t+height;++y)for(int x=l;x<l+w;++x){
+       var c=bmp.GetPixel(x,y);
+       if(c.B>135 && c.B-c.G>8 && c.G-c.R>8)++blue;
+     }
+     if(blue<w*height/4)throw new Exception("Wizard logo lacks visible blue artwork");
+     Console.WriteLine("Wizard logo: "+w+"x"+height+", white corners, blue pixels="+blue);
+   }
  }
  public static void Capture(IntPtr h,string path){
    RECT r;if(!GetWindowRect(h,out r)||r.R-r.L<120||r.B-r.T<80)throw new Exception("Invalid window rectangle");
@@ -271,7 +290,7 @@ function FindPage([string]$pattern,[int]$seconds=60,[ValidateSet('wizard','confi
 function SavePage([IntPtr]$h,[string]$name){
   $file=Join-Path $out ($name+'.png')
   [CreeWindow]::Capture($h,$file)
-  if($name -match '-(welcome|finish)$'){[CreeWindow]::AssertSquareLogo($h);Write-Host 'PASS: actual square brand bitmap control and loaded image'}
+  if($name -match '-(welcome|finish)$'){[CreeWindow]::AssertSquareLogo($h,$file);Write-Host 'PASS: actual square brand bitmap control and loaded image'}
   elseif($name -match '-(license|directory|progress-.+)$'){[CreeWindow]::AssertHeaderLogo($h,$file);Write-Host 'PASS: actual header logo pixel bounds'}
   $script:meta += [pscustomobject]@{page=$name;dpi=[CreeWindow]::GetDpiForWindow($h);text=[CreeWindow]::Contents($h);sha256=(Get-FileHash -LiteralPath $file).Hash}
   Write-Host "Captured $name"
@@ -284,7 +303,7 @@ function RunSilent([string]$file){
 function RunInteractive([bool]$upgrade){
   $p=Start-Process -FilePath $exe -PassThru
   $prefix=if($upgrade){'upgrade'}else{'fresh'}
-  $pattern=if($upgrade){'从 V0\.22 更新至 V0\.22'}else{'安装 Cree IME V0\.23 Beta'}
+  $pattern=if($upgrade){'从 V0\.22 更新至 V0\.23'}else{'安装 Cree IME V0\.23 Beta'}
   $h=FindPage $pattern
   SavePage $h ($prefix+'-welcome')
   [CreeWindow]::Click($h,1)
@@ -336,6 +355,9 @@ function Run-HeaderProbe {
   if($defs.Count -ne 8){throw "Unexpected production header declarations: $($defs.Count)"}
   $script:exe=Join-Path $env:RUNNER_TEMP 'Cree-Header-Probe.exe'
   $probe=Join-Path $output 'ci-header-probe.nsi'
+  $draw=[regex]::Match($source,'(?ms)^Function DrawBrandLogo\r?\n.*?^FunctionEnd').Value
+  $free=[regex]::Match($source,'(?ms)^Function FreeBrandLogo\r?\n.*?^FunctionEnd').Value
+  if(!$draw -or !$free){throw 'Production wizard logo functions not found'}
   $body=@(
     'Unicode true',
     '!include "MUI2.nsh"',
@@ -343,11 +365,25 @@ function Run-HeaderProbe {
     ('OutFile "'+$script:exe+'"'),
     'RequestExecutionLevel user'
   )+@($defs)+@(
+    'Var LayoutPage',
+    'Var LayoutLogo',
+    'Var LayoutLogoBitmap',
+    '!define MUI_WELCOMEFINISHPAGE_BITMAP "cree-finish.bmp"',
+    '!define MUI_WELCOMEPAGE_TITLE "Cree logo probe"',
+    '!define MUI_PAGE_CUSTOMFUNCTION_SHOW ProbeWelcome',
+    '!define MUI_PAGE_CUSTOMFUNCTION_DESTROYED FreeBrandLogo',
+    '!insertmacro MUI_PAGE_WELCOME',
     '!insertmacro MUI_PAGE_LICENSE "..\LICENSE.txt"',
     '!insertmacro MUI_PAGE_INSTFILES',
     '!insertmacro MUI_LANGUAGE "SimpChinese"',
     'Section',
-    'SectionEnd'
+    'SectionEnd',
+    'Function ProbeWelcome',
+    '  StrCpy $LayoutPage $mui.WelcomePage',
+    '  Call DrawBrandLogo',
+    'FunctionEnd',
+    $draw,
+    $free
   )
   $body | Set-Content -LiteralPath $probe -Encoding UTF8
   $nsis=Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'
@@ -356,6 +392,9 @@ function Run-HeaderProbe {
   if($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $script:exe)){throw 'Header probe compilation failed'}
   $p=Start-Process -FilePath $script:exe -PassThru
   try{
+    $h=FindPage 'Cree logo probe'
+    SavePage $h 'probe-welcome'
+    [CreeWindow]::Click($h,1)
     $h=FindPage '许可证|许可协议|License Agreement'
     SavePage $h 'probe-license'
     [CreeWindow]::Click($h,2)

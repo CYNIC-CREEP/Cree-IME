@@ -69,7 +69,8 @@ class Stage(unittest.TestCase):
   self.assertIn('["jiajianchengchu"]={"+","−","×","÷"',(OUT/'lua/cree/pinyin_extras.lua').read_text(encoding='utf-8'))
   m=json.loads((OUT/'cree-ranking.json').read_text(encoding='utf-8'))
   self.assertGreaterEqual(m['chinese_codes'],100)
-  self.assertGreaterEqual(m['abbreviation_codes'],50)
+  self.assertGreaterEqual(m['abbreviation_codes'],300)
+  self.assertGreaterEqual(m['abbreviation_words'],700)
   abbreviation=(OUT/'lua/cree/chinese_abbreviations.lua').read_text(encoding='utf-8')
   for key,word in [('nh','你好'),('wm','我们'),('srf','输入法')]:
    self.assertIn('["'+key+'"]={"'+word+'"',abbreviation)

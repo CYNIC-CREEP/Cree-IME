@@ -166,7 +166,10 @@ void UI::Refresh() {
 }
 
 void UI::InvalidateInputPosition() {
-  if (pimpl_ && pimpl_->panel.IsWindow()) pimpl_->panel.ResetAnchor();
+  if (pimpl_ && pimpl_->panel.IsWindow()) {
+    pimpl_->Hide();
+    pimpl_->panel.ResetAnchor();
+  }
 }
 void UI::StageInputPosition(RECT const& rc) {
   if (pimpl_ && pimpl_->panel.IsWindow()) pimpl_->panel.StagePosition(rc);

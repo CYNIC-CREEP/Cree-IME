@@ -88,8 +88,21 @@ def build(data,presets):
             cn[alias]=[w for w in cn[correct] if len(w)>1 and (correct,w) in found]
     # Generate exact initials from verified full-word readings; no guessed codes.
     full_codes=set(cn)
-    for entries in zi.values():
-        full_codes.update(plain(code) for code,_ in entries)
+    syllables={plain(code) for entries in zi.values() for code,_ in entries if re.fullmatch('[a-z]+',plain(code))}
+    full_codes.update(syllables)
+    # Use only genuine high-frequency entries from the pinned basic dictionary,
+    # retaining upstream weights as data, not inventing corpus frequencies.
+    corpus=defaultdict(dict)
+    for row in rows(data/'dicts/jichu.dict.yaml'):
+        if len(row)<3 or not row[2].isdigit() or not re.fullmatch('[\u3400-\u9fff]{2,5}',row[0]): continue
+        spelling=plain(row[1]).split()
+        if len(spelling)!=len(row[0]) or not all(s in syllables for s in spelling): continue
+        full=''.join(spelling)
+        if len(full)<=5: full_codes.add(full)
+        weight=int(row[2])
+        if weight<30000: continue
+        key=''.join(s[0] for s in spelling)
+        corpus[key][row[0]]=max(weight,corpus[key].get(row[0],0))
     abbr=defaultdict(list)
     def initials(code):
         syllables=plain(code).split()
@@ -111,6 +124,10 @@ def build(data,presets):
         key=initials(reading)
         if key and word in available[key] and word not in abbr[key]:
             abbr[key].append(word)
+    for key,entries in corpus.items():
+        if key in full_codes: continue
+        for word,weight in sorted(entries.items(),key=lambda item:(-item[1],item[0]))[:8]:
+            if word not in abbr[key]: abbr[key].append(word)
     abbr={k:v[:8] for k,v in abbr.items() if v}
     patch=list(dict.fromkeys(patch))
     write_dict(data/'cree_priority.dict.yaml','cree_priority',patch)
