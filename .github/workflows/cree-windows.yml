@@ -51,6 +51,7 @@ jobs:
         run: |
           python -m pip install -r requirements-build.txt
           python tests/test_sequence_overlay.py
+          python tests/test_pinyin_correction.py
           python scripts/make_brand_icon.py
           python scripts/make_installer_art.py
           python scripts/stage_data.py
@@ -117,13 +118,16 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Installer art generation failed' }
           python tests/test_sequence_overlay.py
           if ($LASTEXITCODE -ne 0) { throw 'sequence overlay tests failed' }
+          python tests/test_pinyin_correction.py
+          if ($LASTEXITCODE -ne 0) { throw 'pinyin correction fixtures failed' }
           python scripts/stage_data.py
           if ($LASTEXITCODE -ne 0) { throw 'stage failed' }
           python tests/test_stage.py
           if ($LASTEXITCODE -ne 0) { throw 'stage tests failed' }
           python tests/test_v020_contracts.py
+          if ($LASTEXITCODE -ne 0) { throw 'V0.20 contracts failed' }
           python tests/test_atomic_panel.py
-          if ($LASTEXITCODE -ne 0) { throw 'tests failed' }
+          if ($LASTEXITCODE -ne 0) { throw 'atomic panel contracts failed' }
       - uses: microsoft/setup-msbuild@v2
       - name: Check C++ environment and prepare SDKs
         shell: pwsh

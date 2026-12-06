@@ -821,3 +821,46 @@ mod candidate_rule_tests{
         assert_eq!(decode_candidate_rules(patch_value(&file,"cree_candidate_rules").unwrap().unwrap()).unwrap().len(),1);
     }
 }
+
+
+fn correction_patch(mode:&str)->Value{
+    let mut mapping=Mapping::new();
+    mapping.insert(Value::String("__patch".into()),
+        Value::Sequence(vec![Value::String(format!("cree_pinyin_algebra:/{mode}"))]));
+    Value::Mapping(mapping)
+}
+fn correction_mode(value:Option<Value>)->String{
+    match value{
+        None=>"basic".into(),
+        Some(v)=>["off","basic","enhanced"].iter().find(|&&mode|v==correction_patch(mode))
+            .map(|mode|(*mode).to_owned()).unwrap_or_else(||"custom".into()),
+    }
+}
+#[tauri::command]
+pub fn read_pinyin_correction()->Result<String,String>{
+    let(_,user)=platform::paths()?;
+    let path=user.join("wanxiang.custom.yaml");
+    // Do not claim control of an independently enabled native corrector.
+    if patch_value(&path,"translator/enable_correction")?.and_then(|v|v.as_bool())==Some(true){
+        return Ok("custom".into())
+    }
+    Ok(correction_mode(patch_value(&path,"speller/algebra")?))
+}
+#[tauri::command]
+pub fn set_pinyin_correction(mode:String)->Result<(),String>{
+    if !matches!(mode.as_str(),"off"|"basic"|"enhanced"){return Err("不支持的纠错档位".into())}
+    if read_pinyin_correction()?=="custom"{return Err("检测到手动配置的拼写代数或原生纠错；不自动覆盖".into())}
+    let(_,user)=platform::paths()?;
+    safe_patch(&user,"wanxiang.custom.yaml","speller/algebra",correction_patch(&mode))
+}
+#[cfg(test)]
+mod correction_mode_tests{
+    use super::*;
+    #[test] fn profiles_roundtrip(){
+        assert_eq!(correction_mode(None),"basic");
+        for mode in ["off","basic","enhanced"]{
+            assert_eq!(correction_mode(Some(correction_patch(mode))),mode);
+        }
+        assert_eq!(correction_mode(Some(Value::Sequence(vec![]))),"custom");
+    }
+}

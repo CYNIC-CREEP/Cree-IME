@@ -6,6 +6,7 @@ from copy import deepcopy
 from professional import build as build_professional
 from ranking import build as build_ranking
 from sequence_overlay import install_sequence_overlay
+from pinyin_correction import build_profiles
 from ruamel.yaml import YAML
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -78,7 +79,9 @@ def stage():
         eng_dict=data/'wanxiang_english.dict.yaml'
         obj=read(eng_dict);obj['import_tables']=['cree_english_core','cree_english_extension'];write(eng_dict,obj)
         zh=data/'wanxiang.schema.yaml'
+        build_profiles(data,read,write)
         obj=read(zh);filters=obj['engine']['filters']
+        obj['speller']['algebra']={'__patch':['cree_pinyin_algebra:/basic']}
         obj['cree_rank']={'chinese':True}
         obj['cree_extras']={'emoji':True,'kaomoji':True,'count':2}
         obj['engine']['translators'].append('lua_translator@*cree.extras')

@@ -1220,19 +1220,20 @@ void WeaselPanel::MoveTo(RECT const& rc) {
 }
 
 void WeaselPanel::_RepositionWindow(const bool& adj) {
+  m_hasFramePosition=false;
   RECT rcWorkArea;
   memset(&rcWorkArea, 0, sizeof(rcWorkArea));
   HMONITOR hMonitor = m_anchorMonitor ? m_anchorMonitor : MonitorFromRect(m_inputPos, MONITOR_DEFAULTTONEAREST);
   if (hMonitor) {
     MONITORINFO info;
     info.cbSize = sizeof(MONITORINFO);
-    if (!GetMonitorInfo(hMonitor, &info)) return;
+    if (!GetMonitorInfo(hMonitor, &info)) { m_frameDirty=true; return; }
     rcWorkArea = info.rcWork;
     if (hMonitor != m_hMonitor) {
       m_hMonitor = hMonitor;
       m_redraw_by_monitor_change = true;
     }
-  } else { return; }
+  } else { m_frameDirty=true; return; }
   if (!m_layout) return;
   RECT rcWindow{};
   const bool haveWindow=GetWindowRect(&rcWindow)!=FALSE;
