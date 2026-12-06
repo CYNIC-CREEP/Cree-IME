@@ -86,6 +86,10 @@ class Installer(unittest.TestCase):
     self.assertIn("Function DrawBrandLogo",N)
     self.assertIn("i r8,i r8,p $LayoutPage",N)
     self.assertIn("MUI_HEADERIMAGE_BITMAP_STRETCH AspectFitHeight",N)
+    ui=(Path(__file__).resolve().parents[1]/'scripts/ci-installer-ui.ps1').read_text(encoding='utf-8-sig')
+    self.assertIn('GetDlgItem(h,1046)',ui)
+    self.assertIn('Header logo clipped or missing safe padding',ui)
+    self.assertIn('Run-HeaderProbe',ui)
     self.assertIn("user32::MoveWindow(p r2",N)
     self.assertNotIn("wanxiang-lts-zh-hans.gram",N)
 if __name__=="__main__":

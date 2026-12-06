@@ -168,8 +168,16 @@ class Stage(unittest.TestCase):
   self.assertNotIn('RMDir /r "$PreviousDir"',n)
   self.assertIn('StrCpy $R0 "extract:shared-data"',n)
   from PIL import Image
-  for filename,size in [('cree-header.bmp',(600,228)),('cree-finish.bmp',(656,1256))]:
-   with Image.open(root/'output'/filename) as im: self.assertEqual(im.size,size); self.assertEqual(im.mode,'RGB')
+  for filename,size in [('cree-header.bmp',(228,228)),('cree-finish.bmp',(656,1256))]:
+   with Image.open(root/'output'/filename) as im:
+    self.assertEqual(im.size,size); self.assertEqual(im.mode,'RGB')
+    if filename=='cree-header.bmp':
+     from PIL import ImageChops
+     bounds=ImageChops.difference(im,Image.new('RGB',im.size,'white')).getbbox()
+     self.assertIsNotNone(bounds)
+     l,top,r,bottom=bounds
+     self.assertGreaterEqual(min(l,top,im.width-r,im.height-bottom),32)
+     self.assertLessEqual(abs((r-l)-(bottom-top)),1)
   with Image.open(root/'output'/'cree-installer.ico') as im:
    self.assertTrue({(16,16),(32,32),(48,48),(256,256)}.issubset(im.ico.sizes()))
   self.assertIn('File /r "cree-data\\*.*"',n)

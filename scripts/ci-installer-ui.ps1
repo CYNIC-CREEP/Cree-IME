@@ -1,5 +1,5 @@
 ﻿# Actual installer window captures; never substitute generated mockups.
-param([Parameter(Mandatory=$true)][ValidateSet('fresh','upgrade')][string]$Scenario)
+param([Parameter(Mandatory=$true)][ValidateSet('fresh','upgrade','header-probe')][string]$Scenario)
 $ErrorActionPreference='Stop'
 if($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows'){throw 'Disposable hosted Windows runner required'}
 $root=Split-Path -Parent $PSScriptRoot
@@ -111,10 +111,12 @@ public static class CreeWindow {
    if(!PostMessage(h,0x0111,(IntPtr)id,b))throw new Exception("Cannot post button command");
  }
  public static void AssertHeaderLogo(IntPtr h,string path){
-   IntPtr control=GetDlgItem(h,1039);
+   // MUI2 Interface.nsh initializes the bitmap at 1046; 1039 is the
+   // alternative header icon background only when MUI_HEADERIMAGE is absent.
+   IntPtr control=GetDlgItem(h,1046);
    RECT outer,header;
    if(control==IntPtr.Zero || !IsWindowVisible(control) || !GetWindowRect(h,out outer) || !GetWindowRect(control,out header))
-      throw new Exception("Missing actual header bitmap control");
+      throw new Exception("Missing actual MUI2 header bitmap control (1046)");
    using(var bmp=new Bitmap(path)){
      int l=Math.Max(0,header.L-outer.L),t=Math.Max(0,header.T-outer.T);
      int r=Math.Min(bmp.Width,header.R-outer.L),b=Math.Min(bmp.Height,header.B-outer.T);
@@ -126,8 +128,15 @@ public static class CreeWindow {
        }
      }
      int width=maxX-minX+1,height=maxY-minY+1;
-     if(width<12 || height<12 || Math.Abs(width-height)>Math.Max(3,Math.Max(width,height)/8))
+     Console.WriteLine("Header image bounds: control="+l+","+t+","+r+","+b+
+       "; blue="+minX+","+minY+","+maxX+","+maxY+"; size="+width+"x"+height);
+     if(width<12 || height<12 || Math.Abs(width-height)>Math.Max(2,Math.Max(width,height)/10))
        throw new Exception("Header logo pixel bounds not square: "+width+"x"+height);
+     // A roughly square but clipped image is not a pass.
+     int margin=Math.Max(2,height/12);
+     if(minX-l<margin || minY-t<margin || r-1-maxX<margin || b-1-maxY<margin ||
+        bmp.Width-1-maxX<margin)
+       throw new Exception("Header logo clipped or missing safe padding");
    }
  }
  public static void AssertSquareLogo(IntPtr h){
@@ -238,7 +247,8 @@ function Run-ActualUninstaller {
   }
 }
 function GetInstallerWindows {
-  $ids=@(Get-Process -Name 'Cree-IME-V0.22-Setup' -ErrorAction SilentlyContinue|ForEach-Object {$_.Id})
+  $name=[IO.Path]::GetFileNameWithoutExtension($exe)
+  $ids=@(Get-Process -Name $name -ErrorAction SilentlyContinue|ForEach-Object {$_.Id})
   if($ids.Count){[CreeWindow]::Windows([int[]]$ids)}
 }
 function FindPage([string]$pattern,[int]$seconds=60,[ValidateSet('wizard','confirmation')][string]$kind='wizard'){
@@ -317,8 +327,49 @@ function RunInteractive([bool]$upgrade){
   if(!$p.WaitForExit(60000) -or $p.ExitCode -ne 0){throw 'Interactive installation did not finish successfully'}
   Assert-Version 'V0.22'
 }
+function Run-HeaderProbe {
+  # Render the same MUI2 header/bitmap/font in a real NSIS license page,
+  # before the costly native build. The probe contains no product payload.
+  $output=Join-Path $root 'weasel/output'
+  $source=Get-Content -LiteralPath (Join-Path $output 'install-cree.nsi') -Raw -Encoding UTF8
+  $defs=[regex]::Matches($source,'(?m)^(?:!define MUI_(?:HEADERIMAGE(?:_RIGHT|_BITMAP|_BITMAP_STRETCH)?|BGCOLOR|TEXTCOLOR)(?:\s+[^\r\n]+)?|SetFont [^\r\n]+|ManifestDPIAware [^\r\n]+)\r?$') | ForEach-Object {$_.Value.TrimEnd()}
+  if($defs.Count -ne 8){throw "Unexpected production header declarations: $($defs.Count)"}
+  $script:exe=Join-Path $env:RUNNER_TEMP 'Cree-Header-Probe.exe'
+  $probe=Join-Path $output 'ci-header-probe.nsi'
+  $body=@(
+    'Unicode true',
+    '!include "MUI2.nsh"',
+    'Name "Cree Header Probe"',
+    ('OutFile "'+$script:exe+'"'),
+    'RequestExecutionLevel user'
+  )+@($defs)+@(
+    '!insertmacro MUI_PAGE_LICENSE "..\LICENSE.txt"',
+    '!insertmacro MUI_PAGE_INSTFILES',
+    '!insertmacro MUI_LANGUAGE "SimpChinese"',
+    'Section',
+    'SectionEnd'
+  )
+  $body | Set-Content -LiteralPath $probe -Encoding UTF8
+  $nsis=Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'
+  if(!(Test-Path -LiteralPath $nsis)){throw 'NSIS not installed'}
+  & $nsis $probe | Out-Host
+  if($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $script:exe)){throw 'Header probe compilation failed'}
+  $p=Start-Process -FilePath $script:exe -PassThru
+  try{
+    $h=FindPage '许可证|许可协议|License Agreement'
+    SavePage $h 'probe-license'
+    [CreeWindow]::Click($h,2)
+    if(!$p.WaitForExit(15000)){throw 'Header probe did not close'}
+    Write-Host 'PASS: production header declarations and generated artwork rendered in real MUI2'
+  }finally{
+    if(!$p.HasExited){$p.Kill();$p.WaitForExit()}
+    $p.Dispose()
+    Remove-Item -LiteralPath $probe -Force -ErrorAction SilentlyContinue
+  }
+}
 try{
   Write-Host "Independent installer UI scenario: $Scenario"
+  if($Scenario -eq 'header-probe'){Run-HeaderProbe;return}
   Assert-Clean
   if($Scenario -eq 'fresh'){
     RunInteractive $false

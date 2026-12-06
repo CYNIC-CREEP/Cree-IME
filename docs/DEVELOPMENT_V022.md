@@ -12,3 +12,6 @@ Baseline: V0.21 8d45f60, successful run 47621052349.
 Final review: use independent monitor probes on cache miss (not old candidate HWND); cached settings remain interactive during background reads and reject stale responses by generation. Interactive installer checks the actual square logo control and loaded image in addition to screenshot capture. Full physical mixed-DPI and console visual acceptance remains outstanding.
 
 Installer screenshot tests also measure the actual visible blue header logo's pixel bounding box (within a small raster tolerance), not merely the source bitmap dimensions. Navigation test follows the moved default-input invocation through its shared state module.
+
+## Run 47629692610 follow-up
+Both UI jobs passed the real welcome square icon but failed on an incorrect MUI2 header control ID (1039). Upstream MUI2 Interface.nsh uses 1046 for MUI_HEADERIMAGE. Actual failed license capture 585x501 shows blue bounds x=540..581/y=39..84, reaching the right edge. Use square header bitmap with centered padding, correct control ID, retain square check and add edge-padding check. A real no-payload MUI2 license-page probe uses the production font and header declarations and executes before native compilation; full fresh/upgrade UI and all runtime gates remain unchanged.

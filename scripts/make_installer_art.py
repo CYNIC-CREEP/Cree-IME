@@ -33,12 +33,15 @@ def build():
     # Header preserves its aspect ratio. Wizard has a separate square icon.
     ico=tile(512)
     ico.save(OUT/'cree-installer.ico',format='ICO',sizes=[(i,i) for i in (16,24,32,40,48,64,80,96,128,256)])
-    for name,logical,scale,top in [('cree-header.bmp',(150,57),36,10),('cree-finish.bmp',(164,314),0,0)]:
+    for name,logical,scale,top in [('cree-header.bmp',(57,57),36,10),('cree-finish.bmp',(164,314),0,0)]:
         size=tuple(i*4 for i in logical)
         canvas=Image.new('RGB',size,'#FFFFFF')
         if scale:
             icon=tile(scale*8).resize((scale*4,scale*4),Image.Resampling.LANCZOS)
-            x=logical[0]-scale-12
+            # AspectFitHeight scales by control height; a square source is
+            # narrower than the real MUI2 header control at supported DPI.
+            # Keep equal horizontal margins to prevent right-edge clipping.
+            x=(logical[0]-scale)//2
             canvas.paste(icon,(x*4,top*4),icon)
         canvas.save(OUT/name,format='BMP')
         with Image.open(OUT/name) as saved:
