@@ -46,6 +46,18 @@ class Contracts(unittest.TestCase):
     self.assertIn("$ensure.Dispose()",s)
     self.assertIn("Assert-SameServer 'after readiness'",s)
     self.assertIn("OpenMutexW(SYNCHRONIZE,FALSE,instance.c_str())",read("weasel/WeaselServer/WeaselServer.cpp"))
+ def test_v022_system_input_and_brand(self):
+    about=read("settings/src/pages/About.vue")
+    svc=read("settings/src/services/systemInput.ts")
+    rust=read("settings/src-tauri/src/system_input.rs")
+    self.assertIn("!isNative||defaultBusy||defaultInput===null",about)
+    self.assertIn("!isNative||autoBusy||autoStart===null",about)
+    self.assertNotIn("systemBusy",about)
+    self.assertIn("generation===defaultGeneration",svc)
+    self.assertIn("generation===autoGeneration",svc)
+    self.assertIn("Duration::from_secs(12)",rust)
+    self.assertIn('key.set_value("AutoStart"',rust)
+    self.assertIn("AssertSquareLogo",read("scripts/ci-installer-ui.ps1"))
  def test_upgrade_gates(self):
     w=read(".github/workflows/cree-windows.yml")
     s=read("scripts/ci-upgrade-smoke.ps1")

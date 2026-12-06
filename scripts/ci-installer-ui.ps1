@@ -110,6 +110,19 @@ public static class CreeWindow {
    if(!ReadyButton(h,b))throw new Exception("Button unavailable: "+id+"; "+DescribeButtons(h));
    if(!PostMessage(h,0x0111,(IntPtr)id,b))throw new Exception("Cannot post button command");
  }
+ public static void AssertSquareLogo(IntPtr h){
+   IntPtr logo=IntPtr.Zero;
+   EnumChildWindows(h,delegate(IntPtr c,IntPtr x){
+     if(GetDlgCtrlID(c)==4901 && IsWindowVisible(c))logo=c;
+     return true;
+   },IntPtr.Zero);
+   RECT r;
+   if(logo==IntPtr.Zero || !GetWindowRect(logo,out r))throw new Exception("Missing visible standalone brand icon");
+   if(r.R-r.L<20 || Math.Abs((r.R-r.L)-(r.B-r.T))>1)throw new Exception("Installer logo is not square");
+   var unused=new StringBuilder(1);UIntPtr image;
+   if(SendMessageTimeout(logo,0x0171,UIntPtr.Zero,unused,2,500,out image)==IntPtr.Zero || image==UIntPtr.Zero)
+     throw new Exception("Installer square logo has no icon");
+ }
  public static void Capture(IntPtr h,string path){
    RECT r;if(!GetWindowRect(h,out r)||r.R-r.L<120||r.B-r.T<80)throw new Exception("Invalid window rectangle");
    using(var bmp=new Bitmap(r.R-r.L,r.B-r.T)){
@@ -228,6 +241,7 @@ function FindPage([string]$pattern,[int]$seconds=60,[ValidateSet('wizard','confi
 function SavePage([IntPtr]$h,[string]$name){
   $file=Join-Path $out ($name+'.png')
   [CreeWindow]::Capture($h,$file)
+  if($name -match '-(welcome|finish)$'){[CreeWindow]::AssertSquareLogo($h);Write-Host 'PASS: actual square brand icon control and loaded image'}
   $script:meta += [pscustomobject]@{page=$name;dpi=[CreeWindow]::GetDpiForWindow($h);text=[CreeWindow]::Contents($h);sha256=(Get-FileHash -LiteralPath $file).Hash}
   Write-Host "Captured $name"
 }

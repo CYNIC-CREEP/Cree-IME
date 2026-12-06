@@ -302,7 +302,7 @@ Function DrawBrandLogo
   System::Call 'user32::LoadImageW(p 0,w "$PLUGINSDIR\cree-installer.ico",i 1,i r8,i r8,i 0x10)p.r9'
   StrCmp $9 0 logo_free
   StrCpy $LayoutLogoIcon $9
-  System::Call 'user32::CreateWindowExW(i 0,w "STATIC",w "",i 0x50000203,i r4,i r5,i r8,i r8,p $LayoutPage,p 0,p 0,p 0)p.r0'
+  System::Call 'user32::CreateWindowExW(i 0,w "STATIC",w "",i 0x50000203,i r4,i r5,i r8,i r8,p $LayoutPage,p 4901,p 0,p 0)p.r0'
   StrCmp $0 0 logo_failed
   StrCpy $LayoutLogo $0
   SendMessage $LayoutLogo 0x0170 $LayoutLogoIcon 0

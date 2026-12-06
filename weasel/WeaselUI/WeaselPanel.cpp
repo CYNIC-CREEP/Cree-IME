@@ -185,7 +185,7 @@ void WeaselPanel::_InitFontRes(bool forced) {
   // Cache only a verified target-monitor DPI. Invalidate on display/DPI messages.
   if (hMonitor && hMonitor==m_dpiMonitor && m_dpiReady) { queriedX=dpi; queried=true; }
   else if (hMonitor) {
-    queriedX=CreeMonitorDpi(hMonitor,IsWindow()?m_hWnd:nullptr);
+    queriedX=CreeMonitorDpi(hMonitor,nullptr);
     queried=queriedX!=0;
     if (!queried) queried=SUCCEEDED(GetDpiForMonitor(hMonitor, MDT_EFFECTIVE_DPI, &queriedX, &queriedY)) && queriedX!=0;
   }

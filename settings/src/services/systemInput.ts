@@ -4,25 +4,32 @@ import {isNative} from './native'
 type DefaultStatus={is_default:boolean}
 export const defaultInput=ref<boolean|null>(null),autoStart=ref<boolean|null>(null)
 export const defaultBusy=ref(false),autoBusy=ref(false)
+export const defaultReading=ref(false),autoReading=ref(false)
 export const defaultError=ref(''),autoError=ref('')
 let defaultGeneration=0,autoGeneration=0
 export async function refreshDefault(enabled?:boolean){
- if(!isNative||defaultBusy.value)return
+ const reading=enabled===undefined
+ if(!isNative||defaultBusy.value||(reading&&defaultReading.value))return
  const generation=++defaultGeneration
- defaultBusy.value=true;defaultError.value=''
+ if(reading)defaultReading.value=true
+ else {defaultBusy.value=true;defaultReading.value=false}
+ defaultError.value=''
  try{
-  const result=await invoke<DefaultStatus>(enabled===undefined?'system_input_status':'set_system_default',enabled===undefined?undefined:{enabled})
+  const result=await invoke<DefaultStatus>(reading?'system_input_status':'set_system_default',reading?undefined:{enabled})
   if(generation===defaultGeneration)defaultInput.value=result.is_default
  }catch(e){if(generation===defaultGeneration)defaultError.value=String(e)}
- finally{if(generation===defaultGeneration)defaultBusy.value=false}
+ finally{if(generation===defaultGeneration){defaultBusy.value=false;defaultReading.value=false}}
 }
 export async function refreshAuto(enabled?:boolean){
- if(!isNative||autoBusy.value)return
+ const reading=enabled===undefined
+ if(!isNative||autoBusy.value||(reading&&autoReading.value))return
  const generation=++autoGeneration
- autoBusy.value=true;autoError.value=''
+ if(reading)autoReading.value=true
+ else {autoBusy.value=true;autoReading.value=false}
+ autoError.value=''
  try{
-  const result=await invoke<boolean>(enabled===undefined?'system_autostart_status':'set_autostart',enabled===undefined?undefined:{enabled})
+  const result=await invoke<boolean>(reading?'system_autostart_status':'set_autostart',reading?undefined:{enabled})
   if(generation===autoGeneration)autoStart.value=result
  }catch(e){if(generation===autoGeneration)autoError.value=String(e)}
- finally{if(generation===autoGeneration)autoBusy.value=false}
+ finally{if(generation===autoGeneration){autoBusy.value=false;autoReading.value=false}}
 }
