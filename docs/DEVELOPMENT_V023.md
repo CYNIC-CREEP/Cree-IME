@@ -9,3 +9,5 @@ Baseline: V0.22 5ed427d / run 47632498868, all 11 jobs passed.
 - Preserve all prior CI gates; add V0.22 upgrade and actual startup tests. Versioned v020 and punctuation_v022 identifiers deliberately retained.
 
 Review: extend abbreviation preferences with actual pinned jichu corpus entries of weight >=30000, validated syllables and 2–5 Han characters. Exclude exact full-pinyin keys; curated entries precede frequency-derived entries, up to eight stored. Early NSIS UI probe now executes the same wizard logo load/free functions and checks actual screenshot corner pixels (white), visible blue artwork and square geometry as well as header. Corrected V0.22→V0.23 title regex during final review.
+
+Final checks add a real disabled/enabled login startup probe, absence of the removed native desktop deployment window after actual config changes, and abbreviation quality after model-enabled redeploy. Timer cleanup avoids Win32 calls on ordinary keypresses if no timeout is active.

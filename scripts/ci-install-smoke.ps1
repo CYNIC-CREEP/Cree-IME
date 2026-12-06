@@ -123,6 +123,14 @@ try {
     if(Test-Path -LiteralPath $detail){Get-Content -LiteralPath $detail | Out-Host;Copy-Item -LiteralPath $detail -Destination $log}
     throw
   }
+  Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class CreeDeployWindow {
+  [DllImport("user32.dll",CharSet=CharSet.Unicode)]
+  public static extern IntPtr FindWindow(string cls,string title);
+}
+'@
   # Self-test runs installed Rust configuration access without displaying a window.
   Invoke-Checked (Join-Path $dir 'CreeIMESettings.exe') @('--self-test') 30
   try {
@@ -132,6 +140,7 @@ try {
     if(Test-Path -LiteralPath $detail){Get-Content -LiteralPath $detail | Out-Host;Copy-Item -LiteralPath $detail -Destination $log}
     throw
   }
+  Assert-True ([CreeDeployWindow]::FindWindow('CreeIME.DeployNotice',$null) -eq [IntPtr]::Zero) 'No separate desktop deployment notice after config changes'
   $server = Start-Process -FilePath (Join-Path $dir 'CreeIMEServer.exe') -PassThru
   Start-Sleep -Seconds 8
   Assert-True (!$server.HasExited) 'Cree service remains running for 8 seconds'

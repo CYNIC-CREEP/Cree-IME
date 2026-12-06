@@ -30,6 +30,7 @@ class weasel::UIImpl {
   bool timer=false;
   ULONGLONG deadline=0;
   void CancelTimer() {
+    if (!timer && !deadline) return;
     if (panel.IsWindow()) {
       KillTimer(panel.m_hWnd,AUTOHIDE_TIMER);
       RemovePropW(panel.m_hWnd,L"CreeIME.UI.AutoHide");

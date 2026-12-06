@@ -268,6 +268,8 @@ $readyAfterDeploy=Start-Process -FilePath $serverExe -ArgumentList '/ready' -Pas
 if(!$readyAfterDeploy.WaitForExit(60000) -or $readyAfterDeploy.ExitCode -ne 0){throw 'Service not ready after model redeploy'}
 & $bench --mor-upgrade
 if($LASTEXITCODE -ne 0){throw 'Model-enabled redeployed profile mor probe failed'}
+& $bench --abbreviation-quality
+if($LASTEXITCODE -ne 0){throw 'Model-enabled redeployed profile abbreviation quality failed'}
 $diagPath=Join-Path $log 'ranking-deployed.txt'
 $diagnostic=Start-Process -FilePath (Join-Path $dir 'CreeIMESettings.exe') -ArgumentList @('--diagnose-ranking', ('"{0}"' -f $diagPath)) -PassThru
 if(!$diagnostic.WaitForExit(30000) -or $diagnostic.ExitCode -ne 0){throw 'Read-only ranking diagnostic failed'}
