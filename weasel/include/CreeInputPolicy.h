@@ -68,6 +68,6 @@ struct CreeCaretLease {
   }
 };
 inline bool CreeNearCaret(long l,long t,long r,long b,long pl,long pt,long pr,long pb) {
-  const auto near=[](long a,long z){const auto delta=static_cast<std::int64_t>(a)-z;return delta>=-2&&delta<=2;};
-  return near(l,pl)&&near(t,pt)&&near(r,pr)&&near(b,pb);
+  const auto withinTolerance=[](long a,long z){const auto delta=static_cast<std::int64_t>(a)-z;return delta>=-2&&delta<=2;};
+  return withinTolerance(l,pl)&&withinTolerance(t,pt)&&withinTolerance(r,pr)&&withinTolerance(b,pb);
 }

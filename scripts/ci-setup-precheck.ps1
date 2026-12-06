@@ -8,6 +8,7 @@ $batch=Join-Path $env:RUNNER_TEMP 'cree-setup-precheck.cmd'
 @"
 @echo off
 call "$vs\VC\Auxiliary\Build\vcvars32.bat" || exit /b 1
+cl /nologo /Zs /EHsc /std:c++17 /utf-8 /DWIN32 /D_WINDOWS /DSTRICT /DUNICODE /D_UNICODE /I"$env:GITHUB_WORKSPACE\weasel\include" "$env:GITHUB_WORKSPACE\tests\input_policy_regression.cpp" || exit /b 1
 cl /nologo /Zs /EHsc /std:c++17 /utf-8 /DWIN32 /D_WINDOWS /DSTRICT /DNDEBUG /DUNICODE /D_UNICODE /I"$env:GITHUB_WORKSPACE\weasel\include" /I"$env:BOOST_ROOT" "$env:GITHUB_WORKSPACE\weasel\WeaselSetup\imesetup.cpp" "$env:GITHUB_WORKSPACE\weasel\WeaselSetup\WeaselSetup.cpp" || exit /b 1
 cl /nologo /Zs /EHsc /std:c++17 /utf-8 /DWIN32 /D_WINDOWS /DSTRICT /DNDEBUG /DUNICODE /D_UNICODE /D_USRDLL /DWEASELTSF_EXPORTS /I"$env:GITHUB_WORKSPACE\weasel\include" /I"$env:BOOST_ROOT" "$env:GITHUB_WORKSPACE\weasel\WeaselIPC\PipeChannel.cpp" "$env:GITHUB_WORKSPACE\weasel\WeaselIPC\WeaselClientImpl.cpp" "$env:GITHUB_WORKSPACE\weasel\WeaselTSF\KeyEventSink.cpp" "$env:GITHUB_WORKSPACE\weasel\WeaselTSF\WeaselTSF.cpp" "$env:GITHUB_WORKSPACE\weasel\WeaselTSF\CandidateList.cpp" "$env:GITHUB_WORKSPACE\weasel\WeaselTSF\EditSession.cpp" || exit /b 1
 exit /b 0

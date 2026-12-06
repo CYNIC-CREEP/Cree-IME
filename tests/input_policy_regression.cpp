@@ -1,3 +1,6 @@
+#ifdef _WIN32
+#include <windows.h> // Include the real SDK before the policy header.
+#endif
 #include <CreeInputPolicy.h>
 #include <cassert>
 #include <iostream>

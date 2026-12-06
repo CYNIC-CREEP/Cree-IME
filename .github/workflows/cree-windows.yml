@@ -38,6 +38,9 @@ jobs:
         run: |
           g++ -std=c++17 -Wall -Wextra -Werror -Iweasel/include tests/input_policy_regression.cpp -o /tmp/cree-input-test
           /tmp/cree-input-test
+          # Model legacy Windows SDK macros even on Linux; catches near/far identifiers.
+          g++ -std=c++17 -Dnear= -Dfar= -Wall -Wextra -Werror -Iweasel/include tests/input_policy_regression.cpp -o /tmp/cree-input-sdk-macro-test
+          /tmp/cree-input-sdk-macro-test
           sudo apt-get update -qq
           sudo apt-get install -y lua5.4 fonts-dejavu-core
           luac5.4 -p presets/lua/rank.lua
