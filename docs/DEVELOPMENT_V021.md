@@ -39,3 +39,6 @@ TSF candidate HWND is created in the host process. Scope PMv2 (PMv1 fallback) to
 
 ## Installer artwork follow-up
 Render installer-only glass tiles directly at 4x MUI logical bitmap resolution, instead of resizing the low-resolution ICO. Reduce icon size, align top of title with art, preserve readable body gap and widen body. Existing bitmap dimensions gate updated to the new exact dimensions. Outer wizard height is not yet reduced; a resource-level compact layout and screenshot verification remain required.
+
+## General Chinese-mode Latin governance
+Rare literal lowercase tokens (2–8 characters) are suppressed only when a genuine complete Han alternative exists in bounded lookahead; explicit custom phrases, common English and manually promoted/demoted candidates remain. This applies to hub as well as mor, without changing userdb or English schema. No Han alternative means the raw spelling is kept, unless explicitly hidden. The automatic filter uses a cached input-mode check and stops looking ahead on the first complete Han candidate in non-reordering cases. Real engine precision and latency remain unverified.

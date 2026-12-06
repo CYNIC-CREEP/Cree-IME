@@ -31,7 +31,7 @@ async function remove(r:Rule){await save(rows.value.filter(x=>x.code!==r.code||x
 <template>
 <h2 class="section-label">候选调频</h2>
 <div class="panel phrase-edit">
- <div class="field-label">显示规则<HelpTip text="仅调整中文全拼同一编码下的候选显示。隐藏不删除词库或学习记录；置顶、提高及降低在前48个候选内生效。保存后点击应用。"/></div>
+ <div class="field-label">显示规则<HelpTip text="仅调整中文全拼同一编码下的候选显示。隐藏不删除词库或学习记录；恢复默认后仍遵循自动候选治理。置顶、提高及降低在前48个候选内生效。保存后点击应用。"/></div>
  <input v-model="code" placeholder="编码，例如 mor" maxlength="64" :disabled="!loaded||busy"/>
  <input v-model="text" placeholder="候选文字，例如 mor" maxlength="128" :disabled="!loaded||busy"/>
  <div class="row-actions">

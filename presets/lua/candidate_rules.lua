@@ -1,10 +1,21 @@
--- Explicit per-code display preferences. No dictionary or learning writes.
+-- Explicit per-code display preferences and bounded Chinese-mode Latin suppression.
+-- Never write dictionaries or automatic learning records.
 local wx=require("wanxiang/wanxiang")
+local common=require("cree.english_common")
 local M={}
 local function trim(s) return (s or ""):match("^%s*(.-)%s*$") end
+local function han(s)
+  for _,u in utf8.codes(s or "") do
+    if (u>=0x3400 and u<=0x9fff) or (u>=0x20000 and u<=0x323af) then return true end
+  end
+  return false
+end
 function M.init(env)
   env.rules={}
-  local list=env.engine.schema.config:get_list("cree_candidate_rules")
+  env.pinyin=wx.get_input_method_type(env)=="pinyin"
+  local config=env.engine.schema.config
+  env.suppress=config:get_bool("cree_candidate_suppress_rare")~=false
+  local list=config:get_list("cree_candidate_rules")
   if not list then return end
   for i=0,math.min(list.size,256)-1 do
     local item=list:get_value_at(i)
@@ -26,39 +37,57 @@ function M.func(input,env)
   local ctx=env.engine.context
   local code=ctx.input or ""
   local rules=env.rules[code]
-  if not rules or ctx:get_option("ascii_mode") or
-     env.engine.schema.schema_id~="wanxiang" or
-     wx.get_input_method_type(env)~="pinyin" or
+  local auto=env.suppress and #code>=2 and #code<=8 and not common[code] and code:match("^[a-z]+$")
+  if (not rules and not auto) or ctx:get_option("ascii_mode") or
+     env.engine.schema.schema_id~="wanxiang" or not env.pinyin or
      ctx.caret_pos~=#code then passthrough(input);return end
   local comp=ctx.composition
   if not comp or comp:empty() then passthrough(input);return end
   local seg=comp:back()
   if seg.start~=0 or seg._end~=#code then passthrough(input);return end
+  local function full(c) return c.start==0 and c._end==#code end
   local function action(c)
-    if c.start~=0 or c._end~=#code then return nil end
+    if not rules or not full(c) then return nil end
     return rules[trim(c.text)]
   end
-  local reorder=false
-  for _,v in pairs(rules) do if v~="hide" then reorder=true;break end end
-  -- Hiding is applied to the entire stream. A hide-only rule is streaming.
-  if not reorder then
-    for c in input:iter() do if action(c)~="hide" then yield(c) end end
-    return
+  local function raw(c)
+    return auto and full(c) and c.type~="custom_phrase" and not action(c) and trim(c.text)==code
   end
-  -- Bounded lookahead for ranking; never materialize the entire Rime menu.
-  local top,up,normal,down={},{},{},{}
+  local reorder=false
+  for _,v in pairs(rules or {}) do if v~="hide" then reorder=true;break end end
   local it,state,var=input:iter()
-  for i=1,48 do
+  -- Examine only the first few candidates in the ordinary path. If there is
+  -- already a full Han candidate, subsequent rare literal candidates can be
+  -- suppressed without materializing the remainder.
+  local pool={}
+  local hasHan=false
+  local limit=reorder and 48 or (auto and 16 or 0)
+  for i=1,limit do
     local c=it(state,var)
     if not c then break end
     var=c
-    local a=action(c)
-    local bucket=a=="top" and top or a=="up" and up or a=="down" and down or normal
-    if a~="hide" then bucket[#bucket+1]=c end
+    pool[#pool+1]=c
+    if full(c) and action(c)~="hide" and han(c.text) then hasHan=true end
+    if not reorder and hasHan then break end
   end
-  for _,bucket in ipairs({top,up,normal,down}) do
-    for _,c in ipairs(bucket) do yield(c) end
+  local function hidden(c)
+    return action(c)=="hide" or (hasHan and raw(c))
   end
-  for c in it,state,var do if action(c)~="hide" then yield(c) end end
+  if reorder then
+    local top,up,normal,down={},{},{},{}
+    for _,c in ipairs(pool) do
+      if not hidden(c) then
+        local a=action(c)
+        local bucket=a=="top" and top or a=="up" and up or a=="down" and down or normal
+        bucket[#bucket+1]=c
+      end
+    end
+    for _,bucket in ipairs({top,up,normal,down}) do
+      for _,c in ipairs(bucket) do yield(c) end
+    end
+  else
+    for _,c in ipairs(pool) do if not hidden(c) then yield(c) end end
+  end
+  for c in it,state,var do if not hidden(c) then yield(c) end end
 end
 return M
