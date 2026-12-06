@@ -157,7 +157,7 @@ void WeaselPanel::Refresh() {
     const bool style_changed=m_ostyle!=m_style;
     const UINT previous_dpi=dpi;
     _InitFontRes();
-    if (!m_dpiReady) { m_frameDirty=true; return; }
+    if (!m_dpiReady || !pDWR || !pDWR->pRenderTarget) { m_frameDirty=true; return; }
     _CreateLayout();
 
     CDCHandle dc = GetDC();
@@ -198,6 +198,7 @@ void WeaselPanel::_InitFontRes(bool forced) {
   if (forced || (pDWR == NULL) || (m_ostyle != m_style) || (dpiX != dpi)) {
     pDWR.reset();
     pDWR = std::make_shared<DirectWriteResources>(m_style, dpiX);
+    if (!pDWR->pRenderTarget) { pDWR.reset(); m_dpiReady=false; return; }
     pDWR->pRenderTarget->SetTextAntialiasMode(
         (D2D1_TEXT_ANTIALIAS_MODE)m_style.antialias_mode);
   }

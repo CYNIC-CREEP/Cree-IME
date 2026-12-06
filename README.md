@@ -271,3 +271,7 @@ python tests/test_stage.py
 
 ### V0.20 Beta
 输入稳定性、模型保留、设置页面精简，详见 docs/DEVELOPMENT_V020.md。未签名 Beta；不把 CI 当作真实多屏验收。
+
+
+### V0.21 Beta（候选）
+跨屏原子帧、独立候选显示规则、拼音纠错、首次自定义安装目录与设置精简。基线为已验证 V0.20；审查分支仅运行 preflight，正式分支才允许 Windows 全量构建。实机多屏、候选性能及安装器界面仍需验证。见 docs/DEVELOPMENT_V021.md。

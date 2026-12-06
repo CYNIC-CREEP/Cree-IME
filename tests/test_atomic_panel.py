@@ -35,5 +35,9 @@ class AtomicPanel(unittest.TestCase):
     self.assertIn('m_dpiMonitor=nullptr;',P)
     self.assertIn('CreeMonitorDpi(hMonitor',P)
     self.assertIn('CreeDpiScope dpiScope;',ui)
+    self.assertIn('showRequested=true;',ui)
+    self.assertIn('showRequested=false;',ui)
+    self.assertIn('pimpl_->showRequested && pimpl_->panel.CanShowFrame()',ui)
+    self.assertIn('!m_dpiReady || !pDWR || !pDWR->pRenderTarget',P)
 if __name__=='__main__': unittest.main(verbosity=2)
 

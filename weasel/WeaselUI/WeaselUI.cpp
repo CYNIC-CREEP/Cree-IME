@@ -24,7 +24,7 @@ class weasel::UIImpl {
   void Show();
   void Hide();
   void ShowWithTimeout(size_t millisec);
-  bool IsShown() const { return shown; }
+  bool IsShown() const { return panel.IsWindow() && panel.IsWindowVisible(); }
 
   static VOID CALLBACK OnTimer(_In_ HWND hwnd,
                                _In_ UINT uMsg,
@@ -33,11 +33,13 @@ class weasel::UIImpl {
   static const int AUTOHIDE_TIMER = 20121220;
   static UINT_PTR timer;
   bool shown;
+  bool showRequested=false;
 };
 
 UINT_PTR UIImpl::timer = 0;
 
 void UIImpl::Show() {
+  showRequested=true;
   if (!panel.IsWindow())
     return;
   if (!panel.CanShowFrame()) { shown=false; return; }
@@ -50,6 +52,7 @@ void UIImpl::Show() {
 }
 
 void UIImpl::Hide() {
+  showRequested=false;
   if (!panel.IsWindow())
     return;
   if (panel.IsWindowVisible()) panel.ShowWindow(SW_HIDE);
@@ -63,6 +66,7 @@ void UIImpl::Hide() {
 void UIImpl::ShowWithTimeout(size_t millisec) {
   if (!panel.IsWindow())
     return;
+  showRequested=false;
   DLOG(INFO) << "ShowWithTimeout: " << millisec;
   if (!panel.CanShowFrame()) { shown=false; return; }
   if (!panel.IsWindowVisible()) panel.ShowWindow(SW_SHOWNA);
@@ -164,6 +168,8 @@ void UI::Refresh() {
 void UI::UpdateInputPosition(RECT const& rc) {
   if (pimpl_ && pimpl_->panel.IsWindow()) {
     pimpl_->panel.MoveTo(rc);
+    // A composing Show may have arrived before the first valid caret/frame.
+    if (pimpl_->showRequested && pimpl_->panel.CanShowFrame()) pimpl_->Show();
   }
 }
 
