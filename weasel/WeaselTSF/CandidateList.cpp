@@ -233,9 +233,11 @@ bool CCandidateList::HoldInputPosition(HWND view) const {
   RECT bounds{}; MONITORINFO info{};info.cbSize=sizeof(info);
   const auto monitor=MonitorFromWindow(view,MONITOR_DEFAULTTONULL);
   // A window spanning screens is ambiguous: never reuse its previous DPI.
-  if (!monitor || !GetWindowRect(view,&bounds) || !GetMonitorInfo(monitor,&info) ||
-      bounds.left<info.rcMonitor.left || bounds.top<info.rcMonitor.top ||
-      bounds.right>info.rcMonitor.right || bounds.bottom>info.rcMonitor.bottom) return false;
+  if (!monitor || !GetClientRect(view,&bounds) || !GetMonitorInfo(monitor,&info)) return false;
+  POINT lt{bounds.left,bounds.top},rb{bounds.right,bounds.bottom};
+  if (!ClientToScreen(view,&lt) || !ClientToScreen(view,&rb) ||
+      lt.x<info.rcMonitor.left || lt.y<info.rcMonitor.top ||
+      rb.x>info.rcMonitor.right || rb.y>info.rcMonitor.bottom) return false;
   return _caretLease.may_hold(reinterpret_cast<std::uintptr_t>(view),
       reinterpret_cast<std::uintptr_t>(monitor),GetTickCount64());
 }

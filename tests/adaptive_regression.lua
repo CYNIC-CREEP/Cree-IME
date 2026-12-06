@@ -2,7 +2,8 @@ package.loaded["cree.chinese_mixed_v024"]={nih={"你好"},wmen={"我们"}}
 package.loaded["wanxiang/wanxiang"]={get_input_method_type=function()return "pinyin" end}
 local M=dofile("presets/lua/adaptive_v024.lua")
 local commit
-local ctx={input="",caret_pos=0,get_option=function()return false end,get_property=function()return "tsf" end,
+local reset_marker=""
+local ctx={input="",caret_pos=0,get_option=function()return false end,get_property=function(_,key)if key=="cree_recent_reset" then return reset_marker end;return "tsf" end,
  composition={empty=function()return false end},
  commit_notifier={connect=function(_,f)commit=f;return {disconnect=function()end}end}}
 ctx.composition.back=function()return {start=0,_end=#ctx.input}end
@@ -24,6 +25,12 @@ for _=1,2 do
 end
 assert(run("nihao",{{"你好"},{"拟好"}})=="拟好|你好")
 env.tick=env.tick+65
+assert(run("nihao",{{"你好"},{"拟好"}})=="你好|拟好")
+for _=1,2 do
+ run("nihao",{{"你好"},{"拟好"}});commit(ctx)
+end
+assert(run("nihao",{{"你好"},{"拟好"}})=="拟好|你好")
+reset_marker="new"
 assert(run("nihao",{{"你好"},{"拟好"}})=="你好|拟好")
 env.learning=false
 assert(run("nihao",{{"你好"},{"拟好"}})=="你好|拟好")

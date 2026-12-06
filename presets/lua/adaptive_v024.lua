@@ -45,6 +45,8 @@ function M.func(input,env)
  local raw=ctx.input or ""
  local comp=ctx.composition
  env.present=nil;env.present_code=nil
+ local reset=ctx:get_property("cree_recent_reset") or ""
+ if reset~=env.reset_marker then env.recent={};env.tick=0;env.size=0;env.reset_marker=reset end
  if env.engine.schema.schema_id~="wanxiang" or wx.get_input_method_type(env)~="pinyin"
     or ctx:get_option("ascii_mode") or #raw<2 or #raw>24 or not raw:match("^[a-z]+$")
     or ctx.caret_pos~=#raw or not comp or comp:empty() then

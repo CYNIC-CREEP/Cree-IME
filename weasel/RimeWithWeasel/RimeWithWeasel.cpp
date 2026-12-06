@@ -492,6 +492,9 @@ BOOL RimeWithWeaselHandler::ProcessKeyEvent(KeyEvent keyEvent,
       const size_t index=ctx.menu.highlighted_candidate_index;
       rime_api->free_context(&ctx);
       if (hasMenu) {
+        // Invalidate the session's transient preference as well as native learning.
+        // The static dictionary candidate remains available.
+        rime_api->set_property(session_id,"cree_recent_reset",std::to_string(GetTickCount64()).c_str());
         rime_api->delete_candidate_on_current_page(session_id,index);
         m_active_session=ipc_id;_Respond(ipc_id,eat);_UpdateUI(ipc_id);
         return TRUE;

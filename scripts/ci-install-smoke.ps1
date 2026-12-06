@@ -233,7 +233,7 @@ public static class CreeDeployWindow {
   Invoke-Checked (Join-Path $dir 'CreeIMEServer.exe') @('/ready') 60
   Assert-True (!$server.HasExited) 'Reset recovers the same service process'
   $health=Join-Path $env:RUNNER_TEMP 'cree-health-report.txt'
-  Invoke-Checked (Join-Path $dir 'CreeIMESettings.exe') @('--diagnostic-report',$health) 60
+  Invoke-Checked (Join-Path $dir 'CreeIMESettings.exe') @('--diagnostic-report',('"{0}"' -f $health)) 60
   $healthText=Get-Content -LiteralPath $health -Raw
   Assert-True ($healthText -match 'manifest_lua/cree/adaptive_v024.lua=true' -and $healthText -match 'tsf_com32=true' -and $healthText -match 'tsf_com64=true') 'Diagnostic verifies installed components'
   Assert-True (!$healthText.Contains($data) -and !$healthText.Contains($dir) -and !$healthText.Contains($env:USERNAME)) 'Diagnostic contains no account name or absolute installation/user paths'
