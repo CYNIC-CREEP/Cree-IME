@@ -24,4 +24,7 @@ class AtomicPanel(unittest.TestCase):
     self.assertIn('if (m_frameDirty) Refresh();',P)
     self.assertIn('if (!m_frameDirty) {',P)
     self.assertIn('m_hasFramePosition=false;',P)
+    self.assertIn('!m_hasFramePosition || !pDWR',P)
+    self.assertIn('if (!m_refreshing) Refresh();',P)
+    self.assertIn('if (renderOk && !drawn)',P)
 if __name__=='__main__': unittest.main(verbosity=2)

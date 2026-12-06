@@ -25,3 +25,5 @@
 
 ## Cross-display atomic candidate rendering
 The V0.20 resize -> reposition -> render path could publish geometry while the previous layered bitmap was still visible. V0.21 draft renders the destination size off-screen and publishes position, size and pixels together with UpdateLayeredWindow. Reentrant WM_DPICHANGED during refresh or painting is consumed; resource/bitmap failures do not publish a partial frame. Previous anchor monitor scaling remains in use, not a fixed size. Same-monitor position changes may cause additional redraws; performance and physical mixed-DPI frame capture remain mandatory. References: https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-updatelayeredwindow ; https://learn.microsoft.com/windows/win32/hidpi/wm-dpichanged .
+
+During pre-push review, handle null DirectWrite resources after a failed render; guard reentrant paint/move, suppress hiding on render failure, and rebuild on a subsequent refresh. These are source changes only; no Windows runtime assertion yet.

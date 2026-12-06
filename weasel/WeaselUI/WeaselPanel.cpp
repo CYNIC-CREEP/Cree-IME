@@ -939,7 +939,7 @@ bool WeaselPanel::_DrawCandidates(CDCHandle& dc, bool back) {
 
 // draw client area
 void WeaselPanel::DoPaint(CDCHandle dc) {
-  if (m_painting || !m_layout || !m_hasFramePosition) return;
+  if (m_painting || !m_layout || !m_hasFramePosition || !pDWR) return;
   struct PaintGuard { bool& value; explicit PaintGuard(bool& v):value(v){value=true;} ~PaintGuard(){value=false;} } guard(m_painting);
   m_frameDirty=true;
   // Render at the destination layout size, not the old HWND client size.
@@ -1074,7 +1074,7 @@ void WeaselPanel::DoPaint(CDCHandle dc) {
       drawn = true;
     }
     /* Nothing drawn, hide candidate window */
-    if (!drawn)
+    if (renderOk && !drawn)
       ShowWindow(SW_HIDE);
   }
   if (renderOk) m_frameDirty=!_LayerUpdate(rcw, memDC);
@@ -1092,7 +1092,13 @@ void WeaselPanel::DoPaint(CDCHandle dc) {
 // 由于某些软件并不依赖 WM_PAINT 消息来重绘，在消息循环中直接忽略掉了 WM_PAINT
 // 消息， 导致 DoPaint() 永远不会被调用，这里手动调用 DoPaint() 强制重绘
 void WeaselPanel::RedrawWindow() {
+  if (m_painting) return;
+  if (!pDWR) {
+    if (!m_refreshing) Refresh();
+    return;
+  }
   HDC hdc = GetDC();
+  if (!hdc) { m_frameDirty=true; return; }
   DoPaint(hdc);
   ReleaseDC(hdc);
 }
@@ -1150,6 +1156,7 @@ LRESULT WeaselPanel::OnDpiChanged(UINT uMsg,
 }
 
 void WeaselPanel::MoveTo(RECT const& rc) {
+  if (m_painting || m_refreshing) return;
   if (!CreeValidCaret(rc.left,rc.top,rc.right,rc.bottom)) return;
   if (!m_layout) {
     // A position can arrive before the first layout. Retain it for that layout.
