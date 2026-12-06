@@ -36,8 +36,9 @@ class Installer(unittest.TestCase):
     for name in ('ValidateProgramPath','un.ValidateProgramPath'):
       guard=N.split('Function '+name+'\n',1)[1].split('FunctionEnd',1)[0]
       self.assertIn('SetOutPath "$PLUGINSDIR"',guard)
-      self.assertIn('ExecWait',guard)
-      self.assertNotIn('nsExec::ExecToStack',guard)
+      self.assertIn('nsExec::Exec /TIMEOUT=300000',guard)
+      self.assertIn('Pop $0',guard)
+      self.assertNotIn('ExecWait',guard)
       self.assertIn('path-validator-execution-failed',guard)
       self.assertIn('cree-path-report.txt',guard)
     self.assertIn('SetErrorLevel 21',N)
@@ -80,6 +81,9 @@ class Installer(unittest.TestCase):
     self.assertLess(N.index('/ready'),N.index('StrCpy $InstallStage "complete"'))
     self.assertNotIn('PBM_SETPOS',N)
     self.assertIn("Function LayoutBrandPage",N)
+    self.assertIn("Function DrawBrandLogo",N)
+    self.assertIn("i r8,i r8,p $LayoutPage",N)
+    self.assertIn("MUI_HEADERIMAGE_BITMAP_STRETCH AspectFitHeight",N)
     self.assertIn("user32::MoveWindow(p r2",N)
     self.assertNotIn("wanxiang-lts-zh-hans.gram",N)
 if __name__=="__main__":

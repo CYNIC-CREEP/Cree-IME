@@ -30,13 +30,16 @@ def tile(n):
     d.text(((n-b[2]-b[0])/2,(n-b[3]-b[1])/2),'Cree',font=f,fill=(14,54,87,255))
     return glass
 def build():
-    # 4x logical MUI artwork; same aspect ratio for MUI's fit scaling.
-    for name,logical,scale,top in [('cree-header.bmp',(150,57),36,10),('cree-finish.bmp',(164,314),66,53)]:
+    # Header preserves its aspect ratio. Wizard has a separate square icon.
+    ico=tile(512)
+    ico.save(OUT/'cree-installer.ico',format='ICO',sizes=[(i,i) for i in (16,24,32,40,48,64,80,96,128,256)])
+    for name,logical,scale,top in [('cree-header.bmp',(150,57),36,10),('cree-finish.bmp',(164,314),0,0)]:
         size=tuple(i*4 for i in logical)
         canvas=Image.new('RGB',size,'#FFFFFF')
-        icon=tile(scale*4)
-        x=(logical[0]-scale-12) if logical[0]==150 else ((logical[0]-scale)//2)
-        canvas.paste(icon,(x*4,top*4),icon)
+        if scale:
+            icon=tile(scale*8).resize((scale*4,scale*4),Image.Resampling.LANCZOS)
+            x=logical[0]-scale-12
+            canvas.paste(icon,(x*4,top*4),icon)
         canvas.save(OUT/name,format='BMP')
         with Image.open(OUT/name) as saved:
             assert saved.size==size and saved.mode=='RGB'

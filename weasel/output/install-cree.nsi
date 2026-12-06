@@ -17,7 +17,7 @@ VIProductVersion "0.0.21.0"
 VIAddVersionKey "ProductName" "Cree IME"
 VIAddVersionKey "FileVersion" "0.0.21.0"
 VIAddVersionKey "FileDescription" "Cree IME V0.21 Beta installer"
-!define MUI_ICON "..\resource\weasel.ico"
+!define MUI_ICON "cree-installer.ico"
 !define PRODUCTKEY "Software\CreeIME\InputMethod"
 !define UNINSTALLKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\CreeIME"
 !define RUNKEY "Software\Microsoft\Windows\CurrentVersion\Run"
@@ -37,6 +37,8 @@ Var LayoutPage
 Var LayoutTitle
 Var LayoutText
 Var LayoutFont
+Var LayoutLogo
+Var LayoutLogoIcon
 Var LayoutCompactDelta
 Var InstallParent
 Var PathMode
@@ -47,6 +49,7 @@ BrandingText "Cree IME"
 !define MUI_HEADERIMAGE
 !define MUI_HEADERIMAGE_RIGHT
 !define MUI_HEADERIMAGE_BITMAP "cree-header.bmp"
+!define MUI_HEADERIMAGE_BITMAP_STRETCH AspectFitHeight
 !define MUI_TEXTCOLOR "243447"
 !define MUI_WELCOMEFINISHPAGE_BITMAP "cree-finish.bmp"
 SetFont "Microsoft YaHei UI" 9
@@ -81,6 +84,7 @@ Function LayoutWelcome
   StrCpy $LayoutTitle $mui.WelcomePage.Title
   StrCpy $LayoutText $mui.WelcomePage.Text
   Call LayoutBrandPage
+  Call DrawBrandLogo
   Call CompactBrandPage
 FunctionEnd
 
@@ -89,6 +93,7 @@ Function LayoutFinish
   StrCpy $LayoutTitle $mui.FinishPage.Title
   StrCpy $LayoutText $mui.FinishPage.Text
   Call LayoutBrandPage
+  Call DrawBrandLogo
   Call CompactBrandPage
 FunctionEnd
 
@@ -221,6 +226,7 @@ compact_done:
 FunctionEnd
 
 Function RestoreBrandPage
+  Call FreeBrandLogo
   StrCmp $LayoutCompactDelta "" restore_done
   Push $0
   Push $1
@@ -254,6 +260,68 @@ restore_pop:
   Pop $1
   Pop $0
 restore_done:
+FunctionEnd
+
+Function FreeBrandLogo
+  StrCmp $LayoutLogo "" +3
+  System::Call 'user32::DestroyWindow(p $LayoutLogo)i'
+  StrCpy $LayoutLogo ""
+  StrCmp $LayoutLogoIcon "" +3
+  System::Call 'user32::DestroyIcon(p $LayoutLogoIcon)i'
+  StrCpy $LayoutLogoIcon ""
+FunctionEnd
+
+; Separate square icon from the wizard bitmap and dialog height.
+Function DrawBrandLogo
+  Call FreeBrandLogo
+  Push $0
+  Push $1
+  Push $2
+  Push $3
+  Push $4
+  Push $5
+  Push $6
+  Push $7
+  Push $8
+  Push $9
+  InitPluginsDir
+  File "/oname=$PLUGINSDIR\cree-installer.ico" "cree-installer.ico"
+  System::Call '*(i 0,i 0,i 0,i 0)p.r1'
+  StrCmp $1 0 logo_pop
+  System::Call 'user32::GetClientRect(p $LayoutPage,p r1)i.r2'
+  StrCmp $2 0 logo_free
+  System::Call '*$1(i .r3,i .r4,i .r5,i .r6)'
+  IntOp $8 $5 * 14
+  IntOp $8 $8 / 100
+  IntOp $4 $5 * 17
+  IntOp $4 $4 / 100
+  IntOp $7 $8 / 2
+  IntOp $4 $4 - $7
+  IntOp $5 $6 * 17
+  IntOp $5 $5 / 100
+  System::Call 'user32::LoadImageW(p 0,w "$PLUGINSDIR\cree-installer.ico",i 1,i r8,i r8,i 0x10)p.r9'
+  StrCmp $9 0 logo_free
+  StrCpy $LayoutLogoIcon $9
+  System::Call 'user32::CreateWindowExW(i 0,w "STATIC",w "",i 0x50000203,i r4,i r5,i r8,i r8,p $LayoutPage,p 0,p 0,p 0)p.r0'
+  StrCmp $0 0 logo_failed
+  StrCpy $LayoutLogo $0
+  SendMessage $LayoutLogo 0x0170 $LayoutLogoIcon 0
+  Goto logo_free
+logo_failed:
+  Call FreeBrandLogo
+logo_free:
+  System::Free $1
+logo_pop:
+  Pop $9
+  Pop $8
+  Pop $7
+  Pop $6
+  Pop $5
+  Pop $4
+  Pop $3
+  Pop $2
+  Pop $1
+  Pop $0
 FunctionEnd
 
 Function ShowProgress
@@ -379,8 +447,10 @@ Function ValidateProgramPath
   IfFileExists "$PLUGINSDIR\cree-path-check.ps1" 0 guard_launch_failed
   Delete "$PLUGINSDIR\cree-path-report.txt"
   ClearErrors
-  ExecWait '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\cree-path-check.ps1" -Target "$INSTDIR" -Mode "$PathMode" -Report "$PLUGINSDIR\cree-path-report.txt"' $0
-  IfErrors guard_launch_failed
+  nsExec::Exec /TIMEOUT=300000 '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\cree-path-check.ps1" -Target "$INSTDIR" -Mode "$PathMode" -Report "$PLUGINSDIR\cree-path-report.txt"'
+  Pop $0
+  StrCmp $0 "error" guard_launch_failed
+  StrCmp $0 "timeout" guard_launch_failed
   IfFileExists "$PLUGINSDIR\cree-path-report.txt" 0 guard_launch_failed
   ClearErrors
   FileOpen $1 "$PLUGINSDIR\cree-path-report.txt" r
@@ -426,8 +496,10 @@ Function un.ValidateProgramPath
   IfFileExists "$PLUGINSDIR\cree-path-check.ps1" 0 guard_launch_failed
   Delete "$PLUGINSDIR\cree-path-report.txt"
   ClearErrors
-  ExecWait '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\cree-path-check.ps1" -Target "$INSTDIR" -Mode "$PathMode" -Report "$PLUGINSDIR\cree-path-report.txt"' $0
-  IfErrors guard_launch_failed
+  nsExec::Exec /TIMEOUT=300000 '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\cree-path-check.ps1" -Target "$INSTDIR" -Mode "$PathMode" -Report "$PLUGINSDIR\cree-path-report.txt"'
+  Pop $0
+  StrCmp $0 "error" guard_launch_failed
+  StrCmp $0 "timeout" guard_launch_failed
   IfFileExists "$PLUGINSDIR\cree-path-report.txt" 0 guard_launch_failed
   ClearErrors
   FileOpen $1 "$PLUGINSDIR\cree-path-report.txt" r

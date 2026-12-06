@@ -27,8 +27,8 @@ class Stage(unittest.TestCase):
   zh=read(OUT/'wanxiang.schema.yaml')
   filters=zh['engine']['filters']
   self.assertIn('lua_filter@*cree.rank_v020',filters)
-   self.assertIn('lua_filter@*cree.punctuation_v022',filters)
-   self.assertLess(filters.index('lua_filter@*cree.punctuation_v022'),filters.index('lua_filter@*cree.sequence_v020*F'))
+  self.assertIn('lua_filter@*cree.punctuation_v022',filters)
+  self.assertLess(filters.index('lua_filter@*cree.punctuation_v022'),filters.index('lua_filter@*cree.sequence_v020*F'))
   self.assertLess(filters.index('lua_filter@*cree.rank_v020'),filters.index('lua_filter@*cree.sequence_v020*F'))
   self.assertNotIn('lua_filter@*wanxiang.super_sequence*F',filters)
   self.assertEqual(filters.count('lua_filter@*cree.sequence_v020*F'),1)
@@ -170,6 +170,8 @@ class Stage(unittest.TestCase):
   from PIL import Image
   for filename,size in [('cree-header.bmp',(600,228)),('cree-finish.bmp',(656,1256))]:
    with Image.open(root/'output'/filename) as im: self.assertEqual(im.size,size); self.assertEqual(im.mode,'RGB')
+  with Image.open(root/'output'/'cree-installer.ico') as im:
+   self.assertTrue({(16,16),(32,32),(48,48),(256,256)}.issubset(im.ico.sizes()))
   self.assertIn('File /r "cree-data\\*.*"',n)
   self.assertNotIn(r'Software\Rime',n)
   self.assertNotIn(r'RMDir /r "$APPDATA',n)
