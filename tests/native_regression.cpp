@@ -128,6 +128,7 @@ static void mor_upgrade(bool train){
   } else {
     auto words=candidate_page(p,id,"mor");
     require(!words.empty()&&words.front()==L"默认","upgraded profile mor prefers 默认");
+    for(const auto& word:words) require(word!=L"mor"&&word!=L"mor ","hidden mor must not appear in upgraded first page");
     std::cout<<"PASS: mor top1 on upgraded model-enabled profile\n";
   }
   p.request(WEASEL_IPC_END_SESSION,0,id);
@@ -173,6 +174,7 @@ static void ipc_tests(bool completion=true){
   };
   auto mor=menu("mor");
   require(!mor.empty() && mor.front()==L"默认","Chinese mor must prefer 默认 on a clean profile");
+  for(const auto& word:mor) require(word!=L"mor"&&word!=L"mor ","hidden mor must not appear in clean first page");
   require(candidate("nihao",L"你好"),"Initial Chinese session: nihao");
   require(candidate("zzbiggamma",L"Γ"),"Expanded Greek alphabet");
   require(candidate("zzrustlet",L"let mut value = 0;"),"Rust template");

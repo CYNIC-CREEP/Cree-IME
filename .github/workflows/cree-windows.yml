@@ -43,6 +43,7 @@ jobs:
           luac5.4 -p presets/lua/rank.lua
           lua5.4 tests/english_learning_regression.lua
           lua5.4 tests/rank_regression.lua
+          lua5.4 tests/candidate_rules_regression.lua
       - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
@@ -55,6 +56,7 @@ jobs:
           python scripts/stage_data.py
           python tests/test_stage.py
           python tests/test_v020_contracts.py
+          python tests/test_atomic_panel.py
           luac5.4 -p weasel/output/cree-data/lua/cree/sequence_v020.lua
       - name: TSF key callback identity regression
         run: |
@@ -120,6 +122,7 @@ jobs:
           python tests/test_stage.py
           if ($LASTEXITCODE -ne 0) { throw 'stage tests failed' }
           python tests/test_v020_contracts.py
+          python tests/test_atomic_panel.py
           if ($LASTEXITCODE -ne 0) { throw 'tests failed' }
       - uses: microsoft/setup-msbuild@v2
       - name: Check C++ environment and prepare SDKs

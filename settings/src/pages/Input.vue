@@ -4,6 +4,7 @@ import {invoke} from '@tauri-apps/api/core'
 import CreeSelect from '../components/CreeSelect.vue'
 import CreeSwitch from '../components/CreeSwitch.vue'
 import HelpTip from '../components/HelpTip.vue'
+import CandidateRules from '../components/CandidateRules.vue'
 import {act,status,isNative,busy} from '../services/native'
 const choices=[{value:'toggle',label:'空闲时切换中英文'},{value:'temporary',label:'临时切换一次'},{value:'commit_text',label:'确认候选后切换'},{value:'commit_code',label:'输出拼音后切换'},{value:'clear',label:'取消输入后切换'},{value:'noop',label:'不切换'}]
 const hints:Record<string,string>={commit_code:'输出原始拼音，然后切换中英文。',commit_text:'确认当前候选，再切换中英文。',toggle:'仅在没有待确认输入时持续切换中英文。',temporary:'临时切换语言，完成一次输入后恢复原语言。',clear:'清除未上屏内容，再切换。',noop:'不执行中英文切换。'}
@@ -20,6 +21,7 @@ function save(key:string,value:string|boolean|number){void act('set_input_option
 <div v-for="item in [{key:'Shift_L',label:'左 Shift',value:status?.shift_l??'commit_code'},{key:'Shift_R',label:'右 Shift',value:status?.shift_r??'temporary'}]" :key="item.key" class="setting"><span class="field-label">{{item.label}}<HelpTip :text="hints[item.value]??'短按 Shift 切换'"/></span><CreeSelect :model-value="item.value" :options="choices" :label="item.label" :disabled="!isNative||busy||!status" @update:model-value="save(item.key,String($event))"/></div>
 <div class="setting"><span class="field-label">跨应用状态同步<HelpTip text="开启后，各会话共享中英文状态，可能影响应用独立规则。默认关闭。"/></span><CreeSwitch :model-value="status?.global_ascii??false" label="跨应用状态同步" :disabled="!isNative||busy||!status" @update:model-value="save('global_ascii',$event)"/></div></div>
 <h2 class="section-label">英文输入</h2><div class="panel"><div class="setting"><span class="field-label">英文单词补全<HelpTip text="默认关闭，英文直通。主动开启并应用后可联想单词；覆盖升级保留你的选择。"/></span><CreeSwitch label="英文单词补全" :model-value="status?.english_completion??false" :disabled="!isNative||busy||!status" @update:model-value="save('english_completion',$event)"/></div></div>
+<CandidateRules/>
 <h2 class="section-label">表情</h2><div class="panel">
 <div class="setting"><span class="field-label">Emoji 表情<HelpTip text="控制 Cree 新增表情候选；万象原有表情功能独立。"/></span><CreeSwitch label="Emoji 表情" :model-value="status?.cree_emoji??true" :disabled="!isNative||busy||!status" @update:model-value="save('cree_emoji',$event)"/></div>
 <div class="setting"><span>颜文字</span><CreeSwitch label="颜文字" :model-value="status?.cree_kaomoji??true" :disabled="!isNative||busy||!status" @update:model-value="save('cree_kaomoji',$event)"/></div>

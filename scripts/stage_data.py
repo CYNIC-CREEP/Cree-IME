@@ -89,6 +89,9 @@ def stage():
         filters.insert(filters.index('lua_filter@*wanxiang.super_sequence*F'),'lua_filter@*cree.rank_v020')
         # Keep upstream Lua assets byte-identical; use a separate paired P/F module.
         install_sequence_overlay(data,obj)
+        # Explicit display rules run after manual upstream sequencing, before deduplication.
+        obj['cree_candidate_rules']=['mor\tmor\thide']
+        filters.insert(filters.index('uniquifier'),'lua_filter@*cree.candidate_rules')
         write(zh,obj)
         count=build_professional(data,PRESETS/'professional.tsv')
         main=data/'wanxiang.dict.yaml'

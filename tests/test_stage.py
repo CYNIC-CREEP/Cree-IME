@@ -34,6 +34,11 @@ class Stage(unittest.TestCase):
   self.assertEqual(processors.count('lua_processor@*cree.sequence_v020*P'),1)
   self.assertNotIn('lua_processor@*wanxiang.super_sequence*P',processors)
   self.assertEqual(zh['cree_rank']['revision'],'v020')
+  self.assertEqual(zh['cree_candidate_rules'],['mor\tmor\thide'])
+  self.assertLess(filters.index('lua_filter@*cree.sequence_v020*F'),filters.index('lua_filter@*cree.candidate_rules'))
+  self.assertLess(filters.index('lua_filter@*cree.candidate_rules'),filters.index('uniquifier'))
+  self.assertEqual((OUT/'lua/cree/candidate_rules.lua').read_bytes(),(PRESETS/'lua/candidate_rules.lua').read_bytes())
+  self.assertNotIn('lua_filter@*cree.candidate_rules',read(OUT/'wanxiang_english.schema.yaml')['engine']['filters'])
   self.assertEqual((OUT/'lua/cree/rank_v020.lua').read_bytes(),(OUT/'lua/cree/rank.lua').read_bytes())
   from sequence_overlay import SOURCE, TARGET, PROBE
   original=(BASE/SOURCE).read_bytes()

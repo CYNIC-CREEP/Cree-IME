@@ -741,3 +741,83 @@ pub fn ci_redeploy_model()->Result<(),String>{
     if !report.starts_with("配置已更新"){return Err(format!("模型开启时快速部署未命中：{report}"))}
     Ok(())
 }
+
+
+// Independent, reversible display preferences in the existing safe YAML patch.
+// Only this one patch key is replaced; dictionaries and learning DBs are untouched.
+#[derive(Debug,Clone,PartialEq,Eq,serde::Serialize,serde::Deserialize)]
+pub struct CandidateRule {code:String,text:String,action:String}
+fn validate_candidate_rules(rows:&[CandidateRule])->Result<Vec<String>,String>{
+    use std::collections::BTreeSet;
+    if rows.len()>256{return Err("最多保存 256 条候选规则".into())}
+    let mut keys=BTreeSet::new();
+    let mut result=Vec::new();
+    for r in rows{
+        if r.code.is_empty()||r.code.len()>64||!r.code.bytes().all(|b|b.is_ascii_lowercase()){
+            return Err("编码必须是 1–64 位小写英文字母".into())
+        }
+        if r.text.is_empty()||r.text.len()>512||r.text.trim()!=r.text||r.text.chars().any(char::is_control){
+            return Err("候选不能为空、包含控制字符或首尾空格".into())
+        }
+        if !matches!(r.action.as_str(),"top"|"up"|"down"|"hide"){return Err("不支持的调频操作".into())}
+        if !keys.insert((r.code.as_str(),r.text.as_str())){return Err("同一编码和候选不能设置重复规则".into())}
+        result.push(format!("{}\t{}\t{}",r.code,r.text,r.action));
+    }
+    Ok(result)
+}
+fn decode_candidate_rules(value:Value)->Result<Vec<CandidateRule>,String>{
+    let seq=value.as_sequence().ok_or("候选规则不是列表")?;
+    if seq.len()>256{return Err("候选规则过多".into())}
+    let mut rows=Vec::new();
+    for v in seq{
+        let raw=v.as_str().ok_or("候选规则不是字符串")?;
+        let parts:Vec<&str>=raw.split('\t').collect();
+        if parts.len()!=3{return Err("候选规则格式无效".into())}
+        rows.push(CandidateRule{code:parts[0].into(),text:parts[1].into(),action:parts[2].into()});
+    }
+    validate_candidate_rules(&rows)?;
+    Ok(rows)
+}
+#[tauri::command]
+pub fn read_candidate_rules()->Result<Vec<CandidateRule>,String>{
+    let(root,user)=platform::paths()?;
+    let value=match patch_value(&user.join("wanxiang.custom.yaml"),"cree_candidate_rules")?{
+        Some(v)=>v,
+        None=>yaml(&root.join("data/wanxiang.schema.yaml"))?["cree_candidate_rules"].clone(),
+    };
+    decode_candidate_rules(value)
+}
+#[tauri::command]
+pub fn save_candidate_rules(rows:Vec<CandidateRule>)->Result<(),String>{
+    let values=validate_candidate_rules(&rows)?;
+    let(_,user)=platform::paths()?;
+    safe_patch(&user,"wanxiang.custom.yaml","cree_candidate_rules",
+        Value::Sequence(values.into_iter().map(Value::String).collect()))
+}
+#[cfg(test)]
+mod candidate_rule_tests{
+    use super::*;
+    fn row(code:&str,text:&str,action:&str)->CandidateRule{
+        CandidateRule{code:code.into(),text:text.into(),action:action.into()}
+    }
+    #[test] fn roundtrip_and_empty(){
+        let rows=vec![row("mor","mor","hide"),row("hub","湖北","top")];
+        let encoded=validate_candidate_rules(&rows).unwrap();
+        assert_eq!(decode_candidate_rules(Value::Sequence(encoded.into_iter().map(Value::String).collect())).unwrap(),rows);
+        assert!(decode_candidate_rules(Value::Sequence(vec![])).unwrap().is_empty());
+    }
+    #[test] fn rejects_invalid_or_duplicate(){
+        for r in [row("MOR","mor","hide"),row("mor","mor\t","hide"),row("mor","mor","delete"),row("mor"," mor","hide")]{
+            assert!(validate_candidate_rules(&[r]).is_err());
+        }
+        assert!(validate_candidate_rules(&[row("mor","mor","hide"),row("mor","mor","top")]).is_err());
+    }
+    #[test] fn preserves_unrelated_patch(){
+        let dir=tempfile::tempdir().unwrap();
+        let file=dir.path().join("wanxiang.custom.yaml");
+        fs::write(&file,"patch:\n  other: true\n").unwrap();
+        safe_patch(dir.path(),"wanxiang.custom.yaml","cree_candidate_rules",Value::Sequence(vec![Value::String("mor\tmor\thide".into())])).unwrap();
+        assert_eq!(yaml(&file).unwrap()["patch"]["other"].as_bool(),Some(true));
+        assert_eq!(decode_candidate_rules(patch_value(&file,"cree_candidate_rules").unwrap().unwrap()).unwrap().len(),1);
+    }
+}
