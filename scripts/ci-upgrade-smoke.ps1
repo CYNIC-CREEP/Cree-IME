@@ -246,6 +246,8 @@ Write-Host 'PASS: registration unchanged, both DLL hashes, idempotent service st
 Write-Host 'V0.23 synthetic IPC comparison'
 & $bench --abbreviation-quality
 if($LASTEXITCODE -ne 0){throw 'New abbreviation quality gate failed'}
+& $bench --mixed-quality
+if($LASTEXITCODE -ne 0){throw 'New mixed/long sentence quality gate failed'}
 & $bench --benchmark
 if($LASTEXITCODE -ne 0){throw 'New IPC benchmark failed'}
 & $bench --stress | Tee-Object -FilePath (Join-Path $log 'perf-V0.23.txt')
@@ -270,11 +272,13 @@ if(!$readyAfterDeploy.WaitForExit(60000) -or $readyAfterDeploy.ExitCode -ne 0){t
 if($LASTEXITCODE -ne 0){throw 'Model-enabled redeployed profile mor probe failed'}
 & $bench --abbreviation-quality
 if($LASTEXITCODE -ne 0){throw 'Model-enabled redeployed profile abbreviation quality failed'}
+& $bench --mixed-quality
+if($LASTEXITCODE -ne 0){throw 'Model-enabled mixed/long sentence quality gate failed'}
 $diagPath=Join-Path $log 'ranking-deployed.txt'
 $diagnostic=Start-Process -FilePath (Join-Path $dir 'CreeIMESettings.exe') -ArgumentList @('--diagnose-ranking', ('"{0}"' -f $diagPath)) -PassThru
 if(!$diagnostic.WaitForExit(30000) -or $diagnostic.ExitCode -ne 0){throw 'Read-only ranking diagnostic failed'}
 $diag=Get-Content -LiteralPath $diagPath -Raw -Encoding utf8
-if($diag -notmatch '(?m)^deployed_revision=v020\r?$' -or $diag -notmatch 'lua_filter@\*cree\.rank_v020' -or $diag -notmatch 'lua_filter@\*cree\.candidate_rules' -or $diag -notmatch 'lua_filter@\*cree\.punctuation_v022' -or $diag -notmatch 'lua_filter@\*cree\.abbreviation_v023'){throw 'V0.23 rank module not deployed'}
+if($diag -notmatch '(?m)^deployed_revision=v020\r?$' -or $diag -notmatch 'lua_filter@\*cree\.rank_v020' -or $diag -notmatch 'lua_filter@\*cree\.candidate_rules' -or $diag -notmatch 'lua_filter@\*cree\.punctuation_v022' -or $diag -notmatch 'lua_filter@\*cree\.abbreviation_v023' -or $diag -notmatch 'lua_filter@\*cree\.adaptive_v024'){throw 'V0.23 rank module not deployed'}
 Assert-ProtectedModel
 Run (Join-Path $root 'upgrade-new/Cree-IME-V0.23-Setup.exe') 2
 Write-Host "PASS: $Baseline to V0.23 upgrade, data and backup marker preserved, duplicate install refused"

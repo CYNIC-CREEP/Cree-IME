@@ -114,6 +114,7 @@ try {
   Assert-True ((Snapshot-Original) -ceq $before) 'Original Weasel registry and DLL snapshot unchanged after install'
   Invoke-Checked (Join-Path $env:RUNNER_TEMP 'cree-native-regression.exe') @('--ipc-off') 120
   Invoke-Checked (Join-Path $env:RUNNER_TEMP 'cree-native-regression.exe') @('--abbreviation-quality') 120
+  Invoke-Checked (Join-Path $env:RUNNER_TEMP 'cree-native-regression.exe') @('--mixed-quality') 120
   Invoke-Checked (Join-Path $env:RUNNER_TEMP 'cree-native-regression.exe') @('--isolation') 120
   # Check supported Windows default override API and restore the original user preference.
   try {

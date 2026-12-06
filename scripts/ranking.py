@@ -93,16 +93,29 @@ def build(data,presets):
     # Use only genuine high-frequency entries from the pinned basic dictionary,
     # retaining upstream weights as data, not inventing corpus frequencies.
     corpus=defaultdict(dict)
+    mixed_corpus=defaultdict(dict)
+    mixed_full=set(full_codes)
+    def mixed_keys(spelling):
+        n=len(spelling)
+        if not 2<=n<=5:return set()
+        variants=set()
+        for j,s in enumerate(spelling):
+            variants.add(''.join(p if k==j else p[0] for k,p in enumerate(spelling)))
+            variants.add(''.join(p[0] if k==j else p for k,p in enumerate(spelling)))
+        return {v for v in variants if 3<=len(v)<=20 and v!=''.join(spelling) and v!=''.join(s[0] for s in spelling)}
     for row in rows(data/'dicts/jichu.dict.yaml'):
         if len(row)<3 or not row[2].isdigit() or not re.fullmatch('[\u3400-\u9fff]{2,5}',row[0]): continue
         spelling=plain(row[1]).split()
         if len(spelling)!=len(row[0]) or not all(s in syllables for s in spelling): continue
         full=''.join(spelling)
         if len(full)<=5: full_codes.add(full)
+        mixed_full.add(full)
         weight=int(row[2])
         if weight<30000: continue
         key=''.join(s[0] for s in spelling)
         corpus[key][row[0]]=max(weight,corpus[key].get(row[0],0))
+        for mixed in mixed_keys(spelling):
+            mixed_corpus[mixed][row[0]]=max(weight,mixed_corpus[mixed].get(row[0],0))
     abbr=defaultdict(list)
     def initials(code):
         syllables=plain(code).split()
@@ -129,6 +142,17 @@ def build(data,presets):
         for word,weight in sorted(entries.items(),key=lambda item:(-item[1],item[0]))[:8]:
             if word not in abbr[key]: abbr[key].append(word)
     abbr={k:v[:8] for k,v in abbr.items() if v}
+    mixed=defaultdict(list)
+    for (_,word),reading in found.items():
+        spelling=plain(reading).split()
+        if not all(s in syllables for s in spelling):continue
+        for key in sorted(mixed_keys(spelling)):
+            if key not in mixed_full and word not in mixed[key]:mixed[key].append(word)
+    for key,entries in sorted(mixed_corpus.items()):
+        if key in mixed_full:continue
+        for word,_ in sorted(entries.items(),key=lambda item:(-item[1],item[0]))[:8]:
+            if word not in mixed[key]:mixed[key].append(word)
+    mixed={k:v[:8] for k,v in mixed.items() if v}
     patch=list(dict.fromkeys(patch))
     write_dict(data/'cree_priority.dict.yaml','cree_priority',patch)
     extras={}
@@ -147,10 +171,11 @@ def build(data,presets):
     (lua/'english_common.lua').write_text('return {\n' + ''.join('  ['+lua_string(w)+']=true,\n' for w in sorted(curated)) + '}\n',encoding='utf-8')
     (lua/'chinese_priority.lua').write_text(lua_table(cn),encoding='utf-8')
     (lua/'chinese_abbreviations.lua').write_text(lua_table(abbr),encoding='utf-8')
+    (lua/'chinese_mixed_v024.lua').write_text(lua_table(mixed),encoding='utf-8')
     (lua/'pinyin_extras.lua').write_text(lua_table(extras),encoding='utf-8')
     for f in (presets/'lua').glob('*.lua'):
         (lua/f.name).write_bytes(f.read_bytes())
-    summary={'english_core_rows':len(first),'english_extension_rows':len(rest),'english_core_words':len(core),'chinese_codes':len(cn),'chinese_patch_rows':len(patch),'abbreviation_codes':len(abbr),'abbreviation_words':sum(map(len,abbr.values())),'extras_codes':len(extras)}
+    summary={'english_core_rows':len(first),'english_extension_rows':len(rest),'english_core_words':len(core),'chinese_codes':len(cn),'chinese_patch_rows':len(patch),'abbreviation_codes':len(abbr),'abbreviation_words':sum(map(len,abbr.values())),'mixed_codes':len(mixed),'mixed_words':sum(map(len,mixed.values())),'extras_codes':len(extras)}
     (data/'cree-ranking.json').write_text(json.dumps(summary,ensure_ascii=False),encoding='utf-8')
     assert cn['t'][:3]==['他','她','它']
     assert prefix['det'][:3]==['detail','detect','determine']

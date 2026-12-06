@@ -28,7 +28,9 @@ class Stage(unittest.TestCase):
   filters=zh['engine']['filters']
   self.assertIn('lua_filter@*cree.rank_v020',filters)
   self.assertIn('lua_filter@*cree.punctuation_v022',filters)
-  self.assertLess(filters.index('lua_filter@*cree.abbreviation_v023'),filters.index('lua_filter@*cree.sequence_v020*F'))
+  self.assertLess(filters.index('lua_filter@*cree.abbreviation_v023'),filters.index('lua_filter@*cree.adaptive_v024'))
+  self.assertLess(filters.index('lua_filter@*cree.adaptive_v024'),filters.index('lua_filter@*cree.sequence_v020*F'))
+  self.assertNotIn('lua_filter@*cree.adaptive_v024',read(OUT/'wanxiang_english.schema.yaml')['engine']['filters'])
   self.assertNotIn('lua_filter@*cree.abbreviation_v023',read(OUT/'wanxiang_english.schema.yaml')['engine']['filters'])
   self.assertLess(filters.index('lua_filter@*cree.punctuation_v022'),filters.index('lua_filter@*cree.sequence_v020*F'))
   self.assertLess(filters.index('lua_filter@*cree.rank_v020'),filters.index('lua_filter@*cree.sequence_v020*F'))
@@ -71,6 +73,8 @@ class Stage(unittest.TestCase):
   self.assertGreaterEqual(m['chinese_codes'],100)
   self.assertGreaterEqual(m['abbreviation_codes'],300)
   self.assertGreaterEqual(m['abbreviation_words'],700)
+  self.assertGreaterEqual(m['mixed_codes'],100)
+  self.assertGreaterEqual(m['mixed_words'],100)
   abbreviation=(OUT/'lua/cree/chinese_abbreviations.lua').read_text(encoding='utf-8')
   for key,word in [('nh','你好'),('wm','我们'),('srf','输入法')]:
    self.assertIn('["'+key+'"]={"'+word+'"',abbreviation)
