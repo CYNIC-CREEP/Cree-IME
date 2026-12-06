@@ -85,6 +85,32 @@ def build(data,presets):
     for alias,correct in aliases.items():
         if correct in cn and alias not in cn:
             cn[alias]=[w for w in cn[correct] if len(w)>1 and (correct,w) in found]
+    # Generate exact initials from verified full-word readings; no guessed codes.
+    full_codes=set(cn)
+    for entries in zi.values():
+        full_codes.update(plain(code) for code,_ in entries)
+    abbr=defaultdict(list)
+    def initials(code):
+        syllables=plain(code).split()
+        if 2<=len(syllables)<=5 and all(re.fullmatch('[a-z]+',s) for s in syllables):
+            return ''.join(s[0] for s in syllables)
+        return ''
+    available=defaultdict(set)
+    for (full,word),reading in found.items():
+        key=initials(reading)
+        if key and key not in full_codes:
+            available[key].add(word)
+    for line in (presets/'chinese_abbreviations.txt').read_text(encoding='utf-8').splitlines():
+        if not line.strip(): continue
+        key,*words=line.split()
+        for word in words:
+            if word in available[key] and word not in abbr[key]:
+                abbr[key].append(word)
+    for (full,word),reading in found.items():
+        key=initials(reading)
+        if key and word in available[key] and word not in abbr[key]:
+            abbr[key].append(word)
+    abbr={k:v[:8] for k,v in abbr.items() if v}
     patch=list(dict.fromkeys(patch))
     write_dict(data/'cree_priority.dict.yaml','cree_priority',patch)
     extras={}
@@ -102,10 +128,11 @@ def build(data,presets):
     # entries in the extension, but do not treat every rare Latin token as a word.
     (lua/'english_common.lua').write_text('return {\n' + ''.join('  ['+lua_string(w)+']=true,\n' for w in sorted(curated)) + '}\n',encoding='utf-8')
     (lua/'chinese_priority.lua').write_text(lua_table(cn),encoding='utf-8')
+    (lua/'chinese_abbreviations.lua').write_text(lua_table(abbr),encoding='utf-8')
     (lua/'pinyin_extras.lua').write_text(lua_table(extras),encoding='utf-8')
     for f in (presets/'lua').glob('*.lua'):
         (lua/f.name).write_bytes(f.read_bytes())
-    summary={'english_core_rows':len(first),'english_extension_rows':len(rest),'english_core_words':len(core),'chinese_codes':len(cn),'chinese_patch_rows':len(patch),'extras_codes':len(extras)}
+    summary={'english_core_rows':len(first),'english_extension_rows':len(rest),'english_core_words':len(core),'chinese_codes':len(cn),'chinese_patch_rows':len(patch),'abbreviation_codes':len(abbr),'abbreviation_words':sum(map(len,abbr.values())),'extras_codes':len(extras)}
     (data/'cree-ranking.json').write_text(json.dumps(summary,ensure_ascii=False),encoding='utf-8')
     assert cn['t'][:3]==['他','她','它']
     assert prefix['det'][:3]==['detail','detect','determine']

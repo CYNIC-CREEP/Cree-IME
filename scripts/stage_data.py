@@ -90,6 +90,7 @@ def stage():
         shutil.copy2(data/'lua/cree/rank.lua',data/'lua/cree/rank_v020.lua')
         obj['cree_rank']['revision']='v020'
         filters.insert(filters.index('lua_filter@*wanxiang.super_sequence*F'),'lua_filter@*cree.rank_v020')
+        filters.insert(filters.index('lua_filter@*wanxiang.super_sequence*F'),'lua_filter@*cree.abbreviation_v023')
         filters.insert(filters.index('lua_filter@*wanxiang.super_sequence*F'),'lua_filter@*cree.punctuation_v022')
         # Keep upstream Lua assets byte-identical; use a separate paired P/F module.
         install_sequence_overlay(data,obj)

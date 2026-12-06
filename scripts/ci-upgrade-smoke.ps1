@@ -244,6 +244,8 @@ $activation=Start-Process -FilePath (Join-Path $dir 'CreeIMESetup.exe') -Argumen
 if(!$activation.WaitForExit(30000) -or $activation.ExitCode -ne 0){throw 'TSF activation API failed in isolated process'}
 Write-Host 'PASS: registration unchanged, both DLL hashes, idempotent service startup, actual IPC readiness and TSF activation API'
 Write-Host 'V0.22 synthetic IPC comparison'
+& $bench --abbreviation-quality
+if($LASTEXITCODE -ne 0){throw 'New abbreviation quality gate failed'}
 & $bench --benchmark
 if($LASTEXITCODE -ne 0){throw 'New IPC benchmark failed'}
 & $bench --stress | Tee-Object -FilePath (Join-Path $log 'perf-V0.22.txt')

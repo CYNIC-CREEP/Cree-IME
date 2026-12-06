@@ -45,6 +45,7 @@ jobs:
           lua5.4 tests/rank_regression.lua
           lua5.4 tests/candidate_rules_regression.lua
           lua5.4 tests/punctuation_regression.lua
+          lua5.4 tests/abbreviation_regression.lua
       - uses: actions/setup-python@v6
         with:
           python-version: '3.11'

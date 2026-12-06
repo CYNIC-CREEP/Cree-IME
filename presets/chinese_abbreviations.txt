@@ -1,0 +1,178 @@
+nh 你好
+wm 我们
+nm 你们
+tm 他们 她们
+my 没有
+rh 然后
+zj 最近 再见 自己 直接
+qd 确定 启动
+sy 使用 所以 实用
+sj 时间 数据 世界 手机 设计
+sjk 数据库
+wsm 为什么
+zmy 怎么样
+sm 什么 说明
+bzd 不知道
+mgx 没关系
+dbq 对不起
+bkq 不客气
+zsh 早上好
+wsh 晚上好
+jt 今天 具体
+mt 明天 每天
+zt 昨天 状态 整体
+xz 现在 选择 下载 卸载
+yj 已经 以前 意见 研究
+yh 以后 用户
+ky 可以
+bx 不行 必须
+hd 好的 回答 活动
+wt 问题
+ys 意思
+jd 觉得 角度 节点
+zd 知道 自动 真的
+mb 明白 目标
+xh 喜欢
+kx 开心
+sx 伤心 数学 顺序
+gx 高兴 更新
+xx 学习 谢谢 学校 信息 消息 选项 详细
+gz 工作
+sq 事情 授权
+sh 生活 时候
+py 朋友
+dx 大学
+ls 老师
+xs 学生 显示
+dh 电话
+dn 电脑
+cx 程序 查询 重新
+wj 文件
+wjj 文件夹
+wl 网络
+srf 输入法
+zn 智能
+mx 模型
+sf 算法 是否
+ff 方法
+jg 结果
+yz 验证 一直
+cs 测试 参数
+sz 设置
+bc 保存 编程
+sc 删除 上传 输出 生成
+tj 添加 统计
+xm 项目
+yy 语言 应用 音乐 一样
+yq 一起
+yw 因为 以为
+ds 但是 调试
+rg 如果
+hs 还是 喝水 函数
+hz 或者
+br 不然 别人
+bg 不过
+eq 而且
+bq 并且
+sr 虽然 输入
+zz 总之
+qs 其实
+dr 当然
+kn 可能
+yg 应该
+xy 需要
+bn 不能
+zy 只有 注意 专业 作业 这样
+bs 不是 部署
+js 就是 结束 技术 介绍 检索
+hx 好像
+gj 感觉 关键 工具
+xw 希望 下午
+fx 发现
+lj 理解 连接 联系 练习
+zb 准备
+ks 开始 考试 快速
+wc 完成
+jx 继续 教学
+tz 停止
+dd 等待
+cf 出发 吃饭 重复
+hl 回来
+hj 回家
+cm 出门
+sb 上班 失败
+xb 下班
+sk 上课
+xk 下课
+qc 起床 清除
+wa 晚安
+za 早安
+zs 早上
+ws 晚上
+sw 上午
+zw 中午
+yd 运动 一点
+yx 游戏 运行
+dy 电影
+zp 照片
+tp 图片
+sp 视频
+jl 交流
+tl 讨论
+jy 建议 禁用
+jh 计划
+ap 安排
+sl 顺利
+fb 方便
+zc 正常
+zq 正确 准确
+cw 错误
+bj 笔记
+kt 课堂
+jc 教程 检查
+ck 参考
+zl 资料 整理 指令
+wd 问答 稳定
+rj 软件
+xt 系统
+gn 功能
+ml 目录 命令
+dm 代码
+by 编译
+xf 修复
+hf 恢复
+bf 备份
+cq 重启
+kg 开关
+qy 启用
+aq 安全
+sd 速度 手动
+xn 性能
+mr 默认
+gd 更多
+yc 隐藏
+az 安装
+bb 版本
+jb 脚本
+jk 接口
+bl 变量
+jz 矩阵 加载
+xl 向量
+wf 微分
+jf 积分
+fc 方程
+gl 概率
+sjjg 数据结构
+jqxx 机器学习
+sdxx 深度学习
+rgzn 人工智能
+sjfx 数据分析
+ss 搜索
+lx 离线 联系
+zx 在线
+zdh 自动化
+cg 成功
+jj 简介
+qk 情况
+xq 兴趣
+hc 缓冲 缓存

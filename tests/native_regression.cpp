@@ -153,6 +153,23 @@ static void quality(){
   p.request(WEASEL_IPC_END_SESSION,0,id);
   std::cout<<"Synthetic quality exact matches: top1="<<top1<<"/"<<total<<" top5="<<top5<<"/"<<total<<"\n";
 }
+static void abbreviation_quality(){
+  TestPipe p;std::wstring r;
+  DWORD id=p.request(WEASEL_IPC_START_SESSION,0,0,&r,L"action=session\nsession.client_app=cree-abbreviation.exe\nsession.client_type=tsf\n.\n");
+  require(id!=0,"abbreviation quality session");
+  unsigned top3=0,total=0;
+  for(const auto& sample:std::vector<std::pair<const char*,const wchar_t*>>{
+    {"nh",L"你好"},{"wm",L"我们"},{"my",L"没有"},{"rh",L"然后"},{"wsm",L"为什么"},{"srf",L"输入法"},{"sjk",L"数据库"},{"bzd",L"不知道"}}){
+    const auto words=candidate_page(p,id,sample.first);
+    const auto end=words.begin()+std::min<size_t>(3,words.size());
+    const bool hit=std::find(words.begin(),end,sample.second)!=end;
+    top3+=hit;++total;
+    std::cout<<sample.first<<" abbreviation top3="<<hit<<" candidates="<<words.size()<<"\n";
+  }
+  p.request(WEASEL_IPC_END_SESSION,0,id);
+  std::cout<<"Abbreviation quality top3="<<top3<<"/"<<total<<"\n";
+  require(top3>=6,"Common abbreviation top3 quality minimum 6/8");
+}
 static void ipc_tests(bool completion=true){
   TestPipe p;
   std::wstring r;
@@ -396,6 +413,6 @@ static void stress(bool long_only){
   report(long_only?"synthetic_long_sentence_keys":"synthetic_10000_keydowns",key_samples);
 }
 int wmain(int argc,wchar_t** argv){
-  try {text_tests(); if(argc>1&&std::wstring(argv[1])==L"--ipc")ipc_tests();else if(argc>1&&std::wstring(argv[1])==L"--ipc-off")ipc_tests(false);else if(argc>1&&std::wstring(argv[1])==L"--isolation")isolation_test();else if(argc>1&&std::wstring(argv[1])==L"--learn-mor")mor_upgrade(true);else if(argc>1&&std::wstring(argv[1])==L"--mor-upgrade")mor_upgrade(false);else if(argc>1&&std::wstring(argv[1])==L"--quality")quality();else if(argc>1&&std::wstring(argv[1])==L"--benchmark")benchmark();else if(argc>1&&std::wstring(argv[1])==L"--stress")stress(false);else if(argc>1&&std::wstring(argv[1])==L"--long-benchmark")stress(true); return 0;}
+  try {text_tests(); if(argc>1&&std::wstring(argv[1])==L"--ipc")ipc_tests();else if(argc>1&&std::wstring(argv[1])==L"--ipc-off")ipc_tests(false);else if(argc>1&&std::wstring(argv[1])==L"--isolation")isolation_test();else if(argc>1&&std::wstring(argv[1])==L"--learn-mor")mor_upgrade(true);else if(argc>1&&std::wstring(argv[1])==L"--mor-upgrade")mor_upgrade(false);else if(argc>1&&std::wstring(argv[1])==L"--quality")quality();else if(argc>1&&std::wstring(argv[1])==L"--abbreviation-quality")abbreviation_quality();else if(argc>1&&std::wstring(argv[1])==L"--benchmark")benchmark();else if(argc>1&&std::wstring(argv[1])==L"--stress")stress(false);else if(argc>1&&std::wstring(argv[1])==L"--long-benchmark")stress(true); return 0;}
   catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}
 }
