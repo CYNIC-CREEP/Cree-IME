@@ -27,10 +27,22 @@ class Stage(unittest.TestCase):
   zh=read(OUT/'wanxiang.schema.yaml')
   filters=zh['engine']['filters']
   self.assertIn('lua_filter@*cree.rank_v020',filters)
-  self.assertLess(filters.index('lua_filter@*cree.rank_v020'),filters.index('lua_filter@*wanxiang.super_sequence*F'))
+  self.assertLess(filters.index('lua_filter@*cree.rank_v020'),filters.index('lua_filter@*cree.sequence_v020*F'))
+  self.assertNotIn('lua_filter@*wanxiang.super_sequence*F',filters)
+  self.assertEqual(filters.count('lua_filter@*cree.sequence_v020*F'),1)
+  processors=zh['engine']['processors']
+  self.assertEqual(processors.count('lua_processor@*cree.sequence_v020*P'),1)
+  self.assertNotIn('lua_processor@*wanxiang.super_sequence*P',processors)
   self.assertEqual(zh['cree_rank']['revision'],'v020')
   self.assertEqual((OUT/'lua/cree/rank_v020.lua').read_bytes(),(OUT/'lua/cree/rank.lua').read_bytes())
-  self.assertIn('manual_sequence_active=',(OUT/'lua/wanxiang/super_sequence.lua').read_text(encoding='utf-8'))
+  from sequence_overlay import SOURCE, TARGET, PROBE
+  original=(BASE/SOURCE).read_bytes()
+  self.assertEqual((OUT/SOURCE).read_bytes(),original)
+  generated=(OUT/TARGET).read_bytes()
+  nl=b'\r\n' if b'\r\n' in original else b'\n'
+  insertion=nl+PROBE.replace(b'\n',nl)
+  self.assertEqual(generated.count(insertion),1)
+  self.assertEqual(generated.replace(insertion,b'',1),original)
   self.assertIn('lua_filter@*cree.rank',read(OUT/'wanxiang_english.schema.yaml')['engine']['filters'])
   self.assertIn('lua_translator@*cree.extras',read(OUT/'wanxiang.schema.yaml')['engine']['translators'])
   self.assertIn('["t"]={"他","她","它"',(OUT/'lua/cree/chinese_priority.lua').read_text(encoding='utf-8'))

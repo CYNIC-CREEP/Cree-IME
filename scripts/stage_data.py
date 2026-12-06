@@ -5,6 +5,7 @@ import json, shutil, hashlib
 from copy import deepcopy
 from professional import build as build_professional
 from ranking import build as build_ranking
+from sequence_overlay import install_sequence_overlay
 from ruamel.yaml import YAML
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -86,17 +87,8 @@ def stage():
         shutil.copy2(data/'lua/cree/rank.lua',data/'lua/cree/rank_v020.lua')
         obj['cree_rank']['revision']='v020'
         filters.insert(filters.index('lua_filter@*wanxiang.super_sequence*F'),'lua_filter@*cree.rank_v020')
-        # Diagnostic is opt-in and scoped to the fixed reproduction sample. Manual
-        # sequence records remain authoritative; only log their active state.
-        sequence=data/'lua/wanxiang/super_sequence.lua'
-        seq=sequence.read_text(encoding='utf-8')
-        needle='    local records, has_active = load_input_records(state, adjust_code)'
-        assert seq.count(needle)==1, 'Upstream sequence contract changed'
-        seq=seq.replace(needle,needle+'''\n    if adjust_code == "mor" and env.engine.schema.config:get_bool("cree_rank/diagnostic") and log and log.info and not env.cree_probe_logged then
-        env.cree_probe_logged = true
-        log.info("Cree rank v020 fixed probe: manual_sequence_active=" .. tostring(has_active))
-    end''')
-        sequence.write_text(seq,encoding='utf-8')
+        # Keep upstream Lua assets byte-identical; use a separate paired P/F module.
+        install_sequence_overlay(data,obj)
         write(zh,obj)
         count=build_professional(data,PRESETS/'professional.tsv')
         main=data/'wanxiang.dict.yaml'

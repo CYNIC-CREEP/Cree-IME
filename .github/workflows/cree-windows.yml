@@ -39,10 +39,23 @@ jobs:
           g++ -std=c++17 -Wall -Wextra -Werror -Iweasel/include tests/input_policy_regression.cpp -o /tmp/cree-input-test
           /tmp/cree-input-test
           sudo apt-get update -qq
-          sudo apt-get install -y lua5.4
+          sudo apt-get install -y lua5.4 fonts-dejavu-core
           luac5.4 -p presets/lua/rank.lua
           lua5.4 tests/english_learning_regression.lua
           lua5.4 tests/rank_regression.lua
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - name: Full integrated data and immutable upstream assets preflight
+        run: |
+          python -m pip install -r requirements-build.txt
+          python tests/test_sequence_overlay.py
+          python scripts/make_brand_icon.py
+          python scripts/make_installer_art.py
+          python scripts/stage_data.py
+          python tests/test_stage.py
+          python tests/test_v020_contracts.py
+          luac5.4 -p weasel/output/cree-data/lua/cree/sequence_v020.lua
       - name: TSF key callback identity regression
         run: |
           g++ -std=c++17 -Wall -Wextra -Werror -Iweasel/include tests/pending_key_regression.cpp -o /tmp/cree-pending-key-test
@@ -100,6 +113,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Brand icon generation failed' }
           python scripts/make_installer_art.py
           if ($LASTEXITCODE -ne 0) { throw 'Installer art generation failed' }
+          python tests/test_sequence_overlay.py
+          if ($LASTEXITCODE -ne 0) { throw 'sequence overlay tests failed' }
           python scripts/stage_data.py
           if ($LASTEXITCODE -ne 0) { throw 'stage failed' }
           python tests/test_stage.py
