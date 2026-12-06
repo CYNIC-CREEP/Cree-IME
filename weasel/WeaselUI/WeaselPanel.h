@@ -67,7 +67,7 @@ class WeaselPanel
   void DoPaint(CDCHandle dc);
   bool GetIsReposition() { return m_istorepos; }
   void RedrawWindow();
-  bool CanShowFrame() const { return m_dpiReady && m_hasFramePosition && !m_frameDirty && (!m_status.composing || m_hasAnchor) && !hide_candidates; }
+  bool CanShowFrame() const { return m_hasDrawableFrame && m_dpiReady && m_hasFramePosition && !m_frameDirty && (!m_status.composing || m_hasAnchor) && !hide_candidates; }
 
   static VOID CALLBACK OnTimer(_In_ HWND hwnd,
                                _In_ UINT uMsg,
@@ -159,6 +159,7 @@ class WeaselPanel
   bool m_refreshing = false;
   bool m_painting = false;
   bool m_frameDirty = true;
+  bool m_hasDrawableFrame = false;
   bool m_dpiPending = false;
   bool m_hasFramePosition = false;
   POINT m_framePosition{};

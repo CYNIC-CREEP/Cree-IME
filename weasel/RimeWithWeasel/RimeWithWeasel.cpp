@@ -738,6 +738,7 @@ void RimeWithWeaselHandler::_GetCandidateInfo(CandidateInfo& cinfo,
 }
 
 void RimeWithWeaselHandler::StartMaintenance() {
+  if (m_ui) { m_ui->Hide(); m_ui->InvalidateInputPosition(); }
   m_session_status_map.clear();
   Finalize();
   _UpdateUI(0);
@@ -750,7 +751,8 @@ void RimeWithWeaselHandler::EndMaintenance(DWORD result) {
     _UpdateUI(0);
   }
   m_session_status_map.clear();
-  // Update the same native notice after service recovery, even for unspecified
+  if (m_ui) { m_ui->Hide(); m_ui->InvalidateInputPosition(); }
+  // Notify the service lifecycle after recovery, even for unspecified
   // maintenance completion (close instead of claiming deployment success).
   if (_DeploymentResult && (result==1 || result==2 || (was_disabled&&!m_disabled)))
     _DeploymentResult(m_disabled ? 2 : result);
@@ -996,28 +998,11 @@ bool RimeWithWeaselHandler::_ShowMessage(Context& ctx, Status& status) {
   std::wstring& tips(ctx.aux.str);
   bool show_icon = false;
   if (m_message_type == "deploy") {
-    if (m_message_value == "start")
-      if (GetThreadUILanguage() == MAKELANGID(LANG_ENGLISH, SUBLANG_ENGLISH_US))
-        tips = L"Deploying RIME";
-      else
-        tips = L"正在修改配置中";
-    else if (m_message_value == "success")
-      if (GetThreadUILanguage() == MAKELANGID(LANG_ENGLISH, SUBLANG_ENGLISH_US))
-        tips = L"Deployed";
-      else
-        tips = L"配置已更新";
-    else if (m_message_value == "failure") {
-      if (GetThreadUILanguage() ==
-          MAKELANGID(LANG_CHINESE, SUBLANG_CHINESE_TRADITIONAL))
-        tips = L"有錯誤，請查看日誌 %TEMP%\\rime.cree-ime\\rime.cree-ime.*.INFO";
-      else if (GetThreadUILanguage() ==
-               MAKELANGID(LANG_CHINESE, SUBLANG_CHINESE_SIMPLIFIED))
-        tips = L"有错误，请查看日志 %TEMP%\\rime.cree-ime\\rime.cree-ime.*.INFO";
-      else
-        tips =
-            L"There is an error, please check the logs "
-            L"%TEMP%\\rime.cree-ime\\rime.cree-ime.*.INFO";
-    }
+    // Deployment feedback is shown in the settings app and tray tooltip only.
+    // Never turn a candidate window into a desktop deployment notice.
+    m_ui->Hide();
+    m_ui->InvalidateInputPosition();
+    return false;
   } else if (m_message_type == "schema") {
     tips = /*L"【" + */ status.schema_name /* + L"】"*/;
   } else if (m_message_type == "option") {

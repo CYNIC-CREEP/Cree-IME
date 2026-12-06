@@ -39,10 +39,11 @@ class weasel::UIImpl {
 UINT_PTR UIImpl::timer = 0;
 
 void UIImpl::Show() {
+  CreeDpiScope dpiScope;
   showRequested=true;
   if (!panel.IsWindow())
     return;
-  if (!panel.CanShowFrame()) { shown=false; return; }
+  if (!panel.CanShowFrame()) { if (panel.IsWindowVisible()) panel.ShowWindow(SW_HIDE); shown=false; return; }
   if (!panel.IsWindowVisible()) panel.ShowWindow(SW_SHOWNA);
   shown = panel.IsWindowVisible()!=FALSE;
   if (timer) {
@@ -64,11 +65,12 @@ void UIImpl::Hide() {
 }
 
 void UIImpl::ShowWithTimeout(size_t millisec) {
+  CreeDpiScope dpiScope;
   if (!panel.IsWindow())
     return;
   showRequested=false;
   DLOG(INFO) << "ShowWithTimeout: " << millisec;
-  if (!panel.CanShowFrame()) { shown=false; return; }
+  if (!panel.CanShowFrame()) { if (panel.IsWindowVisible()) panel.ShowWindow(SW_HIDE); shown=false; return; }
   if (!panel.IsWindowVisible()) panel.ShowWindow(SW_SHOWNA);
   shown = panel.IsWindowVisible()!=FALSE;
   SetTimer(panel.m_hWnd, AUTOHIDE_TIMER, static_cast<UINT>(millisec),
@@ -116,6 +118,7 @@ void UI::Destroy(bool full) {
     // destroy panel
     if (pimpl_->panel.IsWindow()) {
       pimpl_->Hide();
+      pimpl_->panel.ResetAnchor();
       pimpl_->panel.DestroyWindow();
     }
     if (full) {

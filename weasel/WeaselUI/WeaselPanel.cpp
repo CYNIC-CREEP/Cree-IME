@@ -127,7 +127,7 @@ void WeaselPanel::_CreateLayout() {
 void WeaselPanel::Refresh() {
   CreeDpiScope dpiScope;
   if (m_refreshing || m_painting) return;
-  if (m_status.composing && !m_hasAnchor) { m_frameDirty=true; return; }
+  if (m_status.composing && !m_hasAnchor) { if (IsWindowVisible()) ShowWindow(SW_HIDE); m_frameDirty=true; return; }
   struct RefreshGuard { bool& value; explicit RefreshGuard(bool& v):value(v){value=true;} ~RefreshGuard(){value=false;} } guard(m_refreshing);
   bool should_show_icon =
       (m_status.ascii_mode || !m_status.composing || !m_ctx.aux.empty());
@@ -151,6 +151,7 @@ void WeaselPanel::Refresh() {
   hide_candidates = inline_no_candidates ||
                     (margin_negative && !show_tips && !show_schema_menu);
 
+  if (hide_candidates) { if (IsWindowVisible()) ShowWindow(SW_HIDE); m_frameDirty=true; return; }
   // only RedrawWindow if no need to hide candidates window, or
   // inline_no_candidates
   if (!hide_candidates || inline_no_candidates) {
@@ -967,9 +968,18 @@ void WeaselPanel::DoPaint(CDCHandle dc) {
   CDCHandle hdc = ::GetDC(m_hWnd);
   if (!hdc) return;
   CDCHandle memDC = ::CreateCompatibleDC(hdc);
-  HBITMAP memBitmap = memDC ? ::CreateCompatibleBitmap(hdc,size.cx,size.cy) : NULL;
+  BITMAPINFO info{};
+  info.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);
+  info.bmiHeader.biWidth=size.cx;
+  info.bmiHeader.biHeight=-size.cy;
+  info.bmiHeader.biPlanes=1;
+  info.bmiHeader.biBitCount=32;
+  info.bmiHeader.biCompression=BI_RGB;
+  void* pixels=nullptr;
+  HBITMAP memBitmap=memDC?::CreateDIBSection(hdc,&info,DIB_RGB_COLORS,&pixels,nullptr,0):nullptr;
+  if (memBitmap && pixels) ZeroMemory(pixels,static_cast<size_t>(size.cx)*size.cy*4);
   ReleaseDC(hdc);
-  if (!memDC || !memBitmap) {
+  if (!memDC || !memBitmap || !pixels) {
     if (memDC) ::DeleteDC(memDC);
     if (memBitmap) ::DeleteObject(memBitmap);
     return;
@@ -1093,7 +1103,13 @@ void WeaselPanel::DoPaint(CDCHandle dc) {
     if (renderOk && !drawn)
       ShowWindow(SW_HIDE);
   }
-  if (renderOk) m_frameDirty=!_LayerUpdate(rcw, memDC);
+  if (renderOk && drawn && !hide_candidates) {
+    m_frameDirty=!_LayerUpdate(rcw, memDC);
+    m_hasDrawableFrame=!m_frameDirty;
+  } else {
+    m_hasDrawableFrame=false;
+    if (IsWindowVisible()) ShowWindow(SW_HIDE);
+  }
   // Revalidate notifications delivered synchronously by the compositor.
   if (m_dpiPending) {
     m_dpiPending=false;
@@ -1176,7 +1192,9 @@ LRESULT WeaselPanel::OnDestroy(UINT uMsg,
   m_dpiMonitor=nullptr;
   m_dpiReady=false;
   m_hasFramePosition=false;
+  m_hasDrawableFrame=false;
   m_frameDirty=true;
+  pDWR.reset();
   delete m_layout;
   m_layout = NULL;
   return 0;
@@ -1201,7 +1219,10 @@ LRESULT WeaselPanel::OnDpiChanged(UINT uMsg,
 void WeaselPanel::ResetAnchor() {
   if (IsWindowVisible()) ShowWindow(SW_HIDE);
   m_hasAnchor=false; m_hasCaret=false; m_hasFramePosition=false;
-  m_anchorMonitor=nullptr; m_sticky=false; m_frameDirty=true;
+  m_anchorMonitor=nullptr; m_hMonitor=nullptr; m_dpiMonitor=nullptr;
+  m_dpiReady=false; m_dpiPending=false; m_hasDrawStatus=false;
+  m_hasDrawableFrame=false; m_istorepos=false; m_sticky=false; m_frameDirty=true;
+  pDWR.reset();
 }
 void WeaselPanel::StagePosition(RECT const& rc) {
   CreeDpiScope dpiScope;
@@ -1233,7 +1254,10 @@ void WeaselPanel::MoveTo(RECT const& rc) {
   }
   m_redraw_by_monitor_change = false;
   const auto monitor=MonitorFromRect(&rc,MONITOR_DEFAULTTONEAREST);
-  if (m_hasAnchor && monitor!=m_anchorMonitor && IsWindowVisible()) ShowWindow(SW_HIDE);
+  if (!m_hasAnchor || monitor!=m_anchorMonitor) {
+    if (IsWindowVisible()) ShowWindow(SW_HIDE);
+    m_dpiReady=false; m_hasDrawableFrame=false; m_frameDirty=true;
+  }
   const bool same=m_hasCaret && CreeSameCaret(rc.left,rc.top,rc.right,rc.bottom,
        m_lastCaret.left,m_lastCaret.top,m_lastCaret.right,m_lastCaret.bottom);
   if (same && monitor==m_hMonitor && !m_layout->ShouldDisplayStatusIcon() && m_ctx.aux.empty()) {

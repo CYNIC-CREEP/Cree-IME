@@ -28,11 +28,18 @@ def tile(n):
         f=ImageFont.truetype(font_path(),f.size-1)
     b=d.textbbox((0,0),'Cree',font=f)
     d.text(((n-b[2]-b[0])/2,(n-b[3]-b[1])/2),'Cree',font=f,fill=(14,54,87,255))
+    # Apply the rounded alpha mask LAST, after border and lettering.
+    glass.putalpha(mask)
     return glass
 def build():
     # Header preserves its aspect ratio. Wizard has a separate square icon.
     ico=tile(512)
     ico.save(OUT/'cree-installer.ico',format='ICO',sizes=[(i,i) for i in (16,24,32,40,48,64,80,96,128,256)])
+    # Wizard logo uses a white-matted square bitmap (no icon alpha/mask
+    # compatibility artifacts on the white MUI2 page).
+    wizard=Image.new('RGB',(512,512),'white')
+    wizard.paste(ico,(0,0),ico)
+    wizard.save(OUT/'cree-wizard-logo.bmp',format='BMP')
     for name,logical,scale,top in [('cree-header.bmp',(57,57),36,10),('cree-finish.bmp',(164,314),0,0)]:
         size=tuple(i*4 for i in logical)
         canvas=Image.new('RGB',size,'#FFFFFF')

@@ -15,7 +15,11 @@ class AtomicPanel(unittest.TestCase):
     paint=P.split('void WeaselPanel::DoPaint(',1)[1].split('void WeaselPanel::RedrawWindow()',1)[0]
     self.assertIn('m_layout->GetContentSize()',paint)
     self.assertNotIn('GetClientRect(&rcw)',paint)
-    self.assertIn('if (renderOk) m_frameDirty=!_LayerUpdate(rcw, memDC)',paint)
+    self.assertIn('if (renderOk && drawn && !hide_candidates)',paint)
+    self.assertIn('m_frameDirty=!_LayerUpdate(rcw, memDC)',paint)
+    self.assertIn('CreateDIBSection',paint)
+    self.assertIn('ZeroMemory(pixels',paint)
+    self.assertIn('m_hasDrawableFrame=false;',paint)
     self.assertIn('POINT WindowPosAtScreen = m_framePosition',P)
     self.assertEqual(P.count('const BOOL ok=UpdateLayeredWindow('),1)
  def test_reentry_and_retry(self):
