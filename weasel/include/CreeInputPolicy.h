@@ -52,3 +52,22 @@ struct CreeCandidateVisibility {
 inline unsigned CreeStableDpi(unsigned previous,unsigned queried,bool valid){
   return valid&&queried ? queried : (previous?previous:96);
 }
+
+// Retain a last confirmed caret only during a short layout gap in the same
+// live view and monitor. A new composition, focus change or cross-screen move
+// must reset the lease. No keystroke waits or timers on the hot path.
+struct CreeCaretLease {
+  std::uintptr_t view=0, monitor=0;
+  std::uint64_t confirmed=0;
+  void reset(){view=monitor=0;confirmed=0;}
+  void locate(std::uintptr_t v,std::uintptr_t m,std::uint64_t now){
+    view=v;monitor=m;confirmed=now;
+  }
+  bool may_hold(std::uintptr_t v,std::uintptr_t m,std::uint64_t now) const {
+    return view&&monitor&&v==view&&m==monitor&&now>=confirmed&&now-confirmed<=120;
+  }
+};
+inline bool CreeNearCaret(long l,long t,long r,long b,long pl,long pt,long pr,long pb) {
+  const auto near=[](long a,long z){const auto delta=static_cast<std::int64_t>(a)-z;return delta>=-2&&delta<=2;};
+  return near(l,pl)&&near(t,pt)&&near(r,pr)&&near(b,pb);
+}

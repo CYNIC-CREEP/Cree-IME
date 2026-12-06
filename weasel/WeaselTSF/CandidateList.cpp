@@ -223,15 +223,29 @@ void CCandidateList::UpdateStyle(const UIStyle& sty) {
 
 void CCandidateList::InvalidateInputPosition() {
   _visibility.reset();
+  _caretLease.reset();
   _ui->InvalidateInputPosition();
 }
-void CCandidateList::StageInputPosition(RECT const& rc) {
+bool CCandidateList::HoldInputPosition(HWND view) const {
+  if (!view || !IsWindow(view) || !_visibility.visible()) return false;
+  RECT bounds{}; MONITORINFO info{};info.cbSize=sizeof(info);
+  const auto monitor=MonitorFromWindow(view,MONITOR_DEFAULTTONULL);
+  // A window spanning screens is ambiguous: never reuse its previous DPI.
+  if (!monitor || !GetWindowRect(view,&bounds) || !GetMonitorInfo(monitor,&info) ||
+      bounds.left<info.rcMonitor.left || bounds.top<info.rcMonitor.top ||
+      bounds.right>info.rcMonitor.right || bounds.bottom>info.rcMonitor.bottom) return false;
+  return _caretLease.may_hold(reinterpret_cast<std::uintptr_t>(view),
+      reinterpret_cast<std::uintptr_t>(monitor),GetTickCount64());
+}
+void CCandidateList::StageInputPosition(RECT const& rc, HWND view) {
   if (!CreeValidCaret(rc.left,rc.top,rc.right,rc.bottom)) return;
+  _caretLease.locate(reinterpret_cast<std::uintptr_t>(view),reinterpret_cast<std::uintptr_t>(MonitorFromRect(&rc,MONITOR_DEFAULTTONEAREST)),GetTickCount64());
   _ui->StageInputPosition(rc);
   if (_uiElementBegun && _pbShow) _visibility.located();
 }
-void CCandidateList::UpdateInputPosition(RECT const& rc) {
+void CCandidateList::UpdateInputPosition(RECT const& rc, HWND view) {
   if (!CreeValidCaret(rc.left,rc.top,rc.right,rc.bottom)) return;
+  _caretLease.locate(reinterpret_cast<std::uintptr_t>(view),reinterpret_cast<std::uintptr_t>(MonitorFromRect(&rc,MONITOR_DEFAULTTONEAREST)),GetTickCount64());
   _ui->UpdateInputPosition(rc);
   if (_uiElementBegun && _pbShow) {
     _visibility.located();
@@ -300,6 +314,7 @@ HRESULT CCandidateList::_UpdateUIElement() {
 void CCandidateList::StartUI() {
   if (_uiElementBegun) return;
   _visibility.reset();
+  _caretLease.reset();
   _ui->InvalidateInputPosition();
   com_ptr<ITfThreadMgr> pThreadMgr = _tsf->_GetThreadMgr();
   if (!pThreadMgr) {
@@ -331,6 +346,7 @@ void CCandidateList::StartUI() {
 
 void CCandidateList::EndUI() {
   _visibility.reset();
+  _caretLease.reset();
   _ui->InvalidateInputPosition();
   com_ptr<ITfThreadMgr> pThreadMgr = _tsf->_GetThreadMgr();
   if (_uiElementBegun) {
@@ -351,6 +367,7 @@ com_ptr<ITfContext> CCandidateList::GetContextDocument() {
 
 void CCandidateList::_DisposeUIWindow() {
   _visibility.reset();
+  _caretLease.reset();
   if (_ui == nullptr) {
     return;
   }
@@ -360,6 +377,7 @@ void CCandidateList::_DisposeUIWindow() {
 
 void CCandidateList::_DisposeUIWindowAll() {
   _visibility.reset();
+  _caretLease.reset();
   if (_ui == nullptr) {
     return;
   }

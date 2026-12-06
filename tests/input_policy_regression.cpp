@@ -23,6 +23,11 @@ int main(){
  assert(CreeSameCaret(1,2,3,4,1,2,3,4));assert(!CreeSameCaret(1,2,3,4,1,2,3,5));
  assert(!CreeValidCaret(0,0,0,0));assert(!CreeValidCaret(10,20,9,30));
  assert(CreeValidCaret(0,0,0,16));assert(CreeValidCaret(-500,10,-500,28));
+ CreeCaretLease lease;
+ lease.locate(1,2,100);assert(lease.may_hold(1,2,120));assert(lease.may_hold(1,2,220));
+ assert(!lease.may_hold(1,2,221));assert(!lease.may_hold(1,3,120));assert(!lease.may_hold(3,2,120));assert(!lease.may_hold(1,2,99));
+ lease.reset();assert(!lease.may_hold(1,2,120));
+ assert(CreeNearCaret(-500,10,-500,28,-498,12,-498,30));assert(!CreeNearCaret(1,2,3,4,4,2,3,4));
  CreeCandidateVisibility visibility;visibility.request(true);assert(!visibility.visible());
  visibility.located();assert(visibility.visible());visibility.request(false);assert(!visibility.visible());
  visibility.request(true);assert(!visibility.visible());visibility.located();visibility.reset();assert(!visibility.visible());

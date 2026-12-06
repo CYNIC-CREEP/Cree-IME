@@ -50,8 +50,9 @@ class CCandidateList : public ITfIntegratableCandidateListUIElement,
   /* Update */
   void UpdateUI(const weasel::Context& ctx, const weasel::Status& status);
   void UpdateStyle(const weasel::UIStyle& sty);
-  void UpdateInputPosition(RECT const& rc);
-  void StageInputPosition(RECT const& rc);
+  void UpdateInputPosition(RECT const& rc, HWND view=nullptr);
+  void StageInputPosition(RECT const& rc, HWND view=nullptr);
+  bool HoldInputPosition(HWND view) const;
   void InvalidateInputPosition();
   void Destroy();
   void DestroyAll();
@@ -90,6 +91,7 @@ class CCandidateList : public ITfIntegratableCandidateListUIElement,
 
   BOOL _pbShow;
   CreeCandidateVisibility _visibility;
+  CreeCaretLease _caretLease;
   weasel::UIStyle _style;
 
   com_ptr<ITfContext> _pContextDocument;

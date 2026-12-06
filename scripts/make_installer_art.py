@@ -11,8 +11,9 @@ def font_path():
     return str(next(p for p in fonts if p.is_file()))
 def tile(n):
     # Draw at native high resolution; preserve the blue glass brand, not its low-res pixels.
-    mask=Image.new('L',(n,n))
-    ImageDraw.Draw(mask).rounded_rectangle((2,2,n-3,n-3),radius=n//4,fill=255)
+    mask=Image.new('L',(n*4,n*4))
+    ImageDraw.Draw(mask).rounded_rectangle((8,8,n*4-9,n*4-9),radius=n,fill=255)
+    mask=mask.resize((n,n),Image.Resampling.LANCZOS)
     glass=Image.new('RGBA',(n,n))
     d=ImageDraw.Draw(glass)
     for y in range(n):

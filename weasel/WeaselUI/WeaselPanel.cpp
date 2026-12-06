@@ -1246,6 +1246,8 @@ void WeaselPanel::StagePosition(RECT const& rc) {
     if (IsWindowVisible()) ShowWindow(SW_HIDE);
     m_dpiReady=false; m_hasDrawableFrame=false; m_sticky=false; m_istorepos=false;
   }
+  if (m_hasCaret && m_hasAnchor && monitor==m_anchorMonitor &&
+      CreeNearCaret(rc.left,rc.top,rc.right,rc.bottom,m_lastCaret.left,m_lastCaret.top,m_lastCaret.right,m_lastCaret.bottom)) return;
   if (!m_hasCaret || !EqualRect(&m_lastCaret,&rc) || !m_hasAnchor) m_frameDirty=true;
   m_lastCaret=rc; m_hasCaret=true; m_anchorRect=rc; m_hasAnchor=true;
   m_anchorMonitor=monitor; m_inputPos=rc; m_inputPos.OffsetRect(0,6);
@@ -1272,7 +1274,7 @@ void WeaselPanel::MoveTo(RECT const& rc) {
     if (IsWindowVisible()) ShowWindow(SW_HIDE);
     m_dpiReady=false; m_hasDrawableFrame=false; m_frameDirty=true;
   }
-  const bool same=m_hasCaret && CreeSameCaret(rc.left,rc.top,rc.right,rc.bottom,
+  const bool same=m_hasCaret && CreeNearCaret(rc.left,rc.top,rc.right,rc.bottom,
        m_lastCaret.left,m_lastCaret.top,m_lastCaret.right,m_lastCaret.bottom);
   if (same && monitor==m_hMonitor && !m_layout->ShouldDisplayStatusIcon() && m_ctx.aux.empty()) {
     if (m_frameDirty) Refresh();

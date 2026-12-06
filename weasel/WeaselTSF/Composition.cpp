@@ -160,6 +160,7 @@ class CGetTextExtentEditSession : public CEditSession {
   bool _stageOnly;
  public:
   RECT position{};
+  HWND viewWindow=nullptr;
   bool positioned = false;
 };
 
@@ -174,6 +175,7 @@ STDAPI CGetTextExtentEditSession::DoEditSession(TfEditCookie ec) {
   if (!_pTextService->_IsCurrentEditContext(_pContext)) return S_OK;
   // A queued read from a completed composition must not move the next one.
   if (!_pTextService->_MatchesPositionComposition(_pComposition)) return S_OK;
+  _pContextView->GetWnd(&viewWindow);
 
   if (FAILED(_pContext->QueryInterface(IID_ITfInsertAtSelection,
                                        (LPVOID*)&pInsertAtSelection)))
@@ -222,7 +224,7 @@ STDAPI CGetTextExtentEditSession::DoEditSession(TfEditCookie ec) {
     if (CreeValidCaret(rc.left,rc.top,rc.right,rc.bottom)) {
       positioned = rc.top != rc.bottom;
       if (positioned) position=rc;
-      if (!_stageOnly) _pTextService->_SetCompositionPosition(rc);
+      if (!_stageOnly) _pTextService->_SetCompositionPosition(rc,viewWindow);
     }
   }
   return S_OK;
@@ -246,7 +248,7 @@ BOOL WeaselTSF::_UpdateCompositionWindow(com_ptr<ITfContext> pContext) {
   return SUCCEEDED(request) && SUCCEEDED(hr);
 }
 
-void WeaselTSF::_SetCompositionPosition(const RECT& rc) {
+void WeaselTSF::_SetCompositionPosition(const RECT& rc, HWND view) {
   /* Test if rect is valid.
    * If it is invalid during CUAS test, we need to apply CUAS workaround */
   if (!_fCUASWorkaroundTested) {
@@ -260,7 +262,7 @@ void WeaselTSF::_SetCompositionPosition(const RECT& rc) {
   _rc.left = _rc.right = rc.left;
   _rc.top = _rc.bottom = rc.bottom;
   m_client.UpdateInputPosition(rc);
-  _cand->UpdateInputPosition(rc);
+  _cand->UpdateInputPosition(rc,view);
 }
 
 /* Inline Preedit */
@@ -507,19 +509,21 @@ HRESULT WeaselTSF::_ApplyEditResponse(TfEditCookie ec, com_ptr<ITfContext> ctx,
   }
   // Obtain the current caret before publishing candidate content.
   bool positioned=false;
+  HWND currentView=nullptr;
   if (_status.composing) {
     com_ptr<ITfContextView> view;
     if (ctx->GetActiveView(&view)==S_OK && view) {
       CGetTextExtentEditSession extent(this,ctx,view,_pComposition,
                                        _cand->style().enhanced_position,true);
       extent.DoEditSession(ec);
+      currentView=extent.viewWindow;
       if (extent.positioned) {
-        _cand->StageInputPosition(extent.position);
+        _cand->StageInputPosition(extent.position,currentView);
         m_client.UpdateInputPosition(extent.position);
         positioned=true;
       }
     }
-    if (!positioned) _cand->InvalidateInputPosition();
+    if (!positioned && !_cand->HoldInputPosition(currentView)) _cand->InvalidateInputPosition();
   }
   _UpdateUI(*response, _status);
   if (!positioned) _UpdateCompositionWindow(ctx);
