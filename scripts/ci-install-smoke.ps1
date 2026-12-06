@@ -146,6 +146,8 @@ public static class CreeDeployWindow {
   Start-Sleep -Seconds 8
   Assert-True (!$server.HasExited) 'Cree service remains running for 8 seconds'
   Invoke-Checked (Join-Path $env:RUNNER_TEMP 'cree-native-regression.exe') @('--app-memory') 120
+  & (Join-Path $env:RUNNER_TEMP 'cree-native-regression.exe') --window-delete | Tee-Object -FilePath (Join-Path $log 'actual-window-delete.txt')
+  if($LASTEXITCODE -ne 0){throw 'Actual candidate HWND input/delete stability failed'}
   Invoke-Checked (Join-Path $env:RUNNER_TEMP 'cree-native-regression.exe') @('--ipc') 120
   $server.Refresh()
   $beforePerf=[ordered]@{cpu_ms=$server.TotalProcessorTime.TotalMilliseconds;working_set=$server.WorkingSet64;private_bytes=$server.PrivateMemorySize64;handles=$server.HandleCount;threads=$server.Threads.Count}

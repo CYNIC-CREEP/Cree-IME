@@ -1292,6 +1292,9 @@ void WeaselPanel::StagePosition(RECT const& rc) {
   if (m_hasCaret && m_hasAnchor && monitor==m_anchorMonitor &&
       CreeNearCaret(rc.left,rc.top,rc.right,rc.bottom,m_lastCaret.left,m_lastCaret.top,m_lastCaret.right,m_lastCaret.bottom)) return;
   if (!m_hasCaret || !EqualRect(&m_lastCaret,&rc) || !m_hasAnchor) m_frameDirty=true;
+  if (m_hasAnchor && !CreeSameCompositionLine(
+        CreeRect{m_anchorRect.left,m_anchorRect.top,m_anchorRect.right,m_anchorRect.bottom},
+        CreeRect{rc.left,rc.top,rc.right,rc.bottom})) m_sticky=false;
   m_lastCaret=rc; m_hasCaret=true; m_anchorRect=rc; m_hasAnchor=true;
   m_anchorMonitor=monitor; m_inputPos=rc; m_inputPos.OffsetRect(0,6);
 }

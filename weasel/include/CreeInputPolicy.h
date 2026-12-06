@@ -125,7 +125,7 @@ inline long CreeClampPopupAxis(long desired,long lo,long hi) {
 // Keep the last clamped x when the same composition shrinks, rather than
 // bouncing toward the right edge on each Backspace. Grow left only as needed.
 struct CreePopupPlacement {
-  bool valid=false, above=false;
+  bool valid=false;
   long x=0;
   CreeRect anchor{}, work{};
   void reset(){*this=CreePopupPlacement{};}
@@ -134,7 +134,6 @@ struct CreePopupPlacement {
     const bool reuse=stable&&valid&&a==anchor&&w==work;
     const long ideal=CreeClampPopupAxis(desired,w.l,maxX);
     const long result=reuse&&x<=ideal?CreeClampPopupAxis(x,w.l,maxX):ideal;
-    if(!reuse)above=false;
     anchor=a;work=w;x=result;valid=stable;return result;
   }
 };

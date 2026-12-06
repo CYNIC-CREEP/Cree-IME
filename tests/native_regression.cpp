@@ -410,6 +410,50 @@ static void app_memory(){
   p.request(WEASEL_IPC_END_SESSION,0,id);
   std::cout<<"PASS: per-application language memory and temporary isolation\n";
 }
+static BOOL CALLBACK find_candidate(HWND hwnd,LPARAM data){
+  if(IsWindowVisible(hwnd)&&GetPropW(hwnd,L"CreeIME.CandidateWindow")==reinterpret_cast<HANDLE>(1)){
+    *reinterpret_cast<HWND*>(data)=hwnd;return FALSE;
+  }
+  return TRUE;
+}
+static void window_delete_regression(){
+  TestPipe p;std::wstring r;
+  DWORD id=p.request(WEASEL_IPC_START_SESSION,0,0,&r,L"action=session\nsession.client_app=cree-window-regression.exe\nsession.client_type=imm\n.\n");
+  require(id!=0,"window test session");
+  POINT point{0,0};const auto monitor=MonitorFromPoint(point,MONITOR_DEFAULTTOPRIMARY);
+  MONITORINFO mi{};mi.cbSize=sizeof(mi);
+  require(GetMonitorInfo(monitor,&mi)!=0,"window test monitor");
+  const long x=mi.rcWork.left+80,y=mi.rcWork.top+80;
+  const std::wstring pos=std::to_wstring(x)+L" "+std::to_wstring(y)+L" "+std::to_wstring(x)+L" "+std::to_wstring(y+24);
+  const auto position=[&](){require(p.request(WEASEL_IPC_UPDATE_INPUT_POS_FULL,0,id,&r,pos)==1,"window test caret");};
+  const auto key=[&](unsigned k){p.request(WEASEL_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(weasel::KeyEvent(k,0)),id,&r);};
+  HWND window=nullptr;RECT initial{};
+  unsigned samples=0,moves=0,resizes=0;
+  auto sample=[&](){
+    HWND hwnd=nullptr;RECT rect{};
+    for(int i=0;i<20;++i){
+      hwnd=nullptr;EnumWindows(find_candidate,reinterpret_cast<LPARAM>(&hwnd));
+      if(hwnd&&GetWindowRect(hwnd,&rect)&&rect.right>rect.left&&rect.bottom>rect.top)break;
+      Sleep(10);hwnd=nullptr;
+    }
+    require(hwnd!=nullptr,"actual candidate HWND visible");
+    if(!window){window=hwnd;initial=rect;}
+    require(window==hwnd,"candidate HWND retained during composition");
+    if(initial.left!=rect.left||initial.top!=rect.top)++moves;
+    if(initial.right-initial.left!=rect.right-rect.left||initial.bottom-initial.top!=rect.bottom-rect.top)++resizes;
+    ++samples;
+  };
+  position();key('n');position();key('i');sample();
+  // Fixed caret, varied real engine candidates, no commit or final empty state.
+  for(int i=0;i<40;++i){
+    for(char ch:std::string("haozhong")){key(ch);position();sample();}
+    for(int j=0;j<8;++j){key(0xff08);position();sample();}
+  }
+  p.request(WEASEL_IPC_CLEAR_COMPOSITION,0,id);
+  p.request(WEASEL_IPC_END_SESSION,0,id);
+  std::cout<<"Actual server candidate HWND samples="<<samples<<" moves="<<moves<<" resized_samples="<<resizes<<"\n";
+  require(samples==641&&moves==0,"Fixed caret input/delete must not move candidate HWND");
+}
 static void benchmark(){
   TestPipe p;std::wstring r;
   DWORD id=p.request(WEASEL_IPC_START_SESSION,0,0,&r,L"action=session\nsession.client_app=cree-benchmark.exe\nsession.client_type=tsf\n.\n");
@@ -471,6 +515,6 @@ static void stress(bool long_only){
   report(long_only?"synthetic_long_sentence_keys":"synthetic_10000_keydowns",key_samples);
 }
 int wmain(int argc,wchar_t** argv){
-  try {text_tests(); if(argc>1&&std::wstring(argv[1])==L"--ipc")ipc_tests();else if(argc>1&&std::wstring(argv[1])==L"--ipc-off")ipc_tests(false);else if(argc>1&&std::wstring(argv[1])==L"--isolation")isolation_test();else if(argc>1&&std::wstring(argv[1])==L"--learn-mor")mor_upgrade(true);else if(argc>1&&std::wstring(argv[1])==L"--mor-upgrade")mor_upgrade(false);else if(argc>1&&std::wstring(argv[1])==L"--quality")quality();else if(argc>1&&std::wstring(argv[1])==L"--abbreviation-quality")abbreviation_quality();else if(argc>1&&std::wstring(argv[1])==L"--mixed-quality")mixed_quality();else if(argc>1&&std::wstring(argv[1])==L"--app-memory")app_memory();else if(argc>1&&std::wstring(argv[1])==L"--benchmark")benchmark();else if(argc>1&&std::wstring(argv[1])==L"--stress")stress(false);else if(argc>1&&std::wstring(argv[1])==L"--long-benchmark")stress(true); return 0;}
+  try {text_tests(); if(argc>1&&std::wstring(argv[1])==L"--ipc")ipc_tests();else if(argc>1&&std::wstring(argv[1])==L"--ipc-off")ipc_tests(false);else if(argc>1&&std::wstring(argv[1])==L"--isolation")isolation_test();else if(argc>1&&std::wstring(argv[1])==L"--learn-mor")mor_upgrade(true);else if(argc>1&&std::wstring(argv[1])==L"--mor-upgrade")mor_upgrade(false);else if(argc>1&&std::wstring(argv[1])==L"--quality")quality();else if(argc>1&&std::wstring(argv[1])==L"--abbreviation-quality")abbreviation_quality();else if(argc>1&&std::wstring(argv[1])==L"--mixed-quality")mixed_quality();else if(argc>1&&std::wstring(argv[1])==L"--app-memory")app_memory();else if(argc>1&&std::wstring(argv[1])==L"--window-delete")window_delete_regression();else if(argc>1&&std::wstring(argv[1])==L"--benchmark")benchmark();else if(argc>1&&std::wstring(argv[1])==L"--stress")stress(false);else if(argc>1&&std::wstring(argv[1])==L"--long-benchmark")stress(true); return 0;}
   catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}
 }
