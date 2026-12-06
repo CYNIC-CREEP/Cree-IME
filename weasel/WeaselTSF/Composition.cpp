@@ -228,9 +228,11 @@ STDAPI CGetTextExtentEditSession::DoEditSession(TfEditCookie ec) {
       }
     }
     if (CreeValidCaret(rc.left,rc.top,rc.right,rc.bottom)) {
-      positioned = rc.top != rc.bottom && !clipped;
+      positioned = rc.top != rc.bottom;
       if (positioned) position=rc;
-      if (!_stageOnly && positioned) _pTextService->_SetCompositionPosition(rc,viewWindow);
+      // Partial clipping is not absence of a caret. Keep the legacy CUAS
+      // zero-height probe, but it cannot publish a candidate rectangle.
+      if (!_stageOnly) _pTextService->_SetCompositionPosition(rc,viewWindow);
     }
   }
   if (!positioned) missed();
