@@ -1,3 +1,4 @@
+param([ValidateSet('default','custom')][string]$Location='default')
 # Disposable GitHub-hosted runner only. Never run on a user's Windows installation.
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Requires a disposable GitHub-hosted Windows runner' }
@@ -5,9 +6,9 @@ if (![Environment]::Is64BitProcess) { throw '64-bit PowerShell required' }
 $root = Split-Path -Parent $PSScriptRoot
 $log = Join-Path $root 'smoke-diagnostics'
 New-Item -ItemType Directory -Force $log | Out-Null
-$dir = Join-Path $env:ProgramFiles 'Cree IME'
+$dir = Join-Path $env:ProgramFiles $(if($Location -eq 'custom'){'Cree IME 自定义测试'}else{'Cree IME'})
 $data = Join-Path $env:APPDATA 'CreeIME'
-$installer = Join-Path $root 'smoke-input/Cree-IME-V0.20-Setup.exe'
+$installer = Join-Path $root 'smoke-input/Cree-IME-V0.21-Setup.exe'
 $clsid = '{E2390AC5-899F-4F8C-9D15-B3F780B6A127}'
 $profile = '{A9F405E1-6325-4B2D-87AF-BA2981D4E730}'
 $originalClsid = '{A3F4CDED-B1E9-41EE-9CA6-7B4D0DE6CB0A}'
@@ -73,7 +74,10 @@ try {
   $before = Snapshot-Original
   $before | Set-Content (Join-Path $log 'original-before.json')
   # Install the actual beta package without any experimental flag.
-  try { Invoke-Checked $installer @('/S') 420 } catch { Write-InstallFailure; throw }
+  $installArgs=if($Location -eq 'custom'){@('/S',"/D=$dir")}else{@('/S')}
+  try { Invoke-Checked $installer $installArgs 420 } catch { Write-InstallFailure; throw }
+  Assert-True ((Get-ItemProperty -LiteralPath $uninstallKey).InstallLocation -eq $dir) 'Actual registered install location'
+  Assert-True ((Get-ItemProperty -LiteralPath $uninstallKey).DisplayVersion -eq 'V0.21') 'Actual installed version'
   Invoke-Checked (Join-Path $dir 'CreeIMEServer.exe') @('/ready') 60
   Assert-True (@(Get-Process -Name CreeIMEServer -ErrorAction SilentlyContinue).Count -eq 1) 'Installer leaves exactly one ready service'
   Assert-True (Test-Path -LiteralPath $uninstallKey) 'Cree uninstall entry'
@@ -202,7 +206,14 @@ try {
     Invoke-Uninstaller $wrong 20
     Assert-True (Test-Path -LiteralPath $sentinel) 'Invalid uninstall path was rejected without deleting its contents'
     Assert-True (Test-Path -LiteralPath $uninstallKey) 'Invalid uninstall path did not remove product entry'
+    if($Location -eq 'custom'){
+      $ownedSentinel=Join-Path $dir 'unrelated-user-file.txt'
+      Set-Content -LiteralPath $ownedSentinel -Value 'preserve unrelated file'
+    }
     Invoke-Uninstaller $dir 0
+    if($Location -eq 'custom'){
+      Assert-True ((Get-Content -LiteralPath $ownedSentinel -Raw).Trim() -eq 'preserve unrelated file') 'Custom-path uninstall preserves unrelated file'
+    }
   } finally {
     foreach ($v in @([Microsoft.Win32.RegistryView]::Registry32,[Microsoft.Win32.RegistryView]::Registry64)) {
       Write-Host "Post-uninstall $v COM path: $(Reg-Value "Software\Classes\CLSID\$clsid\InprocServer32" '' $v)"

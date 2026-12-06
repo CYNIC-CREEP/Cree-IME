@@ -31,7 +31,7 @@ class Contracts(unittest.TestCase):
     s=read("scripts/ci-upgrade-smoke.ps1")
     self.assertIn("needs: [install, upgrade, coexistence, installer-ui]",w)
     self.assertIn("scenario: [fresh, upgrade]",w)
-    self.assertIn("run-id: 47562292950",w)
+    self.assertIn("run-id: 47592665811",w)
     self.assertIn("--ci-model-test",s)
     self.assertIn("--learn-mor",s)
     self.assertIn("--mor-upgrade",s)

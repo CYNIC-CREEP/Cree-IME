@@ -17,10 +17,10 @@ function Run([string]$exe,[int]$want=0){
     throw "$exe exit $($p.ExitCode), expected $want"}
 }
 try {
-Run (Join-Path $root 'upgrade-old/Cree-IME-V0.19-Setup.exe')
-if((Get-ItemProperty $key).DisplayVersion -ne 'V0.19'){throw 'Wrong old version'}
+Run (Join-Path $root 'upgrade-old/Cree-IME-V0.20-Setup.exe')
+if((Get-ItemProperty $key).DisplayVersion -ne 'V0.20'){throw 'Wrong old version'}
 
-# Verify real V0.19 model before upgrading; never install a dummy grammar.
+# Verify real V0.20 model before upgrading; never install a dummy grammar.
 $oldSettings=Join-Path $dir 'CreeIMESettings.exe'
 $quit=Start-Process -FilePath (Join-Path $dir 'CreeIMEServer.exe') -ArgumentList '/quit' -PassThru
 if(!$quit.WaitForExit(30000) -or $quit.ExitCode -ne 0){throw 'Old server stop failed'}
@@ -33,13 +33,13 @@ $modelTest=Start-Process -FilePath $oldSettings -ArgumentList '--ci-model-test' 
 if(!$modelTest.WaitForExit(1500000) -or $modelTest.ExitCode -ne 0){
  $detail=Join-Path $env:RUNNER_TEMP 'cree-model-test-error.txt'
  if(Test-Path -LiteralPath $detail){Get-Content -LiteralPath $detail|Out-Host}
- throw 'Real V0.19 model download/pause/resume/install failed'
+ throw 'Real V0.20 model download/pause/resume/install failed'
 }
 $model=Join-Path $data 'wanxiang-lts-zh-hans.gram'
 $receipt=Join-Path $data 'cree-grammar-verified.json'
 $spec=Get-Content -LiteralPath $receipt -Raw|ConvertFrom-Json
 if($spec.id -le 0 -or $spec.sha256 -notmatch '^[0-9a-f]{64}$'){throw 'Missing official model identity'}
-if((Get-Item -LiteralPath $model).Length -ne $spec.size -or (Get-FileHash -LiteralPath $model -Algorithm SHA256).Hash -ine $spec.sha256){throw 'V0.19 model hash or length mismatch'}
+if((Get-Item -LiteralPath $model).Length -ne $spec.size -or (Get-FileHash -LiteralPath $model -Algorithm SHA256).Hash -ine $spec.sha256){throw 'V0.20 model hash or length mismatch'}
 # Representative partial-file fixture; this is not an active transfer.
 $part=Join-Path $data 'wanxiang-lts.gram.part'
 $partialReceipt=Join-Path $data 'cree-grammar-partial.json'
@@ -141,17 +141,17 @@ $ensureOld=Start-Process -FilePath (Join-Path $dir 'CreeIMEServer.exe') -Argumen
 $readyOld=Start-Process -FilePath (Join-Path $dir 'CreeIMEServer.exe') -ArgumentList '/ready' -PassThru
 if(!$readyOld.WaitForExit(60000) -or $readyOld.ExitCode -ne 0){throw 'Old baseline service not ready'}
 $bench=Join-Path $root 'benchmark/cree-native-regression.exe'
-Write-Host 'V0.19 synthetic IPC baseline'
+Write-Host 'V0.20 synthetic IPC baseline'
 & $bench --benchmark
 if($LASTEXITCODE -ne 0){throw 'Old IPC benchmark failed'}
-& $bench --stress | Tee-Object -FilePath (Join-Path $log 'perf-V0.19.txt')
+& $bench --stress | Tee-Object -FilePath (Join-Path $log 'perf-V0.20.txt')
 if($LASTEXITCODE -ne 0){throw 'Old IPC stress failed'}
-& $bench --quality | Tee-Object -FilePath (Join-Path $log 'quality-V0.19.txt')
+& $bench --quality | Tee-Object -FilePath (Join-Path $log 'quality-V0.20.txt')
 if($LASTEXITCODE -ne 0){throw 'Old candidate quality probe failed'}
 & $bench --learn-mor
 if($LASTEXITCODE -ne 0){throw 'Old profile candidate training failed'}
-Run (Join-Path $root 'upgrade-new/Cree-IME-V0.20-Setup.exe')
-if((Get-ItemProperty $key).DisplayVersion -ne 'V0.20'){throw 'Upgrade version mismatch'}
+Run (Join-Path $root 'upgrade-new/Cree-IME-V0.21-Setup.exe')
+if((Get-ItemProperty $key).DisplayVersion -ne 'V0.21'){throw 'Upgrade version mismatch'}
 Assert-ProtectedModel
 Write-Host 'PASS: actual installed model, official receipt, contextual config and partial fixture preserved through upgrade'
 $stageLog=Join-Path $dir 'cree-install-stage.log'
@@ -203,12 +203,12 @@ if(!$ready.WaitForExit(60000) -or $ready.ExitCode -ne 0){throw 'Post-upgrade rea
 $activation=Start-Process -FilePath (Join-Path $dir 'CreeIMESetup.exe') -ArgumentList '/ci-activate-profile' -PassThru
 if(!$activation.WaitForExit(30000) -or $activation.ExitCode -ne 0){throw 'TSF activation API failed in isolated process'}
 Write-Host 'PASS: registration unchanged, both DLL hashes, idempotent service startup, actual IPC readiness and TSF activation API'
-Write-Host 'V0.20 synthetic IPC comparison'
+Write-Host 'V0.21 synthetic IPC comparison'
 & $bench --benchmark
 if($LASTEXITCODE -ne 0){throw 'New IPC benchmark failed'}
-& $bench --stress | Tee-Object -FilePath (Join-Path $log 'perf-V0.20.txt')
+& $bench --stress | Tee-Object -FilePath (Join-Path $log 'perf-V0.21.txt')
 if($LASTEXITCODE -ne 0){throw 'New IPC stress failed'}
-& $bench --quality | Tee-Object -FilePath (Join-Path $log 'quality-V0.20.txt')
+& $bench --quality | Tee-Object -FilePath (Join-Path $log 'quality-V0.21.txt')
 if($LASTEXITCODE -ne 0){throw 'New candidate quality probe failed'}
 & $bench --mor-upgrade
 if($LASTEXITCODE -ne 0){throw 'Upgraded profile mor probe failed'}
@@ -230,10 +230,10 @@ $diagPath=Join-Path $log 'ranking-deployed.txt'
 $diagnostic=Start-Process -FilePath (Join-Path $dir 'CreeIMESettings.exe') -ArgumentList @('--diagnose-ranking', ('"{0}"' -f $diagPath)) -PassThru
 if(!$diagnostic.WaitForExit(30000) -or $diagnostic.ExitCode -ne 0){throw 'Read-only ranking diagnostic failed'}
 $diag=Get-Content -LiteralPath $diagPath -Raw -Encoding utf8
-if($diag -notmatch '(?m)^deployed_revision=v020\r?$' -or $diag -notmatch 'lua_filter@\*cree\.rank_v020'){throw 'V0.20 rank module not deployed'}
+if($diag -notmatch '(?m)^deployed_revision=v020\r?$' -or $diag -notmatch 'lua_filter@\*cree\.rank_v020' -or $diag -notmatch 'lua_filter@\*cree\.candidate_rules'){throw 'V0.21 rank module not deployed'}
 Assert-ProtectedModel
-Run (Join-Path $root 'upgrade-new/Cree-IME-V0.20-Setup.exe') 2
-Write-Host 'PASS: V0.19 to V0.20 upgrade, data and backup marker preserved, duplicate install refused'
+Run (Join-Path $root 'upgrade-new/Cree-IME-V0.21-Setup.exe') 2
+Write-Host 'PASS: V0.20 to V0.21 upgrade, data and backup marker preserved, duplicate install refused'
 
 } finally {
   $stage=Join-Path $dir 'cree-install-stage.log'
