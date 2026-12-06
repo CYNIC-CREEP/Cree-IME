@@ -268,8 +268,6 @@ pub async fn deploy_full()->Result<String,String>{
 #[tauri::command]
 pub fn open_user_dir()->Result<(),String>{let(_,u)=platform::paths()?;platform::open_folder(&u)}
 #[tauri::command]
-pub fn open_legacy_settings()->Result<(),String>{let(r,_)=platform::paths()?;Command::new(deployer(r)).spawn().map(|_|()).map_err(err)}
-#[tauri::command]
 pub fn copy_phrase(value:String)->Result<(),String>{if value.len()>32768{return Err("内容过长".into())}arboard::Clipboard::new().map_err(err)?.set_text(value).map_err(err)}
 #[cfg(test)]
 mod tests {

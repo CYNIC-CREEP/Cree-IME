@@ -52,7 +52,8 @@ void WeaselServerApp::SetupMenuHandlers() {
         const auto settings = dir / L"CreeIMESettings.exe";
         if (std::filesystem::exists(settings) && execute(settings, L""))
           return true;
-        return execute(dir / L"CreeIMEDeployer.exe", L"");
+        // Never open the retired upstream settings dialog as a fallback.
+        return false;
       });
   m_server.AddMenuHandler(
       ID_WEASELTRAY_DICT_MANAGEMENT,

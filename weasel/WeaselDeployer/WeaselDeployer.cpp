@@ -66,7 +66,7 @@ static int Run(LPTSTR lpCmdLine) {
     WCHAR msg[1024] = {0};
     if (LoadString(GetModuleHandle(NULL), IDS_STR_HELP, msg,
                    sizeof(msg) / sizeof(TCHAR))) {
-      MessageBox(NULL, msg, L"Weasel Deployer", MB_ICONINFORMATION | MB_OK);
+      MessageBox(NULL, msg, L"Cree IME Deployer", MB_ICONINFORMATION | MB_OK);
     } else {
       MessageBox(NULL,
                  L"Usage: CreeIMEDeployer.exe [options]\n"
@@ -74,8 +74,8 @@ static int Run(LPTSTR lpCmdLine) {
                  L"/deploy		- Update Workspace\n"
                  L"/dict		- Manage dictionary\n"
                  L"/sync		- Sync user data\n"
-                 L"/install		- Install Weasel (Initial deployment)",
-                 L"Weasel Deployer", MB_ICONINFORMATION | MB_OK);
+                 L"/install		- Install Cree IME (Initial deployment)",
+                 L"Cree IME Deployer", MB_ICONINFORMATION | MB_OK);
     }
     return 0;
   }

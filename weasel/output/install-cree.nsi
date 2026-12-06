@@ -309,7 +309,7 @@ allowed:
   StrCpy $FinishMessage "更新完成，输入服务已通过就绪检查。$\r$\n$\r$\nWin + Space 切换输入法。若旧应用仍加载旧组件，请重新打开该应用。"
   Return
 fresh_copy:
-  StrCpy $WelcomeMessage "安装 Cree IME V0.20 Beta。$\r$\n$\r$\n安装原生输入组件并部署输入方案。原版小狼毫的独立配置不受影响。"
+  StrCpy $WelcomeMessage "安装 Cree IME V0.20 Beta。$\r$\n$\r$\n安装原生输入组件并部署输入方案。其他输入法的独立配置不受影响。"
   StrCpy $FinishMessage "安装完成，输入服务已通过就绪检查。$\r$\n$\r$\nWin + Space 切换至 Cree IME，开始输入。"
 FunctionEnd
 
@@ -700,9 +700,9 @@ migrate_check:
   CreateShortCut "$SMPROGRAMS\Cree IME\Cree IME.lnk" "$INSTDIR\CreeIMEServer.exe" "/ensure"
   CreateShortCut "$SMPROGRAMS\Cree IME\Settings.lnk" "$INSTDIR\CreeIMESettings.exe"
   CreateShortCut "$DESKTOP\Cree IME.lnk" "$INSTDIR\CreeIMESettings.exe" "" "$INSTDIR\CreeBrand-v005.ico"
-  CreateShortCut "$SMPROGRAMS\Cree IME\Classic Settings.lnk" "$INSTDIR\CreeIMEDeployer.exe"
+  Delete "$SMPROGRAMS\Cree IME\Classic Settings.lnk"
   CreateShortCut "$SMPROGRAMS\Cree IME\Deploy.lnk" "$INSTDIR\CreeIMEDeployer.exe" "/deploy"
-  CreateShortCut "$SMPROGRAMS\Cree IME\Dictionary.lnk" "$INSTDIR\CreeIMEDeployer.exe" "/dict"
+  Delete "$SMPROGRAMS\Cree IME\Dictionary.lnk"
   CreateShortCut "$SMPROGRAMS\Cree IME\Uninstall.lnk" "$INSTDIR\uninstall.exe"
   StrCpy $InstallStage "service-launch"
   StrCpy $ChildResult "start"

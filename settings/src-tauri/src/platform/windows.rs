@@ -9,7 +9,7 @@ pub fn paths()->Result<(PathBuf,PathBuf),String>{
     for view in [KEY_WOW64_32KEY,KEY_WOW64_64KEY] {
         if let Ok(key)=hkcu.open_subkey_with_flags(r"Software\CreeIME\InputMethod",KEY_READ|view){
             if let Ok(dir)=key.get_value::<String,_>("RimeUserDir"){
-                if !dir.is_empty() && !dir.eq_ignore_ascii_case(&default.to_string_lossy()) {return Err("自定义用户目录暂不支持，请使用原生设置".into())}
+                if !dir.is_empty() && !dir.eq_ignore_ascii_case(&default.to_string_lossy()) {return Err("检测到非默认用户数据目录，暂不支持此配置".into())}
             }
         }
     }
