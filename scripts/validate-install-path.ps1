@@ -7,6 +7,24 @@ $ErrorActionPreference='Stop'
 function Write-Result([string]$message){
     if($Report){[IO.File]::WriteAllText($Report,$message,[Text.Encoding]::ASCII)}
 }
+# NSIS is an x86 executable. It invokes the native x64 Windows PowerShell
+# through Sysnative. Do not inherit PS7 or user-controlled module search paths.
+try {
+    if($PSVersionTable.PSEdition -ne 'Desktop'){throw 'Windows PowerShell Desktop required'}
+    if(![Environment]::Is64BitProcess -or $PSVersionTable.PSVersion.Major -ne 5 -or $PSVersionTable.PSVersion.Minor -ne 1){throw '64-bit Windows PowerShell 5.1 required'}
+    $env:PSModulePath=[IO.Path]::Combine($PSHOME,'Modules')
+    $PSModuleAutoLoadingPreference='None'
+    foreach($name in @('Microsoft.PowerShell.Management','Microsoft.PowerShell.Utility')){
+        $module=[IO.Path]::Combine($env:PSModulePath,$name,$name+'.psd1')
+        Import-Module -Name $module -ErrorAction Stop
+    }
+}catch{
+    $message='Validator environment failure: '+$_.Exception.Message
+    try{Write-Result $message}catch{}
+    [Console]::Error.WriteLine($message)
+    exit 2
+}
+function Write-Success { Write-Result ('OK: '+$Mode+'; host=x64; PS=5.1') }
 try {
     if($Target.Length -gt 180 -or $Target -notmatch '^[A-Za-z]:\\[^\\].+' -or
        $Target.Substring(2) -match '[:*?"<>|\x00-\x1f]' -or $Target.EndsWith('\')){throw 'Invalid local program path'}
@@ -31,7 +49,11 @@ try {
     function Assert-SafeItem([string]$path,[bool]$root=$false,[bool]$directory=$true){
         $item=Get-Item -LiteralPath $path -Force
         if($item.PSIsContainer -ne $directory -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)){throw "Unsafe filesystem object: $path"}
-        $acl=Get-Acl -LiteralPath $path
+        # Framework ACL APIs do not require the PowerShell Security module.
+        $sections=[Security.AccessControl.AccessControlSections]::Access -bor [Security.AccessControl.AccessControlSections]::Owner
+        if($directory){$acl=[IO.Directory]::GetAccessControl($path,$sections)}
+        else{$acl=[IO.File]::GetAccessControl($path,$sections)}
+        if(!$acl){throw "Cannot read filesystem permissions: $path"}
         if($acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -notin $trusted){throw "Untrusted owner: $path"}
         $danger=[int64][Security.AccessControl.FileSystemRights]::Write -bor
                 [int64][Security.AccessControl.FileSystemRights]::Delete -bor
@@ -54,7 +76,7 @@ try {
     }
     if($Mode -eq 'Fresh'){
         if(Test-Path -LiteralPath $full){throw 'Choose a new, unused program directory'}
-        Write-Result 'OK: Fresh'
+        Write-Success
         exit 0
     }
     Assert-SafeItem $full
@@ -74,7 +96,7 @@ try {
     foreach($name in @('CreeIMESetup.exe','CreeIMEServer.exe','uninstall.exe')){
         if(!(Test-Path -LiteralPath (Join-Path $full $name) -PathType Leaf)){throw "Missing program identity file: $name"}
     }
-    if($Mode -ne 'Clean'){Write-Result 'OK: Installed';exit 0}
+    if($Mode -ne 'Clean'){Write-Success;exit 0}
     # Only delete manifest-owned unchanged shared assets. Unknown/modified files stay.
     $data=Join-Path $full 'data'
     $manifest=Join-Path $data 'cree-manifest.json'
@@ -100,7 +122,7 @@ try {
             [IO.Directory]::Delete($dir,$false)
         }
     }
-    Write-Result 'OK: Clean'
+    Write-Success
     exit 0
 }catch{
     $message=$_.Exception.Message

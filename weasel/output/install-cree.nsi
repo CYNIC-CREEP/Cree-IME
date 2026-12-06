@@ -379,17 +379,19 @@ Function ValidateProgramPath
   IfFileExists "$PLUGINSDIR\cree-path-check.ps1" 0 guard_launch_failed
   Delete "$PLUGINSDIR\cree-path-report.txt"
   ClearErrors
-  ExecWait '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\cree-path-check.ps1" -Target "$INSTDIR" -Mode "$PathMode" -Report "$PLUGINSDIR\cree-path-report.txt"' $0
+  ExecWait '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\cree-path-check.ps1" -Target "$INSTDIR" -Mode "$PathMode" -Report "$PLUGINSDIR\cree-path-report.txt"' $0
   IfErrors guard_launch_failed
   IfFileExists "$PLUGINSDIR\cree-path-report.txt" 0 guard_launch_failed
-  StrCmp $0 "0" valid_path
-  StrCmp $0 "1" 0 guard_launch_failed
   ClearErrors
   FileOpen $1 "$PLUGINSDIR\cree-path-report.txt" r
-  IfErrors invalid_path
+  IfErrors guard_launch_failed
   FileRead $1 $2
   FileClose $1
   DetailPrint "Path validation: $2"
+  StrCmp $0 "0" 0 +3
+  StrCmp $2 "OK: $PathMode; host=x64; PS=5.1" valid_path
+  Goto guard_launch_failed
+  StrCmp $0 "1" 0 guard_launch_failed
 invalid_path:
   StrCpy $ChildResult "invalid-install-location"
   Goto path_result
@@ -424,17 +426,19 @@ Function un.ValidateProgramPath
   IfFileExists "$PLUGINSDIR\cree-path-check.ps1" 0 guard_launch_failed
   Delete "$PLUGINSDIR\cree-path-report.txt"
   ClearErrors
-  ExecWait '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\cree-path-check.ps1" -Target "$INSTDIR" -Mode "$PathMode" -Report "$PLUGINSDIR\cree-path-report.txt"' $0
+  ExecWait '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\cree-path-check.ps1" -Target "$INSTDIR" -Mode "$PathMode" -Report "$PLUGINSDIR\cree-path-report.txt"' $0
   IfErrors guard_launch_failed
   IfFileExists "$PLUGINSDIR\cree-path-report.txt" 0 guard_launch_failed
-  StrCmp $0 "0" valid_path
-  StrCmp $0 "1" 0 guard_launch_failed
   ClearErrors
   FileOpen $1 "$PLUGINSDIR\cree-path-report.txt" r
-  IfErrors invalid_path
+  IfErrors guard_launch_failed
   FileRead $1 $2
   FileClose $1
   DetailPrint "Path validation: $2"
+  StrCmp $0 "0" 0 +3
+  StrCmp $2 "OK: $PathMode; host=x64; PS=5.1" valid_path
+  Goto guard_launch_failed
+  StrCmp $0 "1" 0 guard_launch_failed
 invalid_path:
   StrCpy $ChildResult "invalid-install-location"
   Goto path_result
