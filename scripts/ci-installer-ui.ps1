@@ -332,7 +332,7 @@ function Run-HeaderProbe {
   # before the costly native build. The probe contains no product payload.
   $output=Join-Path $root 'weasel/output'
   $source=Get-Content -LiteralPath (Join-Path $output 'install-cree.nsi') -Raw -Encoding UTF8
-  $defs=[regex]::Matches($source,'(?m)^(?:!define MUI_(?:HEADERIMAGE(?:_RIGHT|_BITMAP|_BITMAP_STRETCH)?|BGCOLOR|TEXTCOLOR)(?:\s+[^\r\n]+)?|SetFont [^\r\n]+|ManifestDPIAware [^\r\n]+)\r?$') | ForEach-Object {$_.Value.TrimEnd()}
+  $defs=[regex]::Matches($source,'(?m)^(?:!define MUI_(?:HEADERIMAGE(?:_RIGHT|_BITMAP|_BITMAP_STRETCH)?|BGCOLOR|TEXTCOLOR)(?:[ \t]+[^\r\n]+)?|SetFont [^\r\n]+|ManifestDPIAware [^\r\n]+)\r?$') | ForEach-Object {$_.Value.TrimEnd()}
   if($defs.Count -ne 8){throw "Unexpected production header declarations: $($defs.Count)"}
   $script:exe=Join-Path $env:RUNNER_TEMP 'Cree-Header-Probe.exe'
   $probe=Join-Path $output 'ci-header-probe.nsi'
