@@ -529,8 +529,10 @@ upgrade_user_dir:
 upgrade_confirm:
   StrCpy $PathMode "Installed"
   Call ValidateProgramPath
-  StrCmp $ChildResult "0" 0 existing
-  Goto allowed
+  StrCmp $ChildResult "0" allowed
+  StrCmp $ChildResult "path-validator-execution-failed" 0 existing
+  SetErrorLevel 21
+  Quit
 existing:
   SetErrorLevel 2
   IfSilent +2

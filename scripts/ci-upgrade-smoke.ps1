@@ -150,6 +150,9 @@ if($LASTEXITCODE -ne 0){throw 'Old IPC stress failed'}
 if($LASTEXITCODE -ne 0){throw 'Old candidate quality probe failed'}
 & $bench --learn-mor
 if($LASTEXITCODE -ne 0){throw 'Old profile candidate training failed'}
+# Expose any real installed-tree policy rejection before invoking NSIS.
+& "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'validate-install-path.ps1') -Target $dir -Mode Installed
+if($LASTEXITCODE -ne 0){throw 'Installed-directory safety validation rejected real V0.20 tree; see preceding reason'}
 Run (Join-Path $root 'upgrade-new/Cree-IME-V0.21-Setup.exe')
 if((Get-ItemProperty $key).DisplayVersion -ne 'V0.21'){throw 'Upgrade version mismatch'}
 Assert-ProtectedModel

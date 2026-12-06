@@ -10,6 +10,7 @@ $source=Join-Path $root 'weasel/output/install-cree.nsi'
 $probe=Join-Path (Split-Path $source) 'ci-path-guard-probe.nsi'
 $exe=Join-Path $env:RUNNER_TEMP 'cree-path-guard-probe.exe'
 $seen=Join-Path $env:RUNNER_TEMP 'cree-path-guard-seen.txt'
+$report=Join-Path $log 'validator-report.txt'
 $nsis=Join-Path ${env:ProgramFiles(x86)} 'NSIS/Bin/makensis.exe'
 try{
   if(!(Test-Path -LiteralPath $nsis)){throw 'NSIS not installed on runner'}
@@ -55,6 +56,9 @@ probe_failed:
   Quit
 SectionEnd
 '@
+  # Capture the private validator result before the probe exits, only in CI.
+  $capture='  CopyFiles /SILENT "$PLUGINSDIR\cree-path-report.txt" "{0}"' -f $report
+  $section=$section.Replace('  Call ValidateProgramPath',('  Call ValidateProgramPath'+[Environment]::NewLine+$capture))
   $content=@($head,('OutFile "{0}"' -f $exe),$guard,$init,$section,$tail.Replace('__SEEN__',$seen)) -join [Environment]::NewLine
   Set-Content -LiteralPath $probe -Value $content -Encoding utf8BOM
   & $nsis $probe
@@ -66,7 +70,7 @@ SectionEnd
     & "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'validate-install-path.ps1') -Target $target -Mode Fresh
     $want=if($expected -eq 0){0}else{1}
     if($LASTEXITCODE -ne $want){throw "Direct path policy returned $LASTEXITCODE; expected $want"}
-    Remove-Item -LiteralPath $seen -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $seen,$report -ErrorAction SilentlyContinue
     $psi=[System.Diagnostics.ProcessStartInfo]::new()
     $psi.FileName=$exe
     $psi.Arguments=$arguments
@@ -74,6 +78,7 @@ SectionEnd
     $p=[System.Diagnostics.Process]::Start($psi)
     try{
       if(!$p.WaitForExit(180000)){$p.Kill($true);throw "Probe timeout: $label"}
+      if(Test-Path -LiteralPath $report){Get-Content -LiteralPath $report|Out-Host}
       if($p.ExitCode -ne $expected){throw "NSIS $label returned $($p.ExitCode), expected $expected (20=policy, 21=execution, 22=evidence)"}
     }finally{$p.Dispose()}
     if($expected -eq 0){
