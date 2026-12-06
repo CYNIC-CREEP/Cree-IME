@@ -167,8 +167,8 @@ public static class CreeWindow {
 }
 '@
 [CreeWindow]::Init()
-$exe=Join-Path $root 'smoke-input/Cree-IME-V0.22-Setup.exe'
-$old=Join-Path $root 'upgrade-old/Cree-IME-V0.21-Setup.exe'
+$exe=Join-Path $root 'smoke-input/Cree-IME-V0.23-Setup.exe'
+$old=Join-Path $root 'upgrade-old/Cree-IME-V0.22-Setup.exe'
 $dir=Join-Path $env:ProgramFiles 'Cree IME'
 $meta=@()
 $uninstallKey='SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\CreeIME'
@@ -209,7 +209,7 @@ function Assert-Version([string]$expected){
   Write-Host "Verified installed version $version"
 }
 function Run-ActualUninstaller {
-  Assert-Version 'V0.22'
+  Assert-Version 'V0.23'
   $data=Join-Path $env:APPDATA 'CreeIME'
   $marker=Join-Path $data 'ci-ui-user-data-preservation.txt'
   if(!(Test-Path -LiteralPath $data -PathType Container)){throw 'Expected deployed user data'}
@@ -284,7 +284,7 @@ function RunSilent([string]$file){
 function RunInteractive([bool]$upgrade){
   $p=Start-Process -FilePath $exe -PassThru
   $prefix=if($upgrade){'upgrade'}else{'fresh'}
-  $pattern=if($upgrade){'从 V0\.21 更新至 V0\.22'}else{'安装 Cree IME V0\.22 Beta'}
+  $pattern=if($upgrade){'从 V0\.22 更新至 V0\.22'}else{'安装 Cree IME V0\.23 Beta'}
   $h=FindPage $pattern
   SavePage $h ($prefix+'-welcome')
   [CreeWindow]::Click($h,1)
@@ -325,7 +325,7 @@ function RunInteractive([bool]$upgrade){
   }while((Get-Date) -lt $until)
   if(!$finished -or $seen.Count -lt 1){throw 'Missing actual progress or finish screenshot'}
   if(!$p.WaitForExit(60000) -or $p.ExitCode -ne 0){throw 'Interactive installation did not finish successfully'}
-  Assert-Version 'V0.22'
+  Assert-Version 'V0.23'
 }
 function Run-HeaderProbe {
   # Render the same MUI2 header/bitmap/font in a real NSIS license page,
@@ -380,20 +380,20 @@ try{
     Write-Host ("Refusal dialog controls:"+[CreeWindow]::DescribeButtons($h))
     [CreeWindow]::Confirm($h)
     if(!$p.WaitForExit(60000) -or $p.ExitCode -ne 2){throw 'Duplicate refusal did not return expected error'}
-    Assert-Version 'V0.22'
+    Assert-Version 'V0.23'
     Run-ActualUninstaller
     Write-Host 'PASS: actual fresh welcome, license, observed progress, finish, duplicate refusal and uninstall'
   }else{
     RunSilent $old
-    Assert-Version 'V0.21'
+    Assert-Version 'V0.22'
     $data=Join-Path $env:APPDATA 'CreeIME'
     $marker=Join-Path $data 'ci-ui-upgrade-marker.txt'
-    Set-Content -LiteralPath $marker -Value 'preserve V0.21 user data through upgrade'
+    Set-Content -LiteralPath $marker -Value 'preserve V0.22 user data through upgrade'
     $hash=(Get-FileHash -LiteralPath $marker -Algorithm SHA256).Hash
     RunInteractive $true
-    if(!(Test-Path -LiteralPath $marker -PathType Leaf) -or (Get-FileHash -LiteralPath $marker -Algorithm SHA256).Hash -ne $hash){throw 'Upgrade did not preserve V0.21 user marker'}
+    if(!(Test-Path -LiteralPath $marker -PathType Leaf) -or (Get-FileHash -LiteralPath $marker -Algorithm SHA256).Hash -ne $hash){throw 'Upgrade did not preserve V0.22 user marker'}
     Run-ActualUninstaller
-    if(!(Test-Path -LiteralPath $marker -PathType Leaf) -or (Get-FileHash -LiteralPath $marker -Algorithm SHA256).Hash -ne $hash){throw 'Uninstall did not preserve V0.21 user marker'}
+    if(!(Test-Path -LiteralPath $marker -PathType Leaf) -or (Get-FileHash -LiteralPath $marker -Algorithm SHA256).Hash -ne $hash){throw 'Uninstall did not preserve V0.22 user marker'}
     Write-Host 'PASS: actual upgrade welcome, observed progress, finish, user data preservation and uninstall'
   }
 }finally{
