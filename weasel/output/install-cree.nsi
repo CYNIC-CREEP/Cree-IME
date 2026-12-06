@@ -37,6 +37,8 @@ Var LayoutPage
 Var LayoutTitle
 Var LayoutText
 Var LayoutFont
+Var InstallParent
+Var PathMode
 ManifestDPIAware true
 !define MUI_ABORTWARNING
 BrandingText "Cree IME"
@@ -59,6 +61,10 @@ ShowInstDetails hide
 !insertmacro MUI_PAGE_WELCOME
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipLicenseOnUpgrade
 !insertmacro MUI_PAGE_LICENSE "..\LICENSE.txt"
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipDirectoryOnUpgrade
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW ShowDirectory
+!define MUI_PAGE_CUSTOMFUNCTION_LEAVE ValidateChosenDirectory
+!insertmacro MUI_PAGE_DIRECTORY
 !define MUI_PAGE_CUSTOMFUNCTION_SHOW ShowProgress
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_PAGE_CUSTOMFUNCTION_SHOW LayoutFinish
@@ -230,6 +236,75 @@ Function SkipLicenseOnUpgrade
 show_license:
 FunctionEnd
 
+Function SkipDirectoryOnUpgrade
+  StrCmp $UpgradeFrom "" directory_show
+  Abort
+directory_show:
+FunctionEnd
+
+Function ShowDirectory
+  !insertmacro MUI_HEADER_TEXT "选择安装目录" "请选择受保护的本地程序文件夹中的新目录"
+FunctionEnd
+
+Function ValidateChosenDirectory
+  StrCpy $PathMode "Fresh"
+  Call ValidateProgramPath
+  StrCmp $ChildResult "0" chosen_ok
+  MessageBox MB_OK|MB_ICONSTOP "请选择本地固定 NTFS 磁盘上受保护程序文件夹内的新目录。不能使用系统目录、用户目录、现有文件夹或链接目录。"
+  Abort
+chosen_ok:
+FunctionEnd
+
+Function ValidateProgramPath
+  Push $0
+  Push $1
+  Push $2
+  ClearErrors
+  ${StrStr} $1 $INSTDIR '$\"'
+  StrCmp $1 "" 0 invalid_path
+  InitPluginsDir
+  File /oname=$PLUGINSDIR\cree-path-check.ps1 "..\..\scripts\validate-install-path.ps1"
+  IfErrors invalid_path
+  nsExec::ExecToStack /TIMEOUT=120000 '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\cree-path-check.ps1" -Target "$INSTDIR" -Mode "$PathMode"'
+  Pop $0
+  Pop $2
+  StrCmp $0 "0" valid_path
+invalid_path:
+  StrCpy $ChildResult "invalid-install-location"
+  Goto path_result
+valid_path:
+  StrCpy $ChildResult "0"
+path_result:
+  Pop $2
+  Pop $1
+  Pop $0
+FunctionEnd
+
+Function un.ValidateProgramPath
+  Push $0
+  Push $1
+  Push $2
+  ClearErrors
+  ${UnStrStr} $1 $INSTDIR '$\"'
+  StrCmp $1 "" 0 invalid_path
+  InitPluginsDir
+  File /oname=$PLUGINSDIR\cree-path-check.ps1 "..\..\scripts\validate-install-path.ps1"
+  IfErrors invalid_path
+  nsExec::ExecToStack /TIMEOUT=120000 '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\cree-path-check.ps1" -Target "$INSTDIR" -Mode "$PathMode"'
+  Pop $0
+  Pop $2
+  StrCmp $0 "0" valid_path
+invalid_path:
+  StrCpy $ChildResult "invalid-install-location"
+  Goto path_result
+valid_path:
+  StrCpy $ChildResult "0"
+path_result:
+  Pop $2
+  Pop $1
+  Pop $0
+FunctionEnd
+
 Function .onInit
   ; Beta: ordinary double-click installation, with the same isolation checks.
   ${IfNot} ${IsNativeAMD64}
@@ -238,7 +313,7 @@ Function .onInit
   ${IfNot} ${AtLeastWin10}
     Goto incompatible
   ${EndIf}
-  StrCpy $INSTDIR "$PROGRAMFILES64\Cree IME"
+  ; InstallDir supplies the default; first-install directory selection may override it.
   StrCpy $UpgradeFrom ""
   StrCpy $InPlace "0"
   StrCpy $UpgradeGuard "0"
@@ -287,16 +362,26 @@ incompatible:
 upgrade_check:
   StrCpy $UpgradeFrom $R0
   ReadRegStr $R1 HKLM "${UNINSTALLKEY}" "InstallLocation"
-  StrCmp $R1 "$INSTDIR" 0 existing
+  StrCmp $R1 "" existing
+  StrCpy $INSTDIR $R1
   IfFileExists "$INSTDIR\uninstall.exe" 0 existing
   IfFileExists "$INSTDIR\CreeIMESetup.exe" 0 existing
   SetRegView 32
   ReadRegStr $R1 HKLM "${PRODUCTKEY}" "WeaselRoot"
   StrCmp $R1 "$INSTDIR" 0 existing
+  SetRegView 64
+  ReadRegStr $R1 HKLM "${PRODUCTKEY}" "WeaselRoot"
+  StrCmp $R1 "" upgrade_user_dir
+  StrCmp $R1 "$INSTDIR" 0 existing
+upgrade_user_dir:
+  SetRegView 32
   ReadRegStr $R1 HKCU "${PRODUCTKEY}" "RimeUserDir"
   StrCmp $R1 "" upgrade_confirm
   StrCmp $R1 "$APPDATA\CreeIME" upgrade_confirm existing
 upgrade_confirm:
+  StrCpy $PathMode "Installed"
+  Call ValidateProgramPath
+  StrCmp $ChildResult "0" 0 existing
   Goto allowed
 existing:
   SetErrorLevel 2
@@ -314,6 +399,17 @@ fresh_copy:
 FunctionEnd
 
 Section "Cree IME"
+  StrCmp $UpgradeFrom "" check_fresh_path
+  StrCpy $PathMode "Installed"
+  Goto validate_before_install
+check_fresh_path:
+  StrCpy $PathMode "Fresh"
+validate_before_install:
+  Call ValidateProgramPath
+  StrCmp $ChildResult "0" +3
+  SetErrorLevel 20
+  Quit
+  ${GetParent} "$INSTDIR" $InstallParent
   StrCmp $UpgradeFrom "" install_new
   StrCpy $InstallStage "upgrade-stop-and-backup"
   !insertmacro CreeStage "正在更新" "备份用户数据并检查旧版本"
@@ -460,7 +556,7 @@ install_new:
   StrCmp $InPlace "1" 0 extract_payload
   ClearErrors
   StrCpy $R0 "reserve-staging-path"
-  GetTempFileName $StageDir "$PROGRAMFILES64"
+  GetTempFileName $StageDir "$InstallParent"
   IfErrors failed
   StrCmp $StageDir "" failed
   ClearErrors
@@ -571,7 +667,7 @@ extract_payload:
   IfErrors failed
   StrCpy $R0 "reserve-previous-path"
   ClearErrors
-  GetTempFileName $PreviousDir "$PROGRAMFILES64"
+  GetTempFileName $PreviousDir "$InstallParent"
   IfErrors failed
   StrCmp $PreviousDir "" failed
   ClearErrors
@@ -774,15 +870,20 @@ done:
 SectionEnd
 
 Function un.onInit
-  ; Validate the caller-supplied path against the fixed product path and ARP.
-  ; Do not normalize an unrelated path into an authorized uninstall.
+  ; Validate registered identity and actual directory before launching elevated components.
   SetRegView 64
-  StrCmp $INSTDIR "$PROGRAMFILES64\Cree IME" 0 wrong_path
   ClearErrors
   ReadRegStr $R0 HKLM "${UNINSTALLKEY}" "InstallLocation"
   IfErrors wrong_path
   StrCmp $R0 $INSTDIR 0 wrong_path
   IfFileExists "$INSTDIR\CreeIMESetup.exe" 0 wrong_path
+  SetRegView 32
+  ReadRegStr $R0 HKLM "${PRODUCTKEY}" "WeaselRoot"
+  StrCmp $R0 $INSTDIR 0 wrong_path
+  StrCpy $PathMode "Installed"
+  Call un.ValidateProgramPath
+  StrCmp $ChildResult "0" 0 wrong_path
+  SetRegView 64
   Return
 wrong_path:
   IfSilent +2
@@ -819,6 +920,10 @@ skip_default_restore:
   ExecWait '"$INSTDIR\CreeIMESetup.exe" /u' $R0
   IfErrors native_failed
   StrCmp $R0 "0" 0 native_failed
+  ; Delete only installer-owned shared data. A modified or unknown file is preserved.
+  StrCpy $PathMode "Clean"
+  Call un.ValidateProgramPath
+  StrCmp $ChildResult "0" 0 cleanup_failed
   SetRegView 64
   DeleteRegValue HKLM "${RUNKEY}" "CreeIMEServer"
   SetRegView 32
@@ -827,9 +932,33 @@ skip_default_restore:
   DeleteRegKey HKLM "${PRODUCTKEY}"
   SetShellVarContext all
   Delete "$DESKTOP\Cree IME.lnk"
-  RMDir /r "$SMPROGRAMS\Cree IME"
+  Delete "$SMPROGRAMS\Cree IME\Cree IME.lnk"
+  Delete "$SMPROGRAMS\Cree IME\Settings.lnk"
+  Delete "$SMPROGRAMS\Cree IME\Classic Settings.lnk"
+  Delete "$SMPROGRAMS\Cree IME\Deploy.lnk"
+  Delete "$SMPROGRAMS\Cree IME\Dictionary.lnk"
+  Delete "$SMPROGRAMS\Cree IME\Uninstall.lnk"
+  RMDir "$SMPROGRAMS\Cree IME"
   SetOutPath "$TEMP"
-  RMDir /r /REBOOTOK "$INSTDIR"
+  Delete /REBOOTOK "$INSTDIR\LICENSE.txt"
+  Delete /REBOOTOK "$INSTDIR\LICENSE-librime.txt"
+  Delete /REBOOTOK "$INSTDIR\README.txt"
+  Delete /REBOOTOK "$INSTDIR\weasel.dll"
+  Delete /REBOOTOK "$INSTDIR\weaselx64.dll"
+  Delete /REBOOTOK "$INSTDIR\weasel.ime"
+  Delete /REBOOTOK "$INSTDIR\weaselx64.ime"
+  Delete /REBOOTOK "$INSTDIR\CreeIMESetup.exe"
+  Delete /REBOOTOK "$INSTDIR\CreeIMEServer.exe"
+  Delete /REBOOTOK "$INSTDIR\CreeIMEDeployer.exe"
+  Delete /REBOOTOK "$INSTDIR\CreeIMESettings.exe"
+  Delete /REBOOTOK "$INSTDIR\CreeBrand-v005.ico"
+  Delete /REBOOTOK "$INSTDIR\rime.dll"
+  Delete /REBOOTOK "$INSTDIR\WinSparkle.dll"
+  Delete /REBOOTOK "$INSTDIR\start_service.bat"
+  Delete /REBOOTOK "$INSTDIR\stop_service.bat"
+  Delete /REBOOTOK "$INSTDIR\cree-install-stage.log"
+  Delete /REBOOTOK "$INSTDIR\uninstall.exe"
+  RMDir /REBOOTOK "$INSTDIR"
   ; Preserve %APPDATA%\CreeIME and HKCU preferences.
   SetRegView 64
   ClearErrors

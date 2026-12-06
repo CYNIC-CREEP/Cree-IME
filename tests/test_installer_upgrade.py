@@ -24,6 +24,14 @@ class Installer(unittest.TestCase):
     self.assertIn('CopyFiles /SILENT "$PLUGINSDIR\\cree-old-data\\custom_phrase.dict.yaml" "$StageDir\\cree-upgrade-baseline"',N)
     self.assertIn('StrCpy $R0 "activate-staged-program-directory; old-directory-restored"',N)
     self.assertIn('StrCpy $R0 "activate-staged-program-directory; restore-failed"',N)
+ def test_custom_path_guards(self):
+    self.assertIn('!insertmacro MUI_PAGE_DIRECTORY',N)
+    self.assertIn('Function SkipDirectoryOnUpgrade',N)
+    self.assertIn('StrCpy $INSTDIR $R1',N)
+    self.assertIn('GetTempFileName $StageDir "$InstallParent"',N)
+    self.assertIn('GetTempFileName $PreviousDir "$InstallParent"',N)
+    self.assertIn('Call un.ValidateProgramPath',N)
+    self.assertNotIn('RMDir /r /REBOOTOK "$INSTDIR"',N)
  def test_native_gate(self):
     self.assertLess(N.index('program_ready:'),N.index('CreeIMESetup.exe" /upgrade'))
     self.assertLess(N.index('CreeIMESetup.exe" /upgrade'),N.index('CreeIMESetup.exe" /check-upgrade'))

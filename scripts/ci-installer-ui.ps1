@@ -247,6 +247,9 @@ function RunInteractive([bool]$upgrade){
     $h=FindPage '许可证|许可协议|License Agreement'
     SavePage $h 'fresh-license'
     [CreeWindow]::Click($h,1)
+    $h=FindPage '选择安装目录|安装位置|Choose Install Location'
+    SavePage $h 'fresh-directory'
+    [CreeWindow]::Click($h,1)
   }
   $seen=@{}
   $until=(Get-Date).AddMinutes(8)
