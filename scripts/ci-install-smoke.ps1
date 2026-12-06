@@ -18,7 +18,12 @@ function Assert-True([bool]$ok,[string]$message) {
   Write-Host "PASS: $message"
 }
 function Invoke-Checked([string]$path,[string[]]$arguments,[int]$seconds,[int]$expected=0) {
-  $p = Start-Process -FilePath $path -ArgumentList $arguments -PassThru
+  # NSIS /D must be last and unquoted, even if the directory contains spaces.
+  $psi=[System.Diagnostics.ProcessStartInfo]::new()
+  $psi.FileName=$path
+  $psi.Arguments=$arguments -join ' '
+  $psi.UseShellExecute=$false
+  $p=[System.Diagnostics.Process]::Start($psi)
   if (!$p.WaitForExit($seconds*1000)) {
     & taskkill.exe /PID $p.Id /T /F | Out-Host
     throw "Timeout: $path"

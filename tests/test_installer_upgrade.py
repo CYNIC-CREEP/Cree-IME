@@ -32,6 +32,15 @@ class Installer(unittest.TestCase):
     self.assertIn('GetTempFileName $PreviousDir "$InstallParent"',N)
     self.assertIn('Call un.ValidateProgramPath',N)
     self.assertNotIn('RMDir /r /REBOOTOK "$INSTDIR"',N)
+ def test_silent_path_guard(self):
+    for name in ('ValidateProgramPath','un.ValidateProgramPath'):
+      guard=N.split('Function '+name+'\n',1)[1].split('FunctionEnd',1)[0]
+      self.assertIn('SetOutPath "$PLUGINSDIR"',guard)
+      self.assertIn('ExecWait',guard)
+      self.assertNotIn('nsExec::ExecToStack',guard)
+      self.assertIn('path-validator-execution-failed',guard)
+      self.assertIn('cree-path-report.txt',guard)
+    self.assertIn('SetErrorLevel 21',N)
  def test_native_gate(self):
     self.assertLess(N.index('program_ready:'),N.index('CreeIMESetup.exe" /upgrade'))
     self.assertLess(N.index('CreeIMESetup.exe" /upgrade'),N.index('CreeIMESetup.exe" /check-upgrade'))

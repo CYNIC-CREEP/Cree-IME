@@ -51,3 +51,6 @@ First install uses MUI directory page; upgrade reads registered InstallLocation 
 
 ## Preflight review fixes
 Version metadata, installer, artifacts and upgrade baseline now target V0.21 / verified V0.20 run 47592665811. The review branch runs only portable preflight; the native job is restricted to v0.21-beta. Existing v020 rank/sequence module identities remain deliberate for compatibility. Added a custom Unicode/space install-path smoke matrix and unrelated-file preservation assertion. Pending composing Show requests are retried after a valid caret frame; explicit Hide cancels them. The original earlier status paragraphs describe historical drafts, not current runtime validation. Windows build and all runtime gates remain required.
+
+## Silent installer correction
+Run 47605198023 passed native and both UI scenarios but three silent installation jobs returned 20 before extraction. The exact rejected condition was not recorded by the original installer. Explicit private working directory, checked script extraction, synchronous execution and private result report now apply to install and uninstall, with distinct execution failure 21. A real Windows NSIS probe executes the production guard before the costly native job and checks default/custom paths and rejection cases. No ACL rules or existing smoke gates have been relaxed.

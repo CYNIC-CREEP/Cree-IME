@@ -370,21 +370,41 @@ Function ValidateProgramPath
   ${StrStr} $1 $INSTDIR '$\"'
   StrCmp $1 "" 0 invalid_path
   InitPluginsDir
-  File /oname=$PLUGINSDIR\cree-path-check.ps1 "..\..\scripts\validate-install-path.ps1"
-  IfErrors invalid_path
-  nsExec::ExecToStack /TIMEOUT=120000 '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\cree-path-check.ps1" -Target "$INSTDIR" -Mode "$PathMode"'
-  Pop $0
-  Pop $2
+  ClearErrors
+  SetOutPath "$PLUGINSDIR"
+  IfErrors guard_launch_failed
+  SetOverwrite on
+  File /oname=cree-path-check.ps1 "..\..\scripts\validate-install-path.ps1"
+  IfErrors guard_launch_failed
+  IfFileExists "$PLUGINSDIR\cree-path-check.ps1" 0 guard_launch_failed
+  Delete "$PLUGINSDIR\cree-path-report.txt"
+  ClearErrors
+  ExecWait '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\cree-path-check.ps1" -Target "$INSTDIR" -Mode "$PathMode" -Report "$PLUGINSDIR\cree-path-report.txt"' $0
+  IfErrors guard_launch_failed
+  IfFileExists "$PLUGINSDIR\cree-path-report.txt" 0 guard_launch_failed
   StrCmp $0 "0" valid_path
+  StrCmp $0 "1" 0 guard_launch_failed
+  ClearErrors
+  FileOpen $1 "$PLUGINSDIR\cree-path-report.txt" r
+  IfErrors invalid_path
+  FileRead $1 $2
+  FileClose $1
+  DetailPrint "Path validation: $2"
 invalid_path:
   StrCpy $ChildResult "invalid-install-location"
+  Goto path_result
+guard_launch_failed:
+  StrCpy $ChildResult "path-validator-execution-failed"
+  DetailPrint "Could not execute or extract the installation path validator"
   Goto path_result
 valid_path:
   StrCpy $ChildResult "0"
 path_result:
+  SetOutPath "$TEMP"
   Pop $2
   Pop $1
   Pop $0
+  ClearErrors
 FunctionEnd
 
 Function un.ValidateProgramPath
@@ -395,21 +415,41 @@ Function un.ValidateProgramPath
   ${UnStrStr} $1 $INSTDIR '$\"'
   StrCmp $1 "" 0 invalid_path
   InitPluginsDir
-  File /oname=$PLUGINSDIR\cree-path-check.ps1 "..\..\scripts\validate-install-path.ps1"
-  IfErrors invalid_path
-  nsExec::ExecToStack /TIMEOUT=120000 '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\cree-path-check.ps1" -Target "$INSTDIR" -Mode "$PathMode"'
-  Pop $0
-  Pop $2
+  ClearErrors
+  SetOutPath "$PLUGINSDIR"
+  IfErrors guard_launch_failed
+  SetOverwrite on
+  File /oname=cree-path-check.ps1 "..\..\scripts\validate-install-path.ps1"
+  IfErrors guard_launch_failed
+  IfFileExists "$PLUGINSDIR\cree-path-check.ps1" 0 guard_launch_failed
+  Delete "$PLUGINSDIR\cree-path-report.txt"
+  ClearErrors
+  ExecWait '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\cree-path-check.ps1" -Target "$INSTDIR" -Mode "$PathMode" -Report "$PLUGINSDIR\cree-path-report.txt"' $0
+  IfErrors guard_launch_failed
+  IfFileExists "$PLUGINSDIR\cree-path-report.txt" 0 guard_launch_failed
   StrCmp $0 "0" valid_path
+  StrCmp $0 "1" 0 guard_launch_failed
+  ClearErrors
+  FileOpen $1 "$PLUGINSDIR\cree-path-report.txt" r
+  IfErrors invalid_path
+  FileRead $1 $2
+  FileClose $1
+  DetailPrint "Path validation: $2"
 invalid_path:
   StrCpy $ChildResult "invalid-install-location"
+  Goto path_result
+guard_launch_failed:
+  StrCpy $ChildResult "path-validator-execution-failed"
+  DetailPrint "Could not execute or extract the installation path validator"
   Goto path_result
 valid_path:
   StrCpy $ChildResult "0"
 path_result:
+  SetOutPath "$TEMP"
   Pop $2
   Pop $1
   Pop $0
+  ClearErrors
 FunctionEnd
 
 Function .onInit
@@ -520,9 +560,13 @@ check_fresh_path:
   StrCpy $PathMode "Fresh"
 validate_before_install:
   Call ValidateProgramPath
-  StrCmp $ChildResult "0" +3
+  StrCmp $ChildResult "0" path_validated
+  StrCmp $ChildResult "path-validator-execution-failed" 0 +3
+  SetErrorLevel 21
+  Quit
   SetErrorLevel 20
   Quit
+path_validated:
   ${GetParent} "$INSTDIR" $InstallParent
   StrCmp $UpgradeFrom "" install_new
   StrCpy $InstallStage "upgrade-stop-and-backup"

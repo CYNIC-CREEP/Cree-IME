@@ -86,9 +86,26 @@ jobs:
         run: |
           rustc --edition=2021 --test settings/src-tauri/src/scel.rs -o /tmp/cree-scel-test
           /tmp/cree-scel-test
+  installer-path-preflight:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Execute production NSIS path guard in actual silent processes
+        shell: pwsh
+        run: ./scripts/ci-path-guard.ps1
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: cree-v021-path-guard-diagnostics
+          path: path-guard-diagnostics/
+          if-no-files-found: warn
+          retention-days: 7
   native:
     if: github.ref == 'refs/heads/v0.21-beta'
-    needs: preflight
+    needs: [preflight, installer-path-preflight]
     environment: ${{ inputs.sign && 'release-signing' || 'beta-build' }}
     permissions:
       contents: read

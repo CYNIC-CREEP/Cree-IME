@@ -1,7 +1,12 @@
 # The installer extracts this guard into its private plugin directory.
 param([Parameter(Mandatory=$true)][string]$Target,
-      [Parameter(Mandatory=$true)][ValidateSet('Fresh','Installed','Clean')][string]$Mode)
+      [Parameter(Mandatory=$true)][ValidateSet('Fresh','Installed','Clean')][string]$Mode,
+      [string]$Report)
 $ErrorActionPreference='Stop'
+# Report is only supplied by NSIS in its private plugin directory.
+function Write-Result([string]$message){
+    if($Report){[IO.File]::WriteAllText($Report,$message,[Text.Encoding]::ASCII)}
+}
 try {
     if($Target.Length -gt 180 -or $Target -notmatch '^[A-Za-z]:\\[^\\].+' -or
        $Target.Substring(2) -match '[:*?"<>|\x00-\x1f]' -or $Target.EndsWith('\')){throw 'Invalid local program path'}
@@ -49,6 +54,7 @@ try {
     }
     if($Mode -eq 'Fresh'){
         if(Test-Path -LiteralPath $full){throw 'Choose a new, unused program directory'}
+        Write-Result 'OK: Fresh'
         exit 0
     }
     Assert-SafeItem $full
@@ -68,7 +74,7 @@ try {
     foreach($name in @('CreeIMESetup.exe','CreeIMEServer.exe','uninstall.exe')){
         if(!(Test-Path -LiteralPath (Join-Path $full $name) -PathType Leaf)){throw "Missing program identity file: $name"}
     }
-    if($Mode -ne 'Clean'){exit 0}
+    if($Mode -ne 'Clean'){Write-Result 'OK: Installed';exit 0}
     # Only delete manifest-owned unchanged shared assets. Unknown/modified files stay.
     $data=Join-Path $full 'data'
     $manifest=Join-Path $data 'cree-manifest.json'
@@ -94,8 +100,11 @@ try {
             [IO.Directory]::Delete($dir,$false)
         }
     }
+    Write-Result 'OK: Clean'
     exit 0
 }catch{
-    Write-Output $_.Exception.Message
+    $message=$_.Exception.Message
+    Write-Output $message
+    try{Write-Result $message}catch{exit 2}
     exit 1
 }
