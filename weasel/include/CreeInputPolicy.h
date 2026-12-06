@@ -47,3 +47,8 @@ struct CreeCandidateVisibility {
   void located(){position=true;}
   bool visible() const{return requested&&position;}
 };
+
+// A failed monitor query must not reset an already established scale to 96.
+inline unsigned CreeStableDpi(unsigned previous,unsigned queried,bool valid){
+  return valid&&queried ? queried : (previous?previous:96);
+}

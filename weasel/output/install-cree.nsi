@@ -8,15 +8,15 @@
 !include "StrFunc.nsh"
 ${UnStrStr}
 ${StrStr}
-Name "Cree IME V0.19 Beta"
-OutFile "archives\Cree-IME-V0.19-Setup.exe"
+Name "Cree IME V0.20 Beta"
+OutFile "archives\Cree-IME-V0.20-Setup.exe"
 InstallDir "$PROGRAMFILES64\Cree IME"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
-VIProductVersion "0.0.19.0"
+VIProductVersion "0.0.20.0"
 VIAddVersionKey "ProductName" "Cree IME"
-VIAddVersionKey "FileVersion" "0.0.19.0"
-VIAddVersionKey "FileDescription" "Cree IME V0.19 Beta installer"
+VIAddVersionKey "FileVersion" "0.0.20.0"
+VIAddVersionKey "FileDescription" "Cree IME V0.20 Beta installer"
 !define MUI_ICON "..\resource\weasel.ico"
 !define PRODUCTKEY "Software\CreeIME\InputMethod"
 !define UNINSTALLKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\CreeIME"
@@ -33,6 +33,10 @@ Var LogDir
 Var WelcomeMessage
 Var FinishMessage
 Var ProgressHandle
+Var LayoutPage
+Var LayoutTitle
+Var LayoutText
+Var LayoutFont
 ManifestDPIAware true
 !define MUI_ABORTWARNING
 BrandingText "Cree IME"
@@ -44,22 +48,100 @@ BrandingText "Cree IME"
 !define MUI_WELCOMEFINISHPAGE_BITMAP "cree-finish.bmp"
 SetFont "Microsoft YaHei UI" 9
 !define MUI_WELCOMEPAGE_TITLE_3LINES
-!define MUI_WELCOMEPAGE_TITLE "$\r$\nCree IME"
+!define MUI_WELCOMEPAGE_TITLE "Cree IME"
 !define MUI_WELCOMEPAGE_TEXT "$WelcomeMessage"
 !define MUI_FINISHPAGE_TITLE_3LINES
-!define MUI_FINISHPAGE_TITLE "$\r$\nCree IME 已就绪"
+!define MUI_FINISHPAGE_TITLE "Cree IME 已就绪"
 !define MUI_FINISHPAGE_TEXT "$FinishMessage"
 !define MUI_INSTFILESPAGE_PROGRESSBAR smooth
 ShowInstDetails hide
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW LayoutWelcome
 !insertmacro MUI_PAGE_WELCOME
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipLicenseOnUpgrade
 !insertmacro MUI_PAGE_LICENSE "..\LICENSE.txt"
 !define MUI_PAGE_CUSTOMFUNCTION_SHOW ShowProgress
 !insertmacro MUI_PAGE_INSTFILES
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW LayoutFinish
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "SimpChinese"
+
+Function LayoutWelcome
+  StrCpy $LayoutPage $mui.WelcomePage
+  StrCpy $LayoutTitle $mui.WelcomePage.Title
+  StrCpy $LayoutText $mui.WelcomePage.Text
+  Call LayoutBrandPage
+FunctionEnd
+
+Function LayoutFinish
+  StrCpy $LayoutPage $mui.FinishPage
+  StrCpy $LayoutTitle $mui.FinishPage.Title
+  StrCpy $LayoutText $mui.FinishPage.Text
+  Call LayoutBrandPage
+FunctionEnd
+
+; Native MUI2 controls retain their own common white background.
+; Relative coordinates use the actual dialog client size at its current DPI.
+Function LayoutBrandPage
+  Push $0
+  Push $1
+  Push $2
+  Push $3
+  Push $4
+  Push $5
+  Push $6
+  Push $7
+  Push $8
+  Push $9
+  StrCpy $0 $LayoutPage
+  StrCpy $1 $LayoutTitle
+  StrCpy $2 $LayoutText
+  StrCmp $0 0 layout_done
+  StrCmp $1 0 layout_done
+  StrCmp $2 0 layout_done
+  System::Call '*(i 0,i 0,i 0,i 0)p.r3'
+  StrCmp $3 0 layout_done
+  System::Call 'user32::GetClientRect(p r0,p r3)i.r4'
+  StrCmp $4 0 layout_free
+  System::Call '*$3(i .r4,i .r5,i .r6,i .r7)'
+  ${If} $6 > 0
+  ${AndIf} $7 > 0
+    StrCmp $LayoutFont "" 0 layout_font_ready
+    CreateFont $LayoutFont "Microsoft YaHei UI" 16 700
+layout_font_ready:
+    SendMessage $1 ${WM_SETFONT} $LayoutFont 1
+    IntOp $4 $6 * 37
+    IntOp $4 $4 / 100
+    IntOp $5 $7 * 22
+    IntOp $5 $5 / 100
+    IntOp $8 $6 * 55
+    IntOp $8 $8 / 100
+    IntOp $9 $7 * 11
+    IntOp $9 $9 / 100
+    System::Call 'user32::MoveWindow(p r1,i r4,i r5,i r8,i r9,i 1)i'
+    IntOp $5 $7 * 36
+    IntOp $5 $5 / 100
+    IntOp $8 $6 * 48
+    IntOp $8 $8 / 100
+    IntOp $9 $7 * 49
+    IntOp $9 $9 / 100
+    System::Call 'user32::MoveWindow(p r2,i r4,i r5,i r8,i r9,i 1)i'
+  ${EndIf}
+layout_free:
+  System::Free $3
+layout_done:
+  Pop $9
+  Pop $8
+  Pop $7
+  Pop $6
+  Pop $5
+  Pop $4
+  Pop $3
+  Pop $2
+  Pop $1
+  Pop $0
+FunctionEnd
 
 Function ShowProgress
   Push $0
@@ -167,6 +249,7 @@ Function .onInit
   StrCpy $PreviousDir ""
   SetRegView 64
   ReadRegStr $R0 HKLM "${UNINSTALLKEY}" "DisplayVersion"
+  StrCmp $R0 "V0.19" upgrade_check
   StrCmp $R0 "V0.18" upgrade_check
   StrCmp $R0 "V0.17" upgrade_check
   StrCmp $R0 "V0.16" upgrade_check
@@ -222,11 +305,11 @@ existing:
   Abort
 allowed:
   StrCmp $UpgradeFrom "" fresh_copy
-  StrCpy $WelcomeMessage "从 $UpgradeFrom 更新至 V0.19 Beta。$\r$\n$\r$\n将备份并保留词库、学习记录及个性化设置。请先关闭 Cree IME 设置窗口。"
+  StrCpy $WelcomeMessage "从 $UpgradeFrom 更新至 V0.20 Beta。$\r$\n$\r$\n将备份并保留词库、学习记录及个性化设置。请先关闭 Cree IME 设置窗口。"
   StrCpy $FinishMessage "更新完成，输入服务已通过就绪检查。$\r$\n$\r$\nWin + Space 切换输入法。若旧应用仍加载旧组件，请重新打开该应用。"
   Return
 fresh_copy:
-  StrCpy $WelcomeMessage "安装 Cree IME V0.19 Beta。$\r$\n$\r$\n安装原生输入组件并部署输入方案。原版小狼毫的独立配置不受影响。"
+  StrCpy $WelcomeMessage "安装 Cree IME V0.20 Beta。$\r$\n$\r$\n安装原生输入组件并部署输入方案。原版小狼毫的独立配置不受影响。"
   StrCpy $FinishMessage "安装完成，输入服务已通过就绪检查。$\r$\n$\r$\nWin + Space 切换至 Cree IME，开始输入。"
 FunctionEnd
 
@@ -291,6 +374,7 @@ backup_done:
   CreateDirectory "$PLUGINSDIR\cree-old-data"
   CopyFiles /SILENT "$INSTDIR\data\custom_phrase.dict.yaml" "$PLUGINSDIR\cree-old-data"
   IfErrors upgrade_failed
+  StrCmp $UpgradeFrom "V0.19" inplace_eligible
   StrCmp $UpgradeFrom "V0.18" inplace_eligible
   StrCmp $UpgradeFrom "V0.17" inplace_eligible
   StrCmp $UpgradeFrom "V0.16" inplace_eligible
@@ -539,8 +623,8 @@ program_ready:
   SetRegView 64
   ; Existing ARP version stays old until readiness passes, permitting repair retry.
   StrCmp $InPlace "1" arp_common
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.19 Beta"
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.19"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.20 Beta"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.20"
 arp_common:
   WriteRegStr HKLM "${UNINSTALLKEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
   WriteRegStr HKLM "${UNINSTALLKEY}" "InstallLocation" "$INSTDIR"
@@ -643,9 +727,9 @@ migrate_check:
   StrCpy $R0 "commit-version"
   ClearErrors
   SetRegView 64
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.19 Beta"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.20 Beta"
   IfErrors failed
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.19"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.20"
   IfErrors failed
   StrCmp $InPlace "1" 0 done
   Delete "$INSTDIR\cree-upgrade-baseline\custom_phrase.dict.yaml"

@@ -1,7 +1,7 @@
-name: Cree IME V0.19 Beta build and tests
+name: Cree IME V0.20 Beta build and tests
 on:
   push:
-    branches: [main, v0.19-beta]
+    branches: [main, v0.20-beta]
   workflow_dispatch:
     inputs:
       sign:
@@ -103,6 +103,8 @@ jobs:
           python scripts/stage_data.py
           if ($LASTEXITCODE -ne 0) { throw 'stage failed' }
           python tests/test_stage.py
+          if ($LASTEXITCODE -ne 0) { throw 'stage tests failed' }
+          python tests/test_v020_contracts.py
           if ($LASTEXITCODE -ne 0) { throw 'tests failed' }
       - uses: microsoft/setup-msbuild@v2
       - name: Check C++ environment and prepare SDKs
@@ -196,7 +198,7 @@ jobs:
           New-Item -ItemType Directory -Force weasel/output/archives | Out-Null
           & $nsis weasel/output/install-cree.nsi
           if ($LASTEXITCODE -ne 0) { throw 'NSIS build failed' }
-          $installer = 'weasel/output/archives/Cree-IME-V0.19-Setup.exe'
+          $installer = 'weasel/output/archives/Cree-IME-V0.20-Setup.exe'
           if (!(Test-Path $installer -PathType Leaf)) { throw 'Installer missing' }
           Get-FileHash $installer -Algorithm SHA256
       - name: Sign final installer
@@ -209,24 +211,24 @@ jobs:
           file-digest: SHA256
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
           timestamp-digest: SHA256
-          files: ${{ github.workspace }}/weasel/output/archives/Cree-IME-V0.19-Setup.exe
+          files: ${{ github.workspace }}/weasel/output/archives/Cree-IME-V0.20-Setup.exe
       - name: Verify final Authenticode status and digest
         shell: pwsh
         run: |
           $required = '${{ inputs.sign }}' -eq 'true'
-          ./scripts/verify-signatures.ps1 -Paths @('weasel/output/archives/Cree-IME-V0.19-Setup.exe') -RequireTrusted:$required
+          ./scripts/verify-signatures.ps1 -Paths @('weasel/output/archives/Cree-IME-V0.20-Setup.exe') -RequireTrusted:$required
       # Internal diagnostic artifact, never a final release. Preserve compiled input
       # if the runtime smoke test fails; only the gated artifact is delivered.
       - uses: actions/upload-artifact@v6
         with:
           name: cree-UNVERIFIED-installer-${{ github.sha }}
-          path: weasel/output/archives/Cree-IME-V0.19-Setup.exe
+          path: weasel/output/archives/Cree-IME-V0.20-Setup.exe
           if-no-files-found: error
           retention-days: 3
       - uses: actions/upload-artifact@v6
         with:
-          name: cree-v019-beta-staging-${{ github.sha }}
-          path: weasel/output/archives/Cree-IME-V0.19-Setup.exe
+          name: cree-v020-beta-staging-${{ github.sha }}
+          path: weasel/output/archives/Cree-IME-V0.20-Setup.exe
           if-no-files-found: error
           retention-days: 7
       - name: Collect compile-only artifacts
@@ -270,7 +272,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v7
         with:
-          name: cree-v019-beta-staging-${{ github.sha }}
+          name: cree-v020-beta-staging-${{ github.sha }}
           path: smoke-input
       - uses: actions/download-artifact@v7
         with:
@@ -282,7 +284,7 @@ jobs:
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: cree-v019-install-diagnostics
+          name: cree-v020-install-diagnostics
           path: smoke-diagnostics/
           if-no-files-found: warn
           retention-days: 7
@@ -296,7 +298,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v7
         with:
-          name: cree-v019-beta-staging-${{ github.sha }}
+          name: cree-v020-beta-staging-${{ github.sha }}
           path: smoke-input
       - name: Install verified upstream Weasel 0.17.4 on disposable runner
         shell: pwsh
@@ -323,7 +325,7 @@ jobs:
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: cree-v019-coexistence-diagnostics
+          name: cree-v020-coexistence-diagnostics
           path: smoke-diagnostics/
           if-no-files-found: warn
           retention-days: 7
@@ -337,55 +339,55 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v7
         with:
-          name: cree-v019-beta-staging-${{ github.sha }}
+          name: cree-v020-beta-staging-${{ github.sha }}
           path: smoke-input
       - name: Prepare verified Beta delivery
         if: success()
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force delivery | Out-Null
-          Copy-Item smoke-input/Cree-IME-V0.19-Setup.exe delivery/
+          Copy-Item smoke-input/Cree-IME-V0.20-Setup.exe delivery/
           Copy-Item docs/INSTALL_BETA.md delivery/README.md
           $required = '${{ inputs.sign }}' -eq 'true'
-          ./scripts/verify-signatures.ps1 -Paths @('delivery/Cree-IME-V0.19-Setup.exe') -RequireTrusted:$required -Report 'delivery/SIGNATURE.json'
-          $hash = (Get-FileHash delivery/Cree-IME-V0.19-Setup.exe -Algorithm SHA256).Hash
-          "$hash  Cree-IME-V0.19-Setup.exe" | Set-Content delivery/SHA256.txt
+          ./scripts/verify-signatures.ps1 -Paths @('delivery/Cree-IME-V0.20-Setup.exe') -RequireTrusted:$required -Report 'delivery/SIGNATURE.json'
+          $hash = (Get-FileHash delivery/Cree-IME-V0.20-Setup.exe -Algorithm SHA256).Hash
+          "$hash  Cree-IME-V0.20-Setup.exe" | Set-Content delivery/SHA256.txt
       - uses: actions/upload-artifact@v6
         if: success()
         with:
-          name: Cree IME V0.19
+          name: Cree IME V0.20
           path: delivery/
           if-no-files-found: error
           retention-days: 7
   upgrade:
     needs: native
     runs-on: windows-2022
-    timeout-minutes: 40
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - uses: actions/download-artifact@v7
         with:
-          name: Cree IME V0.18
-          run-id: 47547885991
+          name: Cree IME V0.19
+          run-id: 47562292950
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: upgrade-old
       - uses: actions/download-artifact@v7
         with:
-          name: cree-v019-beta-staging-${{ github.sha }}
+          name: cree-v020-beta-staging-${{ github.sha }}
           path: upgrade-new
       - uses: actions/download-artifact@v7
         with:
           name: cree-ipc-benchmark-${{ github.sha }}
           path: benchmark
-      - name: Install V0.18 and upgrade in place to V0.19
+      - name: Install V0.19 and upgrade in place to V0.20
         shell: pwsh
         run: ./scripts/ci-upgrade-smoke.ps1
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: cree-v019-upgrade-diagnostics
+          name: cree-v020-upgrade-diagnostics
           path: upgrade-diagnostics/
           if-no-files-found: warn
           retention-days: 7
@@ -404,13 +406,13 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v7
         with:
-          name: cree-v019-beta-staging-${{ github.sha }}
+          name: cree-v020-beta-staging-${{ github.sha }}
           path: smoke-input
       - uses: actions/download-artifact@v7
         if: matrix.scenario == 'upgrade'
         with:
-          name: Cree IME V0.18
-          run-id: 47547885991
+          name: Cree IME V0.19
+          run-id: 47562292950
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: upgrade-old
       - name: Capture actual interactive installer windows
@@ -419,7 +421,7 @@ jobs:
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: cree-v019-installer-ui-evidence-${{ matrix.scenario }}
+          name: cree-v020-installer-ui-evidence-${{ matrix.scenario }}
           path: installer-ui-evidence/
           if-no-files-found: error
           retention-days: 7

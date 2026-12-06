@@ -149,5 +149,9 @@ class WeaselPanel
   float dpiScaleLayout = 1.0f;
   int m_hoverIndex = -1;
   HMONITOR m_hMonitor = NULL;
+  HMONITOR m_anchorMonitor = NULL;
+  RECT m_anchorRect{};
+  bool m_hasAnchor = false;
+  bool m_refreshing = false;
   bool m_redraw_by_monitor_change = false;
 };

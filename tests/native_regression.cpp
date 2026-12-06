@@ -2,6 +2,7 @@
 #include <windows.h>
 #include <utility>
 #include <algorithm>
+#include <iterator>
 #include <string>
 #include <chrono>
 #include <iomanip>
@@ -86,7 +87,7 @@ static void isolation_test(){
   b.request(WEASEL_IPC_END_SESSION,0,y);
   std::cout<<"PASS: independent sessions while first reply is unread\n";
 }
-static std::vector<std::wstring> candidate_page(TestPipe& p,DWORD id,const char* code){
+static std::vector<std::wstring> candidate_page(TestPipe& p,DWORD id,const char* code,bool keep=false){
   std::wstring r;
   p.request(WEASEL_IPC_CLEAR_COMPOSITION,0,id);
   for(const char* k=code;*k;++k)
@@ -102,8 +103,34 @@ static std::vector<std::wstring> candidate_page(TestPipe& p,DWORD id,const char*
     archive >> info;
     for(const auto& c:info.candies)list.push_back(unescape_string(c.str));
   }
-  p.request(WEASEL_IPC_CLEAR_COMPOSITION,0,id);
+  if(!keep) p.request(WEASEL_IPC_CLEAR_COMPOSITION,0,id);
   return list;
+}
+// Exercise an upgraded real profile, not merely a mocked Lua candidate.
+static void mor_upgrade(bool train){
+  TestPipe p;std::wstring r;
+  DWORD id=p.request(WEASEL_IPC_START_SESSION,0,0,&r,L"action=session\nsession.client_app=cree-mor-upgrade.exe\nsession.client_type=tsf\n.\n");
+  require(id!=0,"mor upgrade session");
+  if(train){
+    for(int i=0;i<8;++i){
+      auto words=candidate_page(p,id,"mor",true);
+      auto it=std::find_if(words.begin(),words.end(),[](const std::wstring& s){
+        auto first=s.find_first_not_of(L" \t");auto last=s.find_last_not_of(L" \t");
+        return first!=std::wstring::npos && s.substr(first,last-first+1)==L"mor";
+      });
+      require(it!=words.end(),"old profile has actual Latin mor candidate to select");
+      const auto pos=std::distance(words.begin(),it);
+      require(pos>=0&&pos<9,"candidate index for actual selection");
+      p.request(WEASEL_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(weasel::KeyEvent(static_cast<unsigned>('1'+pos),0)),id,&r);
+      require(r.find(L"commit=mor")!=std::wstring::npos||r.find(L"commit= mor")!=std::wstring::npos,"actual Latin commit during old profile training");
+    }
+    std::cout<<"PASS: eight actual Latin candidate commits in old profile (learning outcome engine-dependent)\n";
+  } else {
+    auto words=candidate_page(p,id,"mor");
+    require(!words.empty()&&words.front()==L"默认","upgraded profile mor prefers 默认");
+    std::cout<<"PASS: mor top1 on upgraded model-enabled profile\n";
+  }
+  p.request(WEASEL_IPC_END_SESSION,0,id);
 }
 static void quality(){
   TestPipe p;std::wstring r;
@@ -346,6 +373,6 @@ static void stress(bool long_only){
   report(long_only?"synthetic_long_sentence_keys":"synthetic_10000_keydowns",key_samples);
 }
 int wmain(int argc,wchar_t** argv){
-  try {text_tests(); if(argc>1&&std::wstring(argv[1])==L"--ipc")ipc_tests();else if(argc>1&&std::wstring(argv[1])==L"--ipc-off")ipc_tests(false);else if(argc>1&&std::wstring(argv[1])==L"--isolation")isolation_test();else if(argc>1&&std::wstring(argv[1])==L"--quality")quality();else if(argc>1&&std::wstring(argv[1])==L"--benchmark")benchmark();else if(argc>1&&std::wstring(argv[1])==L"--stress")stress(false);else if(argc>1&&std::wstring(argv[1])==L"--long-benchmark")stress(true); return 0;}
+  try {text_tests(); if(argc>1&&std::wstring(argv[1])==L"--ipc")ipc_tests();else if(argc>1&&std::wstring(argv[1])==L"--ipc-off")ipc_tests(false);else if(argc>1&&std::wstring(argv[1])==L"--isolation")isolation_test();else if(argc>1&&std::wstring(argv[1])==L"--learn-mor")mor_upgrade(true);else if(argc>1&&std::wstring(argv[1])==L"--mor-upgrade")mor_upgrade(false);else if(argc>1&&std::wstring(argv[1])==L"--quality")quality();else if(argc>1&&std::wstring(argv[1])==L"--benchmark")benchmark();else if(argc>1&&std::wstring(argv[1])==L"--stress")stress(false);else if(argc>1&&std::wstring(argv[1])==L"--long-benchmark")stress(true); return 0;}
   catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}
 }

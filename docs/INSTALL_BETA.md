@@ -1,3 +1,9 @@
+# Cree IME V0.20 Beta
+
+仅使用八项 Windows 构建及验收全部成功后的最终 artifact（Cree IME V0.20）。Windows 10/11 x64，需 WebView2。先暂停模型下载、退出设置、切换其他输入法并备份 `%APPDATA%\CreeIME`，再运行 Cree-IME-V0.20-Setup.exe。V0.19 支持原位升级。模型、学习记录、手动排序及个人配置不应被常规升级删除或覆盖；不要删除用户目录或重新下载已安装的 LTS 模型。旧宿主若仍加载旧 DLL，请关闭后重开。未签名 Beta 可能显示 SmartScreen 警告；可信签名安排在最终 Beta 至正式版过渡阶段。
+
+候选排序与多屏 DPI 尚需真实桌面体验验收。详见 DEVELOPMENT_V020.md。以下是历史说明，不适用当前版本的安装包名称或门禁数量。
+
 # Cree IME V0.17 Beta
 
 仅使用六项 CI 全部成功的最终 artifact Cree IME V0.17。Windows 10/11 x64，未签名 Beta，需 WebView2。先退出设置、暂停模型下载、切换其他输入法并备份 `%APPDATA%\CreeIME`。运行 Cree-IME-V0.17-Setup.exe。V0.16/V0.15 保持同身份安全暂存原位覆盖；原程序保留 *.cree-previous 恢复副本。旧宿主若仍加载旧 DLL，请关闭后重新打开。保留用户数据与主动开启的英文补全。SmartScreen 仍可能提示。

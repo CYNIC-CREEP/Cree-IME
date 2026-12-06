@@ -267,3 +267,7 @@ python tests/test_stage.py
 
 ### V0.19 Beta
 输入体验与系统集成候选版本。默认输入法为当前用户主动设置的 Windows override；并不锁定当前键盘。保留 V0.18 回归门禁、原始词典及用户数据，新增双 Shift、首帧候选定位、排序回归及升级权重校验。具体验证边界见 `docs/DEVELOPMENT_V019.md`。
+
+
+### V0.20 Beta
+输入稳定性、模型保留、设置页面精简，详见 docs/DEVELOPMENT_V020.md。未签名 Beta；不把 CI 当作真实多屏验收。

@@ -84,6 +84,7 @@ WeaselPanel::WeaselPanel(weasel::UI& ui)
   if (hMonitor) {
     GetDpiForMonitor(hMonitor, MDT_EFFECTIVE_DPI, &dpiX, &dpiY);
     m_hMonitor = hMonitor;
+    m_anchorMonitor = hMonitor;
   }
   dpi = dpiX;
   _InitFontRes();
@@ -131,6 +132,8 @@ void WeaselPanel::_CreateLayout() {
 
 // 更新界面
 void WeaselPanel::Refresh() {
+  if (m_refreshing) return;
+  struct RefreshGuard { bool& value; explicit RefreshGuard(bool& v):value(v){value=true;} ~RefreshGuard(){value=false;} } guard(m_refreshing);
   bool should_show_icon =
       (m_status.ascii_mode || !m_status.composing || !m_ctx.aux.empty());
   m_candidateCount = (BYTE)m_ctx.cinfo.candies.size();
@@ -177,10 +180,12 @@ void WeaselPanel::Refresh() {
 }
 
 void WeaselPanel::_InitFontRes(bool forced) {
-  HMONITOR hMonitor = MonitorFromRect(m_inputPos, MONITOR_DEFAULTTONEAREST);
-  UINT dpiX = 96, dpiY = 96;
-  if (hMonitor)
-    GetDpiForMonitor(hMonitor, MDT_EFFECTIVE_DPI, &dpiX, &dpiY);
+  // Re-resolve from the original caret/mouse anchor after a display topology change.
+  if (m_hasAnchor) m_anchorMonitor=MonitorFromRect(&m_anchorRect,MONITOR_DEFAULTTONEAREST);
+  HMONITOR hMonitor = m_anchorMonitor ? m_anchorMonitor : MonitorFromRect(m_inputPos, MONITOR_DEFAULTTONEAREST);
+  UINT queriedX=0, queriedY=0;
+  const bool queried=hMonitor && SUCCEEDED(GetDpiForMonitor(hMonitor, MDT_EFFECTIVE_DPI, &queriedX, &queriedY));
+  const UINT dpiX=CreeStableDpi(dpi,queriedX,queried);
   // prepare d2d1 resources
   // if style changed, or dpi changed, or pDWR NULL, re-initialize directwrite
   // resources
@@ -1126,8 +1131,16 @@ LRESULT WeaselPanel::OnDpiChanged(UINT uMsg,
 }
 
 void WeaselPanel::MoveTo(RECT const& rc) {
-  if (!m_layout)
-    return;  // avoid handling nullptr in _RepositionWindow
+  if (!m_layout) {
+    // A position can arrive before the first layout. Retain it for that layout.
+    if (CreeValidCaret(rc.left,rc.top,rc.right,rc.bottom)) {
+      m_lastCaret=rc; m_hasCaret=true; m_inputPos=rc;
+      m_inputPos.OffsetRect(0,6);
+      m_anchorRect=rc; m_hasAnchor=true;
+      m_anchorMonitor=MonitorFromRect(&m_anchorRect,MONITOR_DEFAULTTONEAREST);
+    }
+    return;
+  }
   m_redraw_by_monitor_change = false;
   const auto monitor=MonitorFromRect(&rc,MONITOR_DEFAULTTONEAREST);
   const bool same=m_hasCaret && CreeSameCaret(rc.left,rc.top,rc.right,rc.bottom,
@@ -1146,6 +1159,9 @@ void WeaselPanel::MoveTo(RECT const& rc) {
     if(hadCaret && monitor==m_hMonitor && EqualRect(&irc,&m_inputPos) && m_ctx.aux.empty()) return;
     m_lastCaret=rc;m_hasCaret=true;
     m_inputPos = irc;
+    m_anchorRect=RECT{p.x,p.y,p.x,p.y}; m_hasAnchor=true;
+    m_anchorMonitor=MonitorFromPoint(p,MONITOR_DEFAULTTONEAREST);
+    if (m_anchorMonitor!=m_hMonitor) { m_sticky=false; Refresh(); return; }
     _RepositionWindow(true);
     RedrawWindow();
   } else if (!(hadCaret && monitor==m_hMonitor && rc.left == previousCaret.left && rc.bottom != previousCaret.bottom &&
@@ -1155,6 +1171,8 @@ void WeaselPanel::MoveTo(RECT const& rc) {
     // bottom of rc would flicker 1 px or 2, make the candidate flickering
     m_lastCaret=rc;m_hasCaret=true;
     m_inputPos = rc;
+    m_anchorRect=rc; m_hasAnchor=true;
+    m_anchorMonitor = monitor;
     m_inputPos.OffsetRect(0, 6);
     if (!hadCaret || monitor!=m_hMonitor) m_sticky=false;
     // Recreate font metrics and layout on the destination monitor before showing.
@@ -1174,18 +1192,17 @@ void WeaselPanel::MoveTo(RECT const& rc) {
 void WeaselPanel::_RepositionWindow(const bool& adj) {
   RECT rcWorkArea;
   memset(&rcWorkArea, 0, sizeof(rcWorkArea));
-  HMONITOR hMonitor = MonitorFromRect(m_inputPos, MONITOR_DEFAULTTONEAREST);
+  HMONITOR hMonitor = m_anchorMonitor ? m_anchorMonitor : MonitorFromRect(m_inputPos, MONITOR_DEFAULTTONEAREST);
   if (hMonitor) {
     MONITORINFO info;
     info.cbSize = sizeof(MONITORINFO);
-    if (GetMonitorInfo(hMonitor, &info)) {
-      rcWorkArea = info.rcWork;
-    }
+    if (!GetMonitorInfo(hMonitor, &info)) return;
+    rcWorkArea = info.rcWork;
     if (hMonitor != m_hMonitor) {
       m_hMonitor = hMonitor;
       m_redraw_by_monitor_change = true;
     }
-  }
+  } else { return; }
   RECT rcWindow;
   GetWindowRect(&rcWindow);
   int width = (rcWindow.right - rcWindow.left);
@@ -1237,8 +1254,8 @@ void WeaselPanel::_RepositionWindow(const bool& adj) {
   }
   if (y < rcWorkArea.top)
     y = rcWorkArea.top;  // over workarea top
-  // memorize adjusted position (to avoid window bouncing on height change)
-  m_inputPos.bottom = y;
+  // Never feed the clamped popup position back into the input anchor.
+  // m_sticky retains the above-caret placement independently.
   if (rcWindow.left!=x || rcWindow.top!=y)
     SetWindowPos(HWND_TOPMOST, x, y, 0, 0,
                  SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOREDRAW);

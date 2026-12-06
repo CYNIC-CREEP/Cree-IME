@@ -1,0 +1,43 @@
+"""Source-level regression contracts, not a replacement for Windows runtime tests."""
+from pathlib import Path
+import unittest
+ROOT=Path(__file__).resolve().parents[1]
+def read(p):return (ROOT/p).read_text(encoding="utf-8-sig")
+class Contracts(unittest.TestCase):
+ def test_settings_navigation(self):
+    home=read("settings/src/pages/Home.vue")
+    about=read("settings/src/pages/About.vue")
+    lex=read("settings/src/pages/Lexicon.vue")
+    self.assertNotIn("system_input_status",home)
+    self.assertEqual(home.split('class="tiles"')[1].count("<button"),4)
+    self.assertIn("system_input_status",about)
+    self.assertNotIn("刷新系统状态",about)
+    self.assertNotIn("Windows 登录偏好",about)
+    self.assertNotIn("学习词频管理",lex)
+    self.assertNotIn("action:'dictionary'",about+lex)
+    self.assertNotIn("action:'sync'",about+lex)
+    self.assertIn('class="transfer-controls"',lex)
+    self.assertEqual(lex.count('class="primary maintenance-action"'),2)
+    self.assertIn('@click="backupVocab">备份',lex)
+ def test_dpi_anchor(self):
+    panel=read("weasel/WeaselUI/WeaselPanel.cpp")
+    self.assertNotIn("m_inputPos.bottom = y",panel)
+    self.assertIn("m_anchorMonitor = monitor",panel)
+    self.assertIn("if (m_refreshing) return",panel)
+    self.assertGreaterEqual(panel.count("m_anchorMonitor ? m_anchorMonitor"),2)
+    self.assertIn("SUCCEEDED(GetDpiForMonitor",panel)
+ def test_upgrade_gates(self):
+    w=read(".github/workflows/cree-windows.yml")
+    s=read("scripts/ci-upgrade-smoke.ps1")
+    self.assertIn("needs: [install, upgrade, coexistence, installer-ui]",w)
+    self.assertIn("scenario: [fresh, upgrade]",w)
+    self.assertIn("run-id: 47562292950",w)
+    self.assertIn("--ci-model-test",s)
+    self.assertIn("--learn-mor",s)
+    self.assertIn("--mor-upgrade",s)
+    self.assertIn("Assert-ProtectedModel",s)
+    self.assertIn("--diagnose-ranking",s)
+    self.assertIn("deployed_revision=v020",s)
+    self.assertEqual(s.count("Stop-Transcript"),1)
+    self.assertIn("throw 'stage tests failed'",w)
+if __name__=="__main__":unittest.main(verbosity=2)

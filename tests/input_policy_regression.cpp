@@ -26,5 +26,7 @@ int main(){
  CreeCandidateVisibility visibility;visibility.request(true);assert(!visibility.visible());
  visibility.located();assert(visibility.visible());visibility.request(false);assert(!visibility.visible());
  visibility.request(true);assert(!visibility.visible());visibility.located();visibility.reset();assert(!visibility.visible());
+ for(unsigned dpi : {96u,120u,144u,168u,192u}) {assert(CreeStableDpi(96,dpi,true)==dpi);assert(CreeStableDpi(dpi,0,false)==dpi);assert(CreeStableDpi(dpi,0,true)==dpi);}
+ assert(CreeStableDpi(0,0,false)==96);
  std::cout<<"PASS: shift tap, temporary language and caret equality\n";
 }

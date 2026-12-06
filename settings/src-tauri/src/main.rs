@@ -6,6 +6,23 @@ mod scel;
 mod app_icons;
 mod system_input;
 fn main() {
+    if std::env::args().nth(1).as_deref()==Some("--ci-redeploy-model"){
+        let result=settings::ci_redeploy_model();
+        if let Err(e)=&result {if std::env::var("GITHUB_ACTIONS").ok().as_deref()==Some("true"){if let Some(dir)=std::env::var_os("RUNNER_TEMP"){let _=std::fs::write(std::path::PathBuf::from(dir).join("cree-model-redeploy-error.txt"),e);}}}
+        std::process::exit(if result.is_ok(){0}else{1});
+    }
+    if std::env::args().nth(1).as_deref()==Some("--diagnose-ranking"){
+        // Use an exclusive output path selected by the caller; do not overwrite files.
+        use std::io::Write;
+        let result=(||->Result<(),String>{
+            let path=std::env::args_os().nth(2).ok_or("缺少报告输出路径")?;
+            let report=settings::ranking_diagnostic()?;
+            let mut output=std::fs::OpenOptions::new().write(true).create_new(true).open(path).map_err(|e|e.to_string())?;
+            output.write_all(report.as_bytes()).map_err(|e|e.to_string())?;
+            Ok(())
+        })();
+        std::process::exit(if result.is_ok(){0}else{1});
+    }
     if std::env::args().nth(1).as_deref()==Some("--ci-system-input"){
         if std::env::var("GITHUB_ACTIONS").ok().as_deref()!=Some("true") || std::env::var("RUNNER_ENVIRONMENT").ok().as_deref()!=Some("github-hosted") || std::env::var("RUNNER_OS").ok().as_deref()!=Some("Windows"){std::process::exit(2)}
         let result=system_input::ci_test();

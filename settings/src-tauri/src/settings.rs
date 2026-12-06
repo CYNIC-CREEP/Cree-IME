@@ -419,7 +419,6 @@ pub async fn maintenance(action:String)->Result<(),String>{
     tauri::async_runtime::spawn_blocking(move||{
         let (root,_)=platform::paths()?;
         match action.as_str(){
-          "dictionary"|"sync" => Command::new(root.join("CreeIMEDeployer.exe")).arg(if action=="dictionary"{"/dict"}else{"/sync"}).spawn().map(|_|()).map_err(err),
           "program" => platform::open_folder(&root),
           "logs" => platform::open_folder(&std::env::temp_dir().join("rime.cree-ime")),
           "restart" => {
@@ -706,3 +705,41 @@ pub fn set_panel_hotkey(key:String)->Result<(),String>{
 
 #[cfg(test)]
 mod shift_tests {use super::*;#[test]fn validates_shift_modes(){for v in ["toggle","temporary","commit_code","commit_text","clear","noop"]{assert!(valid_shift(v));}assert!(!valid_shift("unknown"));assert_eq!(native_shift("temporary"),"noop");assert_eq!(native_shift("toggle"),"noop");assert_eq!(native_shift("commit_text"),"commit_text");}}
+
+
+// Explicit, read-only deployment report for debugging the fixed ranking sample.
+// No input history, dictionary contents, or user names are written to the report.
+pub fn ranking_diagnostic()->Result<String,String>{
+    use sha2::{Digest,Sha256};
+    let(root,user)=platform::paths()?;
+    let deployed=user.join("build/wanxiang.schema.yaml");
+    let schema=yaml(&deployed)?;
+    let filters=schema["engine"]["filters"].as_sequence().ok_or("已部署方案没有过滤器")?;
+    let names:Vec<&str>=filters.iter().filter_map(Value::as_str).collect();
+    let mut rows=vec![format!("deployed_revision={}",schema["cree_rank"]["revision"].as_str().unwrap_or("missing")),format!("filters={}",names.join(","))];
+    for name in ["rank.lua","rank_v020.lua","english_common.lua"]{
+        let shared=root.join("data/lua/cree").join(name);
+        let local=user.join("lua/cree").join(name);
+        let hash=|p:&Path|->Result<String,String>{
+            check_regular(p,false)?;
+            if fs::metadata(p).map_err(err)?.len()>8*1024*1024{return Err("Lua 文件超过诊断限制".into())}
+            Ok(format!("{:x}",Sha256::digest(fs::read(p).map_err(err)?)))
+        };
+        rows.push(format!("shared_{name}={}",hash(&shared).unwrap_or_else(|_|"missing_or_invalid".into())));
+        rows.push(format!("user_override_{name}={}",if fs::symlink_metadata(&local).is_ok(){hash(&local).unwrap_or_else(|_|"invalid".into())}else{"absent".into()}));
+    }
+    rows.push(format!("user_full_schema_override={}",user.join("wanxiang.schema.yaml").exists()));
+    rows.push(format!("model_context_prediction={}",schema["translator"]["contextual_suggestions"].as_bool().unwrap_or(false)));
+    Ok(rows.join("\n"))
+}
+
+
+pub fn ci_redeploy_model()->Result<(),String>{
+    if std::env::var("GITHUB_ACTIONS").ok().as_deref()!=Some("true") || std::env::var("RUNNER_ENVIRONMENT").ok().as_deref()!=Some("github-hosted") || std::env::var("RUNNER_OS").ok().as_deref()!=Some("Windows"){return Err("仅限云端测试".into())}
+    let(_,user)=platform::paths()?;
+    if !user.join("wanxiang-lts-zh-hans.gram").is_file(){return Err("模型不存在".into())}
+    run_deploy(true)?;
+    let report=run_deploy(false)?;
+    if !report.starts_with("配置已更新"){return Err(format!("模型开启时快速部署未命中：{report}"))}
+    Ok(())
+}

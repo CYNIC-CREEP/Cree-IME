@@ -13,6 +13,7 @@ function M.init(env)
   env.high_frequency=true
   env.common_only=false
   env.chinese_rank=true
+  env.rank_diag_count=0
   extras.init(env)
   if env.english then learning.init(env) end
 end
@@ -59,8 +60,16 @@ function M.func(input,env)
   for i=1,lookahead do
     local c=it(state,var);if not c then break end;var=c
     pool[#pool+1]=c
+    if i==1 then
+      local diag=not english and code=="mor" and env.rank_diag_count<8 and env.engine.schema.config and env.engine.schema.config:get_bool("cree_rank/diagnostic")
+      if diag and log and log.info then
+        env.rank_diag_count=env.rank_diag_count+1
+        local first=c
+        log.info("Cree rank v020 fixed probe: first_type="..(first and tostring(first.type):gsub("[^%w_]","") or "none").." raw="..tostring(first~=nil and raw_latin(first,raw)).." han="..tostring(first~=nil and has_han(first.text)))
+      end
+    end
     if full(c,#raw) then local k=key(c,english);pool_keys[#pool]=k;if not by[k] then by[k]=c end end
-    if raw_guard and not order and not special and i==1 and (not full(c,#raw) or not raw_latin(c,raw) or c.type=="user_table" or c.type=="user_phrase" or c.type=="custom_phrase") then
+    if raw_guard and not order and not special and i==1 and (not full(c,#raw) or not raw_latin(c,raw) or c.type=="custom_phrase") then
       yield(c);for rest in it,state,var do yield(rest) end;return
     end
   end
@@ -95,10 +104,12 @@ function M.func(input,env)
     -- Explicit custom phrases retain priority. Rank only a few validated entries;
     -- other original candidates and manual sort filter remain available.
     for _,c in ipairs(pool) do if full(c,#raw) and c.type=="custom_phrase" then emit(c) end end
-    -- Do not override a leading learned word, even at a single-letter entry.
+    -- Preserve leading learned Chinese and common English. Rare exact Latin learned
+    -- automatically is display-demoted only when a complete Han alternative exists.
+    -- Explicit custom phrases and downstream manual sequence ordering still win.
     local first=pool[1]
-    if first and full(first,#raw) and (first.type=="user_phrase" or first.type=="user_table") then emit(first) end
-    if raw_guard and first and full(first,#raw) and raw_latin(first,raw) and first.type~="user_table" and first.type~="user_phrase" and first.type~="custom_phrase" then
+    if first and full(first,#raw) and (first.type=="user_phrase" or first.type=="user_table") and not (raw_guard and raw_latin(first,raw)) then emit(first) end
+    if raw_guard and first and full(first,#raw) and raw_latin(first,raw) and first.type~="custom_phrase" then
       for _,c in ipairs(pool) do
         if full(c,#raw) and c.type~="cree_symbol" and has_han(c.text) then emit(c);break end
       end

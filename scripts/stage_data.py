@@ -81,7 +81,22 @@ def stage():
         obj['cree_rank']={'chinese':True}
         obj['cree_extras']={'emoji':True,'kaomoji':True,'count':2}
         obj['engine']['translators'].append('lua_translator@*cree.extras')
-        filters.insert(filters.index('lua_filter@*wanxiang.super_sequence*F'),'lua_filter@*cree.rank')
+        # A new module name avoids stale user overrides of the previous rank.lua.
+        # Keep the earlier module for custom configurations; do not edit user files.
+        shutil.copy2(data/'lua/cree/rank.lua',data/'lua/cree/rank_v020.lua')
+        obj['cree_rank']['revision']='v020'
+        filters.insert(filters.index('lua_filter@*wanxiang.super_sequence*F'),'lua_filter@*cree.rank_v020')
+        # Diagnostic is opt-in and scoped to the fixed reproduction sample. Manual
+        # sequence records remain authoritative; only log their active state.
+        sequence=data/'lua/wanxiang/super_sequence.lua'
+        seq=sequence.read_text(encoding='utf-8')
+        needle='    local records, has_active = load_input_records(state, adjust_code)'
+        assert seq.count(needle)==1, 'Upstream sequence contract changed'
+        seq=seq.replace(needle,needle+'''\n    if adjust_code == "mor" and env.engine.schema.config:get_bool("cree_rank/diagnostic") and log and log.info and not env.cree_probe_logged then
+        env.cree_probe_logged = true
+        log.info("Cree rank v020 fixed probe: manual_sequence_active=" .. tostring(has_active))
+    end''')
+        sequence.write_text(seq,encoding='utf-8')
         write(zh,obj)
         count=build_professional(data,PRESETS/'professional.tsv')
         main=data/'wanxiang.dict.yaml'
@@ -107,7 +122,7 @@ def stage():
             if tuple(row[:2]) not in keys:
                 new.append(row); keys.add(tuple(row[:2]))
         with dest.open('a',encoding='utf-8',newline='\n') as f:
-            f.write('\n\n# Cree IME V0.19 bundled phrases\n')
+            f.write('\n\n# Cree IME V0.20 bundled phrases\n')
             for row in new: f.write('\t'.join(row)+'\n')
         # verify all 107 exact records; fail closed before replacing prior stage
         actual=records(dest)
@@ -115,7 +130,7 @@ def stage():
         assert all(row in actual for row in existing)
         assert read(data/'default.yaml')['menu']['page_size']==6
         assert len(list(data.rglob('*.dict.yaml')))==24
-        manifest={'product':'V0.19','base':'18.2.1','phrase_count':len(additions),'added':len(new),'professional_added':count,'ranking':ranking,'files':{f.relative_to(data).as_posix():digest(f) for f in sorted(data.rglob('*')) if f.is_file()}}
+        manifest={'product':'V0.20','base':'18.2.1','phrase_count':len(additions),'added':len(new),'professional_added':count,'ranking':ranking,'files':{f.relative_to(data).as_posix():digest(f) for f in sorted(data.rglob('*')) if f.is_file()}}
         (data/'cree-manifest.json').write_text(json.dumps(manifest,indent=2),encoding='utf-8')
         if OUT.exists():
             # only replace our own previous stage, never an arbitrary folder
