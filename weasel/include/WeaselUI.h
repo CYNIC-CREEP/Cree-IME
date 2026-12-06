@@ -55,6 +55,8 @@ class UI {
 
   // 置输入焦点位置（光标跟随时移动候选窗）但不重绘
   void UpdateInputPosition(RECT const& rc);
+  void StageInputPosition(RECT const& rc);
+  void InvalidateInputPosition();
 
   // 更新界面显示内容
   void Update(Context const& ctx, Status const& status);

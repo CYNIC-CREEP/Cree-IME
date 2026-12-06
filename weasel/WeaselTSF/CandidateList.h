@@ -51,6 +51,8 @@ class CCandidateList : public ITfIntegratableCandidateListUIElement,
   void UpdateUI(const weasel::Context& ctx, const weasel::Status& status);
   void UpdateStyle(const weasel::UIStyle& sty);
   void UpdateInputPosition(RECT const& rc);
+  void StageInputPosition(RECT const& rc);
+  void InvalidateInputPosition();
   void Destroy();
   void DestroyAll();
   void StartUI();

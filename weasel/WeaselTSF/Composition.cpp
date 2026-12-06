@@ -143,8 +143,8 @@ class CGetTextExtentEditSession : public CEditSession {
                             com_ptr<ITfContext> pContext,
                             com_ptr<ITfContextView> pContextView,
                             com_ptr<ITfComposition> pComposition,
-                            bool enhancedPosition)
-      : CEditSession(pTextService, pContext) {
+                            bool enhancedPosition, bool stageOnly=false)
+      : CEditSession(pTextService, pContext), _stageOnly(stageOnly) {
     _pContextView = pContextView;
     _pComposition = pComposition;
     _enhancedPosition = enhancedPosition;
@@ -157,7 +157,9 @@ class CGetTextExtentEditSession : public CEditSession {
   com_ptr<ITfContextView> _pContextView;
   com_ptr<ITfComposition> _pComposition;
   bool _enhancedPosition;
+  bool _stageOnly;
  public:
+  RECT position{};
   bool positioned = false;
 };
 
@@ -218,8 +220,9 @@ STDAPI CGetTextExtentEditSession::DoEditSession(TfEditCookie ec) {
       }
     }
     if (CreeValidCaret(rc.left,rc.top,rc.right,rc.bottom)) {
-      _pTextService->_SetCompositionPosition(rc);
       positioned = rc.top != rc.bottom;
+      if (positioned) position=rc;
+      if (!_stageOnly) _pTextService->_SetCompositionPosition(rc);
     }
   }
   return S_OK;
@@ -502,23 +505,24 @@ HRESULT WeaselTSF::_ApplyEditResponse(TfEditCookie ec, com_ptr<ITfContext> ctx,
     hr = preedit.DoEditSession(ec);
     if (FAILED(hr)) return hr;
   }
-  _UpdateUI(*response, _status);
-  // Already hold a valid TSF edit cookie. Position the hidden first frame
-  // synchronously without requesting a second lock. OnLayoutChange retries
-  // when the host has not yet calculated its layout.
+  // Obtain the current caret before publishing candidate content.
+  bool positioned=false;
   if (_status.composing) {
     com_ptr<ITfContextView> view;
     if (ctx->GetActiveView(&view)==S_OK && view) {
       CGetTextExtentEditSession extent(this,ctx,view,_pComposition,
-                                       _cand->style().enhanced_position);
+                                       _cand->style().enhanced_position,true);
       extent.DoEditSession(ec);
-      if (!extent.positioned) _UpdateCompositionWindow(ctx);
-    } else {
-      _UpdateCompositionWindow(ctx);
+      if (extent.positioned) {
+        _cand->StageInputPosition(extent.position);
+        m_client.UpdateInputPosition(extent.position);
+        positioned=true;
+      }
     }
-  } else {
-    _UpdateCompositionWindow(ctx);
+    if (!positioned) _cand->InvalidateInputPosition();
   }
+  _UpdateUI(*response, _status);
+  if (!positioned) _UpdateCompositionWindow(ctx);
   return S_OK;
 }
 

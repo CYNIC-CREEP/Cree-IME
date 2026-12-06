@@ -617,7 +617,7 @@ void RimeWithWeaselHandler::FocusOut(DWORD param, WeaselSessionId ipc_id) {
       CreeReconcileLanguage(state);
     }
   }
-  if (m_ui) m_ui->Hide();
+  if (m_ui) {m_ui->Hide();m_ui->InvalidateInputPosition();}
   m_active_session = 0;
 }
 

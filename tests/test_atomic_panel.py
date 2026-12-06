@@ -39,5 +39,12 @@ class AtomicPanel(unittest.TestCase):
     self.assertIn('showRequested=false;',ui)
     self.assertIn('pimpl_->showRequested && pimpl_->panel.CanShowFrame()',ui)
     self.assertIn('!m_dpiReady || !pDWR || !pDWR->pRenderTarget',P)
+    self.assertIn('void WeaselPanel::ResetAnchor()',P)
+    self.assertIn('m_dpiPending=true;',P)
+    comp=(ROOT/'weasel/WeaselTSF/Composition.cpp').read_text(encoding='utf-8-sig')
+    self.assertLess(comp.index('_cand->StageInputPosition(extent.position)'),comp.index('_UpdateUI(*response, _status)'))
+    self.assertIn('if (!positioned) _cand->InvalidateInputPosition();',comp)
+    dw=(ROOT/'weasel/WeaselUI/DirectWriteResources.cpp').read_text(encoding='utf-8-sig')
+    self.assertIn('pRenderTarget->SetDpi(96.0f,96.0f)',dw)
 if __name__=='__main__': unittest.main(verbosity=2)
 

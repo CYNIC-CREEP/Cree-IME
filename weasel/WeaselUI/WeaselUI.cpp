@@ -165,6 +165,12 @@ void UI::Refresh() {
   }
 }
 
+void UI::InvalidateInputPosition() {
+  if (pimpl_ && pimpl_->panel.IsWindow()) pimpl_->panel.ResetAnchor();
+}
+void UI::StageInputPosition(RECT const& rc) {
+  if (pimpl_ && pimpl_->panel.IsWindow()) pimpl_->panel.StagePosition(rc);
+}
 void UI::UpdateInputPosition(RECT const& rc) {
   if (pimpl_ && pimpl_->panel.IsWindow()) {
     pimpl_->panel.MoveTo(rc);
@@ -174,8 +180,10 @@ void UI::UpdateInputPosition(RECT const& rc) {
 }
 
 void UI::Update(const Context& ctx, const Status& status) {
-  if (ctx_ == ctx && status_ == status && !(style_ != ostyle_))
+  if (ctx_ == ctx && status_ == status && !(style_ != ostyle_)) {
+    if (pimpl_ && !pimpl_->panel.CanShowFrame()) Refresh();
     return;
+  }
   ctx_ = ctx;
   status_ = status;
   if (style_.candidate_abbreviate_length > 0) {

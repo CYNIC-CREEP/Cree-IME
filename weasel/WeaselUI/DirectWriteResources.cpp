@@ -45,6 +45,9 @@ DirectWriteResources::DirectWriteResources(weasel::UIStyle& style,
   const D2D1_RENDER_TARGET_PROPERTIES properties =
       D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_DEFAULT, format);
   HR(pD2d1Factory->CreateDCRenderTarget(&properties, &pRenderTarget));
+  if (!pRenderTarget) return;
+  // Font sizes and layout are already in physical pixels; no second D2D scaling.
+  pRenderTarget->SetDpi(96.0f,96.0f);
   pRenderTarget->SetTextAntialiasMode(mode);
   pRenderTarget->SetAntialiasMode(D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
   HR(pRenderTarget->CreateSolidColorBrush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 1.0f),

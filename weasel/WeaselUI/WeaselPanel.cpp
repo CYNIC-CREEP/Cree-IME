@@ -1094,6 +1094,15 @@ void WeaselPanel::DoPaint(CDCHandle dc) {
       ShowWindow(SW_HIDE);
   }
   if (renderOk) m_frameDirty=!_LayerUpdate(rcw, memDC);
+  // Revalidate notifications delivered synchronously by the compositor.
+  if (m_dpiPending) {
+    m_dpiPending=false;
+    const UINT actual=m_anchorMonitor?CreeMonitorDpi(m_anchorMonitor,nullptr):0;
+    if (actual && actual!=dpi) {
+      m_dpiReady=false; m_frameDirty=true;
+      if (IsWindowVisible()) ShowWindow(SW_HIDE);
+    }
+  }
 
   // clean objs, restoring the original selected GDI object first
   ::SelectObject(memDC,oldBitmap);
@@ -1132,6 +1141,14 @@ bool WeaselPanel::_LayerUpdate(const CRect& rc, CDCHandle dc) {
   const BOOL ok=UpdateLayeredWindow(m_hWnd, ScreenDC, &WindowPosAtScreen, &sz, dc,
                       &PointOriginal, RGB(0, 0, 0), &bf, ULW_ALPHA);
   ReleaseDC(ScreenDC);
+  // Opt-in diagnostics contain only geometry and DPI, never input content.
+  static const bool trace=[](){wchar_t value[4]{};return GetEnvironmentVariableW(L"CREE_IME_DPI_TRACE",value,4)==1 && value[0]==L'1';}();
+  if (trace) {
+    wchar_t line[256]{};
+    swprintf_s(line,L"Cree DPI frame: anchor=%p dpi=%u x=%ld y=%ld w=%ld h=%ld ok=%d\n",
+      m_anchorMonitor,dpi,WindowPosAtScreen.x,WindowPosAtScreen.y,sz.cx,sz.cy,ok);
+    OutputDebugStringW(line);
+  }
   return ok!=FALSE;
 }
 
@@ -1172,6 +1189,7 @@ LRESULT WeaselPanel::OnDpiChanged(UINT uMsg,
   // UpdateLayeredWindow itself can synchronously deliver WM_DPICHANGED.
   // The anchor is the source of scale and position, not the suggested rectangle.
   bHandled=TRUE;
+  if (m_refreshing || m_painting) m_dpiPending=true;
   if (!m_refreshing && !m_painting) {
     m_dpiReady=false;
     m_frameDirty=true;
@@ -1180,6 +1198,23 @@ LRESULT WeaselPanel::OnDpiChanged(UINT uMsg,
   return LRESULT();
 }
 
+void WeaselPanel::ResetAnchor() {
+  if (IsWindowVisible()) ShowWindow(SW_HIDE);
+  m_hasAnchor=false; m_hasCaret=false; m_hasFramePosition=false;
+  m_anchorMonitor=nullptr; m_sticky=false; m_frameDirty=true;
+}
+void WeaselPanel::StagePosition(RECT const& rc) {
+  CreeDpiScope dpiScope;
+  if (!CreeValidCaret(rc.left,rc.top,rc.right,rc.bottom)) return;
+  const auto monitor=MonitorFromRect(&rc,MONITOR_DEFAULTTONEAREST);
+  if (!m_hasAnchor || monitor!=m_anchorMonitor) {
+    if (IsWindowVisible()) ShowWindow(SW_HIDE);
+    m_dpiReady=false; m_sticky=false; m_istorepos=false;
+  }
+  if (!m_hasCaret || !EqualRect(&m_lastCaret,&rc) || !m_hasAnchor) m_frameDirty=true;
+  m_lastCaret=rc; m_hasCaret=true; m_anchorRect=rc; m_hasAnchor=true;
+  m_anchorMonitor=monitor; m_inputPos=rc; m_inputPos.OffsetRect(0,6);
+}
 void WeaselPanel::MoveTo(RECT const& rc) {
   CreeDpiScope dpiScope;
   if (m_painting || m_refreshing) return;
@@ -1198,6 +1233,7 @@ void WeaselPanel::MoveTo(RECT const& rc) {
   }
   m_redraw_by_monitor_change = false;
   const auto monitor=MonitorFromRect(&rc,MONITOR_DEFAULTTONEAREST);
+  if (m_hasAnchor && monitor!=m_anchorMonitor && IsWindowVisible()) ShowWindow(SW_HIDE);
   const bool same=m_hasCaret && CreeSameCaret(rc.left,rc.top,rc.right,rc.bottom,
        m_lastCaret.left,m_lastCaret.top,m_lastCaret.right,m_lastCaret.bottom);
   if (same && monitor==m_hMonitor && !m_layout->ShouldDisplayStatusIcon() && m_ctx.aux.empty()) {

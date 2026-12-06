@@ -221,6 +221,15 @@ void CCandidateList::UpdateStyle(const UIStyle& sty) {
   _ui->style() = sty;
 }
 
+void CCandidateList::InvalidateInputPosition() {
+  _visibility.reset();
+  _ui->InvalidateInputPosition();
+}
+void CCandidateList::StageInputPosition(RECT const& rc) {
+  if (!CreeValidCaret(rc.left,rc.top,rc.right,rc.bottom)) return;
+  _ui->StageInputPosition(rc);
+  if (_uiElementBegun && _pbShow) _visibility.located();
+}
 void CCandidateList::UpdateInputPosition(RECT const& rc) {
   if (!CreeValidCaret(rc.left,rc.top,rc.right,rc.bottom)) return;
   _ui->UpdateInputPosition(rc);
@@ -291,6 +300,7 @@ HRESULT CCandidateList::_UpdateUIElement() {
 void CCandidateList::StartUI() {
   if (_uiElementBegun) return;
   _visibility.reset();
+  _ui->InvalidateInputPosition();
   com_ptr<ITfThreadMgr> pThreadMgr = _tsf->_GetThreadMgr();
   if (!pThreadMgr) {
     return;
@@ -321,6 +331,7 @@ void CCandidateList::StartUI() {
 
 void CCandidateList::EndUI() {
   _visibility.reset();
+  _ui->InvalidateInputPosition();
   com_ptr<ITfThreadMgr> pThreadMgr = _tsf->_GetThreadMgr();
   if (_uiElementBegun) {
     _uiElementBegun=false;

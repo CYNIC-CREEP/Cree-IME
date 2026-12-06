@@ -61,6 +61,8 @@ class WeaselPanel
   ~WeaselPanel();
 
   void MoveTo(RECT const& rc);
+  void StagePosition(RECT const& rc);
+  void ResetAnchor();
   void Refresh();
   void DoPaint(CDCHandle dc);
   bool GetIsReposition() { return m_istorepos; }
@@ -157,6 +159,7 @@ class WeaselPanel
   bool m_refreshing = false;
   bool m_painting = false;
   bool m_frameDirty = true;
+  bool m_dpiPending = false;
   bool m_hasFramePosition = false;
   POINT m_framePosition{};
   bool m_redraw_by_monitor_change = false;
