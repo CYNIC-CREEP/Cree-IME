@@ -113,16 +113,16 @@ layout_font_ready:
     SendMessage $1 ${WM_SETFONT} $LayoutFont 1
     IntOp $4 $6 * 37
     IntOp $4 $4 / 100
-    IntOp $5 $7 * 22
+    IntOp $5 $7 * 17
     IntOp $5 $5 / 100
     IntOp $8 $6 * 55
     IntOp $8 $8 / 100
     IntOp $9 $7 * 11
     IntOp $9 $9 / 100
     System::Call 'user32::MoveWindow(p r1,i r4,i r5,i r8,i r9,i 1)i'
-    IntOp $5 $7 * 36
+    IntOp $5 $7 * 30
     IntOp $5 $5 / 100
-    IntOp $8 $6 * 48
+    IntOp $8 $6 * 55
     IntOp $8 $8 / 100
     IntOp $9 $7 * 49
     IntOp $9 $9 / 100

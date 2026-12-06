@@ -166,7 +166,7 @@ class Stage(unittest.TestCase):
   self.assertNotIn('RMDir /r "$PreviousDir"',n)
   self.assertIn('StrCpy $R0 "extract:shared-data"',n)
   from PIL import Image
-  for filename,size in [('cree-header.bmp',(150,57)),('cree-finish.bmp',(164,314))]:
+  for filename,size in [('cree-header.bmp',(600,228)),('cree-finish.bmp',(656,1256))]:
    with Image.open(root/'output'/filename) as im: self.assertEqual(im.size,size); self.assertEqual(im.mode,'RGB')
   self.assertIn('File /r "cree-data\\*.*"',n)
   self.assertNotIn(r'Software\Rime',n)

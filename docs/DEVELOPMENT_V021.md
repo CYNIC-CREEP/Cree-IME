@@ -36,3 +36,6 @@ The pinned Wanxiang full-pinyin algebra already has transposition aliases. Prese
 
 ## First-frame mixed-DPI follow-up
 TSF candidate HWND is created in the host process. Scope PMv2 (PMv1 fallback) to Cree window creation and rendering, restoring host thread state. Resolve destination-monitor DPI with GetDpiForWindow on an invisible probe when current HWND is on another monitor, preserve fallback for older systems. Do not show a composing frame before a valid anchor and successful layered update; reset previous monitor state on destruction. Source changes only; physical bidirectional mixed-DPI capture still required. See Microsoft mixed-mode DPI and WM_DPICHANGED documentation.
+
+## Installer artwork follow-up
+Render installer-only glass tiles directly at 4x MUI logical bitmap resolution, instead of resizing the low-resolution ICO. Reduce icon size, align top of title with art, preserve readable body gap and widen body. Existing bitmap dimensions gate updated to the new exact dimensions. Outer wizard height is not yet reduced; a resource-level compact layout and screenshot verification remain required.
