@@ -101,3 +101,40 @@ struct CreeFrameCounters {
     x=nx;y=ny;w=nw;h=nh;published=true;
   }
 };
+
+
+// TSF may alternate between a narrow caret and the same line's text bounds.
+// Always compare with the last ACCEPTED rectangle (never a rolling sample).
+// Small changes in line metrics must not move a popup; real line transitions
+// or a changed view/monitor/viewport are deliberately outside this policy.
+inline bool CreeSameCompositionLine(const CreeRect& accepted,const CreeRect& sample) {
+  const auto dx=static_cast<std::int64_t>(sample.l)-accepted.l;
+  const auto dy=static_cast<std::int64_t>(sample.t)-accepted.t;
+  const auto db=static_cast<std::int64_t>(sample.b)-accepted.b;
+  const auto height=static_cast<std::int64_t>(accepted.b)-accepted.t;
+  const auto other=static_cast<std::int64_t>(sample.b)-sample.t;
+  if(height<=0||other<=0||sample.t>=accepted.b||sample.b<=accepted.t)return false;
+  const auto tolerance=height/4<3?3:(height/4>8?8:height/4);
+  return dx>=-tolerance&&dx<=tolerance&&dy>=-tolerance&&dy<=tolerance
+      &&db>=-2*tolerance&&db<=2*tolerance;
+}
+inline long CreeClampPopupAxis(long desired,long lo,long hi) {
+  if(hi<lo)return lo;
+  return desired<lo?lo:(desired>hi?hi:desired);
+}
+// Keep the last clamped x when the same composition shrinks, rather than
+// bouncing toward the right edge on each Backspace. Grow left only as needed.
+struct CreePopupPlacement {
+  bool valid=false, above=false;
+  long x=0;
+  CreeRect anchor{}, work{};
+  void reset(){*this=CreePopupPlacement{};}
+  long horizontal(long desired,long width,const CreeRect& a,const CreeRect& w,bool stable) {
+    const long maxX=w.r-width;
+    const bool reuse=stable&&valid&&a==anchor&&w==work;
+    const long ideal=CreeClampPopupAxis(desired,w.l,maxX);
+    const long result=reuse&&x<=ideal?CreeClampPopupAxis(x,w.l,maxX):ideal;
+    if(!reuse)above=false;
+    anchor=a;work=w;x=result;valid=stable;return result;
+  }
+};

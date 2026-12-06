@@ -93,6 +93,7 @@ WeaselPanel::WeaselPanel(weasel::UI& ui)
 }
 
 WeaselPanel::~WeaselPanel() {
+  ReleasePaintSurface();
   Gdiplus::GdiplusShutdown(_m_gdiplusToken);
   delete m_layout;
   m_layout = NULL;
@@ -157,7 +158,9 @@ void WeaselPanel::Refresh() {
   if (!hide_candidates || inline_no_candidates) {
     const bool style_changed=m_ostyle!=m_style;
     const UINT previous_dpi=dpi;
+    if (style_changed) m_popupPlacement.reset();
     _InitFontRes();
+    if (dpi!=previous_dpi) m_popupPlacement.reset();
     if (!m_dpiReady || !pDWR || !pDWR->pRenderTarget) { m_frameDirty=true; return; }
     _CreateLayout();
 
@@ -967,6 +970,38 @@ bool WeaselPanel::_DrawCandidates(CDCHandle& dc, bool back) {
   return drawn;
 }
 
+// Reuse a bounded, rounded-up DIB allocation while candidates grow/shrink.
+ // The source rectangle published to ULW is still the exact content size.
+void WeaselPanel::ReleasePaintSurface() {
+  if(m_paintDC && m_paintOriginal) ::SelectObject(m_paintDC,m_paintOriginal);
+  if(m_paintDC) ::DeleteDC(m_paintDC);
+  if(m_paintBitmap) ::DeleteObject(m_paintBitmap);
+  m_paintDC=nullptr;m_paintBitmap=nullptr;m_paintOriginal=nullptr;
+  m_paintPixels=nullptr;m_paintWidth=0;m_paintHeight=0;
+}
+bool WeaselPanel::EnsurePaintSurface(HDC source,int width,int height) {
+  if(width<=0||height<=0)return false;
+  if(m_paintDC && m_paintPixels && width<=m_paintWidth && height<=m_paintHeight) return true;
+  const int w=width<=8192?(width+63)/64*64:width;
+  const int h=height<=8192?(height+31)/32*32:height;
+  // A corrupted or excessive layout must not allocate an unbounded bitmap.
+  if(static_cast<std::uint64_t>(w)*h>32ull*1024*1024)return false;
+  ReleasePaintSurface();
+  HDC memDC=::CreateCompatibleDC(source);
+  if(!memDC)return false;
+  BITMAPINFO info{};
+  info.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);
+  info.bmiHeader.biWidth=w;info.bmiHeader.biHeight=-h;
+  info.bmiHeader.biPlanes=1;info.bmiHeader.biBitCount=32;
+  info.bmiHeader.biCompression=BI_RGB;
+  void* pixels=nullptr;
+  HBITMAP bitmap=::CreateDIBSection(source,&info,DIB_RGB_COLORS,&pixels,nullptr,0);
+  if(!bitmap||!pixels){::DeleteDC(memDC);if(bitmap)::DeleteObject(bitmap);return false;}
+  HGDIOBJ original=::SelectObject(memDC,bitmap);
+  if(!original||original==HGDI_ERROR){::DeleteDC(memDC);::DeleteObject(bitmap);return false;}
+  m_paintDC=memDC;m_paintBitmap=bitmap;m_paintOriginal=original;
+  m_paintPixels=pixels;m_paintWidth=w;m_paintHeight=h;return true;
+}
 // draw client area
 void WeaselPanel::DoPaint(CDCHandle dc) {
   CreeDpiScope dpiScope;
@@ -980,29 +1015,13 @@ void WeaselPanel::DoPaint(CDCHandle dc) {
   // turn off WS_EX_TRANSPARENT, for better resp performance
   ModifyStyleEx(WS_EX_TRANSPARENT, WS_EX_LAYERED);
   rcw.SetRect(0,0,size.cx,size.cy);
-  CDCHandle hdc = ::GetDC(m_hWnd);
-  if (!hdc) return;
-  CDCHandle memDC = ::CreateCompatibleDC(hdc);
-  BITMAPINFO info{};
-  info.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);
-  info.bmiHeader.biWidth=size.cx;
-  info.bmiHeader.biHeight=-size.cy;
-  info.bmiHeader.biPlanes=1;
-  info.bmiHeader.biBitCount=32;
-  info.bmiHeader.biCompression=BI_RGB;
-  void* pixels=nullptr;
-  HBITMAP memBitmap=memDC?::CreateDIBSection(hdc,&info,DIB_RGB_COLORS,&pixels,nullptr,0):nullptr;
-  if (memBitmap && pixels) ZeroMemory(pixels,static_cast<size_t>(size.cx)*size.cy*4);
-  ReleaseDC(hdc);
-  if (!memDC || !memBitmap || !pixels) {
-    if (memDC) ::DeleteDC(memDC);
-    if (memBitmap) ::DeleteObject(memBitmap);
-    return;
-  }
-  HGDIOBJ oldBitmap=::SelectObject(memDC,memBitmap);
-  if (!oldBitmap || oldBitmap==HGDI_ERROR) {
-    ::DeleteDC(memDC); ::DeleteObject(memBitmap); return;
-  }
+  if (!dc || !EnsurePaintSurface(dc,size.cx,size.cy)) return;
+  CDCHandle memDC=m_paintDC;
+  // Flush batched GDI before CPU writes to the DIB, then clear all pixels
+  // including the unused allocation margin (no previous-frame alpha residue).
+  ::GdiFlush();
+  void* pixels=m_paintPixels;
+  ZeroMemory(pixels,static_cast<size_t>(m_paintWidth)*m_paintHeight*4);
   bool renderOk=true;
   bool drawn = false;
   if (!hide_candidates) {
@@ -1135,10 +1154,7 @@ void WeaselPanel::DoPaint(CDCHandle dc) {
     }
   }
 
-  // clean objs, restoring the original selected GDI object first
-  ::SelectObject(memDC,oldBitmap);
-  ::DeleteDC(memDC);
-  ::DeleteObject(memBitmap);
+  // The DIB remains owned by this panel. UpdateLayeredWindow copies it.
   if (!renderOk) {
     // Existing resources are invalid; next Refresh rebuilds them and layout together.
     pDWR.reset();
@@ -1189,6 +1205,10 @@ LRESULT WeaselPanel::OnCreate(UINT uMsg,
                               LPARAM lParam,
                               BOOL& bHandled) {
   m_windowCounters=CreeFrameCounters{};
+  m_popupPlacement.reset();
+  // A non-sensitive marker lets the settings diagnostic locate actual
+  // candidate HWNDs without reading window titles or host process names.
+  SetPropW(m_hWnd,L"CreeIME.CandidateWindow",reinterpret_cast<HANDLE>(1));
   wchar_t trace[4]{};
   m_traceWindow=GetEnvironmentVariableW(L"CREE_IME_WINDOW_TRACE",trace,4)==1 && trace[0]==L'1';
   m_mouse_entry = false;
@@ -1215,6 +1235,9 @@ LRESULT WeaselPanel::OnDestroy(UINT uMsg,
       static_cast<unsigned long long>(c.resizes),static_cast<unsigned long long>(c.failures));
     OutputDebugStringW(line);
   }
+  RemovePropW(m_hWnd,L"CreeIME.CandidateWindow");
+  ReleasePaintSurface();
+  m_popupPlacement.reset();
   m_hoverIndex = -1;
   m_sticky = false;
   m_hasCaret=false;
@@ -1249,6 +1272,7 @@ LRESULT WeaselPanel::OnDpiChanged(UINT uMsg,
 }
 
 void WeaselPanel::ResetAnchor() {
+  m_popupPlacement.reset();
   if (IsWindowVisible()) ShowWindow(SW_HIDE);
   m_hasAnchor=false; m_hasCaret=false; m_hasFramePosition=false;
   m_anchorMonitor=nullptr; m_hMonitor=nullptr; m_dpiMonitor=nullptr;
@@ -1262,6 +1286,7 @@ void WeaselPanel::StagePosition(RECT const& rc) {
   const auto monitor=MonitorFromRect(&rc,MONITOR_DEFAULTTONEAREST);
   if (!m_hasAnchor || monitor!=m_anchorMonitor) {
     if (IsWindowVisible()) ShowWindow(SW_HIDE);
+    m_popupPlacement.reset();
     m_dpiReady=false; m_hasDrawableFrame=false; m_sticky=false; m_istorepos=false;
   }
   if (m_hasCaret && m_hasAnchor && monitor==m_anchorMonitor &&
@@ -1368,7 +1393,8 @@ void WeaselPanel::_RepositionWindow() {
   const bool haveWindow=GetWindowRect(&rcWindow)!=FALSE;
   const CSize size=m_layout->GetContentSize();
   const int width=size.cx, height=size.cy;
-  // keep panel visible
+  // Keep the true work area separate from the size-dependent legal origin.
+  const CreeRect work{rcWorkArea.left,rcWorkArea.top,rcWorkArea.right,rcWorkArea.bottom};
   rcWorkArea.right -= width;
   rcWorkArea.bottom -= height;
   int x = m_inputPos.left;
@@ -1391,14 +1417,13 @@ void WeaselPanel::_RepositionWindow() {
       x += m_layout->offsetX;
   }
   m_istorepos = false;
-  if (x > rcWorkArea.right)
-    x = rcWorkArea.right;  // over workarea right
-  if (x < rcWorkArea.left)
-    x = rcWorkArea.left;  // over workarea left
+  const CreeRect anchor{m_anchorRect.left,m_anchorRect.top,m_anchorRect.right,m_anchorRect.bottom};
+  const bool stable=m_status.composing && m_hasAnchor &&
+      m_style.layout_type!=UIStyle::LAYOUT_VERTICAL_TEXT && !IS_FULLSCREENLAYOUT(m_style);
+  x=m_popupPlacement.horizontal(x,width,anchor,work,stable);
   // show panel above the input focus if we're around the bottom
   if (y > rcWorkArea.bottom || m_sticky) {
-    if (!m_sticky)
-      m_sticky = true;
+    m_sticky = true;
     y = m_inputPos.top - height - 6;  // over workarea bottom
     if (DPI_SCALE(m_style.shadow_radius) &&
         DPI_SCALE(m_style.shadow_offset_y) > 0)

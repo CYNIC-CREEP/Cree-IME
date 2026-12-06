@@ -264,7 +264,7 @@ bool CCandidateList::DeferInputPosition(RECT const& rc, HWND view) const {
   const auto& old=_caretLease.anchor;
   // A key response can see intermediate inline layout; read changed positions
   // after the write lock is released. Never defer a first or cross-screen frame.
-  return !CreeNearCaret(rc.left,rc.top,rc.right,rc.bottom,old.l,old.t,old.r,old.b);
+  return !CreeSameCompositionLine(old,CreeRect{rc.left,rc.top,rc.right,rc.bottom});
 }
 void CCandidateList::NoteAsyncPositionMiss(HWND view,bool clipped) {
   if (clipped || !HoldInputPosition(view) || !_caretLease.retain_after_async_miss())
@@ -278,8 +278,10 @@ bool CCandidateList::RecordInputPosition(RECT const& rc, HWND view) {
   CreeRect bounds{};
   const bool safe=CreeViewBounds(view,monitor,bounds);
   const auto& old=_caretLease.anchor;
-  const bool duplicate=_caretLease.valid && v==_caretLease.view && mon==_caretLease.monitor &&
-    CreeNearCaret(rc.left,rc.top,rc.right,rc.bottom,old.l,old.t,old.r,old.b);
+  const CreeRect sample{rc.left,rc.top,rc.right,rc.bottom};
+  const bool sameView=_caretLease.valid && v==_caretLease.view && mon==_caretLease.monitor;
+  const bool duplicate=sameView && (sample==old ||
+    (safe && _caretLease.may_hold(v,mon,bounds) && CreeSameCompositionLine(old,sample)));
   _caretLease.view=v;_caretLease.monitor=mon;_caretLease.viewport=bounds;
   _caretLease.safe_view=safe;_caretLease.valid=true;_caretLease.confirmed();
   if (!duplicate) _caretLease.anchor=CreeRect{rc.left,rc.top,rc.right,rc.bottom};

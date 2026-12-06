@@ -36,6 +36,22 @@ int main(){
  lease.confirmed();assert(lease.retain_after_async_miss());
  lease.safe_view=false;assert(!lease.may_hold(1,2,bounds));
  lease.reset();assert(!lease.may_hold(1,2,bounds));
+ // Same-line changes (including wider text bounds) cannot move the anchor.
+ CreeRect line{100,200,100,224};
+ for(int i=0;i<10000;++i){
+   assert(CreeSameCompositionLine(line,CreeRect{100+i%5,200+i%5,130+i%5,224+i%9}));
+ }
+ assert(!CreeSameCompositionLine(line,CreeRect{100,224,100,248}));
+ assert(!CreeSameCompositionLine(line,CreeRect{111,200,111,224}));
+ assert(!CreeSameCompositionLine(line,CreeRect{100,200,100,200}));
+ CreePopupPlacement placement;CreeRect work{0,0,1000,800};
+ for(int i=0;i<5000;++i){
+   const long width=i%2?200:400;
+   assert(placement.horizontal(900,width,line,work,true)==600);
+ }
+ assert(placement.horizontal(900,500,line,work,true)==500);
+ assert(placement.horizontal(900,100,CreeRect{100,240,100,264},work,true)==900);
+ placement.reset();assert(placement.horizontal(-120,200,line,CreeRect{-1000,0,0,800},true)==-200);
  CreePositionReads reads;
  const auto first=reads.begin();assert(first&&reads.begin()==0);
  reads.cancel();const auto second=reads.begin();

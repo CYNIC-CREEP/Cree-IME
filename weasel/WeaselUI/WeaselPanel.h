@@ -85,6 +85,14 @@ class WeaselPanel
     return (int)(t * dpiScaleLayout);
   }
   bool PrepareHiddenMonitor();
+  bool EnsurePaintSurface(HDC source,int width,int height);
+  void ReleasePaintSurface();
+  HDC m_paintDC=nullptr;
+  HBITMAP m_paintBitmap=nullptr;
+  HGDIOBJ m_paintOriginal=nullptr;
+  void* m_paintPixels=nullptr;
+  int m_paintWidth=0,m_paintHeight=0;
+  CreePopupPlacement m_popupPlacement;
   void _InitFontRes(bool forced = false);
   void _CaptureRect(CRect& rect);
   bool m_mouse_entry = false;
