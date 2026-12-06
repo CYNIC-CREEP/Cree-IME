@@ -23,7 +23,7 @@ class Contracts(unittest.TestCase):
     panel=read("weasel/WeaselUI/WeaselPanel.cpp")
     self.assertNotIn("m_inputPos.bottom = y",panel)
     self.assertIn("m_anchorMonitor = monitor",panel)
-    self.assertIn("if (m_refreshing) return",panel)
+    self.assertIn("if (m_refreshing || m_painting) return",panel)
     self.assertGreaterEqual(panel.count("m_anchorMonitor ? m_anchorMonitor"),2)
     self.assertIn("SUCCEEDED(GetDpiForMonitor",panel)
  def test_upgrade_gates(self):

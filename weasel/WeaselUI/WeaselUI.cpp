@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include <WeaselUI.h>
 #include "WeaselPanel.h"
+#include "CreeDpiScope.h"
 
 using namespace weasel;
 
@@ -39,8 +40,9 @@ UINT_PTR UIImpl::timer = 0;
 void UIImpl::Show() {
   if (!panel.IsWindow())
     return;
+  if (!panel.CanShowFrame()) { shown=false; return; }
   if (!panel.IsWindowVisible()) panel.ShowWindow(SW_SHOWNA);
-  shown = true;
+  shown = panel.IsWindowVisible()!=FALSE;
   if (timer) {
     KillTimer(panel.m_hWnd, AUTOHIDE_TIMER);
     timer = 0;
@@ -62,8 +64,9 @@ void UIImpl::ShowWithTimeout(size_t millisec) {
   if (!panel.IsWindow())
     return;
   DLOG(INFO) << "ShowWithTimeout: " << millisec;
+  if (!panel.CanShowFrame()) { shown=false; return; }
   if (!panel.IsWindowVisible()) panel.ShowWindow(SW_SHOWNA);
-  shown = true;
+  shown = panel.IsWindowVisible()!=FALSE;
   SetTimer(panel.m_hWnd, AUTOHIDE_TIMER, static_cast<UINT>(millisec),
            &UIImpl::OnTimer);
   timer = UINT_PTR(this);
@@ -83,6 +86,7 @@ VOID CALLBACK UIImpl::OnTimer(_In_ HWND hwnd,
 }
 
 bool UI::Create(HWND parent) {
+  CreeDpiScope dpiScope;
   if (pimpl_) {
     if (pimpl_->panel.IsWindow()) return true;
     pimpl_->panel.Create(

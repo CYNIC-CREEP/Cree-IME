@@ -20,11 +20,20 @@ class AtomicPanel(unittest.TestCase):
     self.assertEqual(P.count('const BOOL ok=UpdateLayeredWindow('),1)
  def test_reentry_and_retry(self):
     self.assertIn('if (m_refreshing || m_painting) return;',P)
-    self.assertIn('if (!m_refreshing && !m_painting) Refresh();',P)
+    self.assertIn('if (!m_refreshing && !m_painting) {',P)
     self.assertIn('if (m_frameDirty) Refresh();',P)
     self.assertIn('if (!m_frameDirty) {',P)
     self.assertIn('m_hasFramePosition=false;',P)
     self.assertIn('!m_hasFramePosition || !pDWR',P)
     self.assertIn('if (!m_refreshing) Refresh();',P)
     self.assertIn('if (renderOk && !drawn)',P)
+ def test_first_frame_gate(self):
+    ui=(ROOT/'weasel/WeaselUI/WeaselUI.cpp').read_text(encoding='utf-8-sig')
+    self.assertIn('m_status.composing && !m_hasAnchor',P)
+    self.assertIn('!hadCaret || monitor!=m_hMonitor || !m_dpiReady',P)
+    self.assertEqual(ui.count('if (!panel.CanShowFrame())'),2)
+    self.assertIn('m_dpiMonitor=nullptr;',P)
+    self.assertIn('CreeMonitorDpi(hMonitor',P)
+    self.assertIn('CreeDpiScope dpiScope;',ui)
 if __name__=='__main__': unittest.main(verbosity=2)
+

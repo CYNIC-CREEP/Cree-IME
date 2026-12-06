@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "WeaselPanel.h"
 #include <CreeInputPolicy.h>
+#include "CreeDpiScope.h"
 
 #include <utility>
 #include <ShellScalingApi.h>
@@ -124,7 +125,9 @@ void WeaselPanel::_CreateLayout() {
 
 // 更新界面
 void WeaselPanel::Refresh() {
+  CreeDpiScope dpiScope;
   if (m_refreshing || m_painting) return;
+  if (m_status.composing && !m_hasAnchor) { m_frameDirty=true; return; }
   struct RefreshGuard { bool& value; explicit RefreshGuard(bool& v):value(v){value=true;} ~RefreshGuard(){value=false;} } guard(m_refreshing);
   bool should_show_icon =
       (m_status.ascii_mode || !m_status.composing || !m_ctx.aux.empty());
@@ -154,6 +157,7 @@ void WeaselPanel::Refresh() {
     const bool style_changed=m_ostyle!=m_style;
     const UINT previous_dpi=dpi;
     _InitFontRes();
+    if (!m_dpiReady) { m_frameDirty=true; return; }
     _CreateLayout();
 
     CDCHandle dc = GetDC();
@@ -177,7 +181,16 @@ void WeaselPanel::_InitFontRes(bool forced) {
   if (m_hasAnchor) m_anchorMonitor=MonitorFromRect(&m_anchorRect,MONITOR_DEFAULTTONEAREST);
   HMONITOR hMonitor = m_anchorMonitor ? m_anchorMonitor : MonitorFromRect(m_inputPos, MONITOR_DEFAULTTONEAREST);
   UINT queriedX=0, queriedY=0;
-  const bool queried=hMonitor && SUCCEEDED(GetDpiForMonitor(hMonitor, MDT_EFFECTIVE_DPI, &queriedX, &queriedY));
+  bool queried=false;
+  // Cache only a verified target-monitor DPI. Invalidate on display/DPI messages.
+  if (hMonitor && hMonitor==m_dpiMonitor && m_dpiReady) { queriedX=dpi; queried=true; }
+  else if (hMonitor) {
+    queriedX=CreeMonitorDpi(hMonitor,IsWindow()?m_hWnd:nullptr);
+    queried=queriedX!=0;
+    if (!queried) queried=SUCCEEDED(GetDpiForMonitor(hMonitor, MDT_EFFECTIVE_DPI, &queriedX, &queriedY)) && queriedX!=0;
+  }
+  m_dpiReady=queried;
+  if (queried) m_dpiMonitor=hMonitor;
   const UINT dpiX=CreeStableDpi(dpi,queriedX,queried);
   // prepare d2d1 resources
   // if style changed, or dpi changed, or pDWR NULL, re-initialize directwrite
@@ -939,6 +952,8 @@ bool WeaselPanel::_DrawCandidates(CDCHandle& dc, bool back) {
 
 // draw client area
 void WeaselPanel::DoPaint(CDCHandle dc) {
+  CreeDpiScope dpiScope;
+  if (!m_dpiReady || (m_status.composing && !m_hasAnchor)) return;
   if (m_painting || !m_layout || !m_hasFramePosition || !pDWR) return;
   struct PaintGuard { bool& value; explicit PaintGuard(bool& v):value(v){value=true;} ~PaintGuard(){value=false;} } guard(m_painting);
   m_frameDirty=true;
@@ -1092,6 +1107,7 @@ void WeaselPanel::DoPaint(CDCHandle dc) {
 // 由于某些软件并不依赖 WM_PAINT 消息来重绘，在消息循环中直接忽略掉了 WM_PAINT
 // 消息， 导致 DoPaint() 永远不会被调用，这里手动调用 DoPaint() 强制重绘
 void WeaselPanel::RedrawWindow() {
+  CreeDpiScope dpiScope;
   if (m_painting) return;
   if (!pDWR) {
     if (!m_refreshing) Refresh();
@@ -1137,6 +1153,10 @@ LRESULT WeaselPanel::OnDestroy(UINT uMsg,
   m_hasCaret=false;
   m_hasDrawStatus=false;
   m_hasAnchor=false;
+  m_anchorMonitor=nullptr;
+  m_hMonitor=nullptr;
+  m_dpiMonitor=nullptr;
+  m_dpiReady=false;
   m_hasFramePosition=false;
   m_frameDirty=true;
   delete m_layout;
@@ -1151,11 +1171,16 @@ LRESULT WeaselPanel::OnDpiChanged(UINT uMsg,
   // UpdateLayeredWindow itself can synchronously deliver WM_DPICHANGED.
   // The anchor is the source of scale and position, not the suggested rectangle.
   bHandled=TRUE;
-  if (!m_refreshing && !m_painting) Refresh();
+  if (!m_refreshing && !m_painting) {
+    m_dpiReady=false;
+    m_frameDirty=true;
+    Refresh();
+  }
   return LRESULT();
 }
 
 void WeaselPanel::MoveTo(RECT const& rc) {
+  CreeDpiScope dpiScope;
   if (m_painting || m_refreshing) return;
   if (!CreeValidCaret(rc.left,rc.top,rc.right,rc.bottom)) return;
   if (!m_layout) {
@@ -1165,6 +1190,8 @@ void WeaselPanel::MoveTo(RECT const& rc) {
       m_inputPos.OffsetRect(0,6);
       m_anchorRect=rc; m_hasAnchor=true;
       m_anchorMonitor=MonitorFromRect(&m_anchorRect,MONITOR_DEFAULTTONEAREST);
+      m_frameDirty=true;
+      Refresh();
     }
     return;
   }
@@ -1206,7 +1233,7 @@ void WeaselPanel::MoveTo(RECT const& rc) {
     m_inputPos.OffsetRect(0, 6);
     if (!hadCaret || monitor!=m_hMonitor) m_sticky=false;
     // Recreate font metrics and layout on the destination monitor before showing.
-    if (monitor!=m_hMonitor) { Refresh(); return; }
+    if (!hadCaret || monitor!=m_hMonitor || !m_dpiReady) { m_frameDirty=true; Refresh(); return; }
     // buffer current m_istorepos status
     bool m_istorepos_buf = m_istorepos;
     // with parameter to avoid vertical flicker
