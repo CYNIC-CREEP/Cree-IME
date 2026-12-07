@@ -121,6 +121,17 @@ class Contracts(unittest.TestCase):
     self.assertIn("remember_app_language",read("settings/src/pages/Input.vue"))
     self.assertIn("--app-memory",read("scripts/ci-install-smoke.ps1"))
     self.assertIn("tests/latin_names_regression.lua",read(".github/workflows/cree-windows.yml"))
+ def test_rule_editors_stay_with_clicked_row(self):
+    rules=read("settings/src/pages/Rules.vue")
+    group=rules.split('class="rule-group"',1)[1]
+    self.assertIn('v-if="compatName===n"',group)
+    self.assertIn('v-if="editing&&original===n"',group)
+    self.assertIn('v-if="remove===n"',group)
+    self.assertIn('scrollIntoView({block:',rules)
+    self.assertIn('request!==compatRequest',rules)
+    self.assertIn('compatReady',rules)
+    self.assertEqual(group.count('<CreeSelect'),3)
+    self.assertNotIn('<select',rules)
  def test_upgrade_gates(self):
     w=read(".github/workflows/cree-windows.yml")
     s=read("scripts/ci-upgrade-smoke.ps1")

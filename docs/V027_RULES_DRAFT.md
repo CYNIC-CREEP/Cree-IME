@@ -1,0 +1,3 @@
+# V0.27 draft: rule interaction and WeChat compatibility
+
+V0.26 user confirmed independent candidate window stopped continuous WeChat jitter; ChatGPT web input was already stable. Default WeChat rules now set external preedit for wechat.exe and weixin.exe only; explicit user custom rules still take precedence. Rule editing and compatibility expand immediately below clicked app; reuse CreeSelect and guard asynchronous loads. The small first-letter-to-second-letter shift is still unverified: screenshots use different crops and window widths, and prior cross-process trace missed WeChat. No native timing or anchor changes yet. Native first-frame and in-process tracing remain separate follow-up work.

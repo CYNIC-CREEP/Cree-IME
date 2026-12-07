@@ -73,6 +73,10 @@ patch:
   "app_options/chrome.exe/ascii_mode": false
   "app_options/wechat.exe/ascii_mode": false
   "app_options/weixin.exe/ascii_mode": false
+  # WeChat's inline composition can cause repeated host layout updates.
+  # Explicit user app rules remain authoritative.
+  "app_options/wechat.exe/inline_preedit": false
+  "app_options/weixin.exe/inline_preedit": false
   "app_options/notepad.exe/ascii_mode": false
 
   # Terminal hosts may not expose stable inline composition ranges.

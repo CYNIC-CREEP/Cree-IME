@@ -108,6 +108,8 @@ class Stage(unittest.TestCase):
      for k,v in val.items(): self.assertEqual(node[k],v,k)
     else: self.assertEqual(node,val,key)
   self.assertEqual(len(read(OUT/'weasel.yaml')['app_options']),17)
+  for app in ('wechat.exe','weixin.exe'):
+   self.assertFalse(read(OUT/'weasel.yaml')['app_options'][app]['inline_preedit'])
   self.assertFalse(read(OUT/'weasel.yaml')['cree_english_completion'])
   self.assertIn('wanxiang_english',read(OUT/'wanxiang.schema.yaml')['schema']['dependencies'])
   self.assertTrue(read(OUT/'wanxiang_english.schema.yaml')['translator']['enable_completion'])
