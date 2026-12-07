@@ -191,6 +191,38 @@ foreach($pair in @(@('System32','weaselx64.dll'),@('SysWOW64','weasel.dll'))){
  $nativeDll=Join-Path $env:WINDIR ($pair[0]+'\creeime.dll')
  if((Get-FileHash -LiteralPath $nativeDll).Hash -ne (Get-FileHash -LiteralPath (Join-Path $dir $pair[1])).Hash){throw "Native DLL hash mismatch: $nativeDll"}
 }
+# Map the previous native DLL into this test process without executing any DLL
+# initialization, to exercise the real loaded-image mismatch detector.
+# DONT_RESOLVE_DLL_REFERENCES = 1; do not call any exports of this fixture.
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class CreeStaleFixture {
+ [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
+ public static extern IntPtr LoadLibraryExW(string name, IntPtr file, uint flags);
+ [DllImport("kernel32.dll", SetLastError=true)]
+ public static extern bool FreeLibrary(IntPtr module);
+}
+'@
+$fixtureDir=Join-Path $env:RUNNER_TEMP ('cree-stale-fixture-'+[Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $fixtureDir | Out-Null
+$fixture=Join-Path $fixtureDir 'creeime.dll'
+Copy-Item -LiteralPath (Join-Path $previousPath 'weaselx64.dll') -Destination $fixture
+$loaded=[CreeStaleFixture]::LoadLibraryExW($fixture,[IntPtr]::Zero,1)
+if($loaded -eq [IntPtr]::Zero){throw 'Unable to map old native component fixture'}
+try{
+  $auditReport=Join-Path $log 'native-audit-stale-fixture.json'
+  $audit=Start-Process -FilePath (Join-Path $dir 'CreeIMESettings.exe') -ArgumentList @('--native-audit',('"{0}"' -f $auditReport)) -PassThru
+  if(!$audit.WaitForExit(60000)){ $audit.Kill();throw 'Native component audit timeout' }
+  if($audit.ExitCode -ne 3){throw "Expected pending reload status 3, got $($audit.ExitCode)"}
+  $report=Get-Content -LiteralPath $auditReport -Raw | ConvertFrom-Json
+  $fixtureProcess=[IO.Path]::GetFileName((Get-Process -Id $PID).Path)
+  if(!$report.disk_ok -or @($report.stale_apps) -notcontains $fixtureProcess){throw 'Disk/current vs loaded/old fixture not distinguished'}
+  Write-Host 'PASS: new disk DLL and stale loaded module distinguished'
+}finally{
+  [void][CreeStaleFixture]::FreeLibrary($loaded)
+  Remove-Item -LiteralPath $fixtureDir -Recurse -Force
+}
 $backupRoot=Join-Path $env:LOCALAPPDATA 'CreeIME-backups'
 $backups=@(Get-ChildItem -LiteralPath $backupRoot -Recurse -File -Filter 'upgrade-test-marker.txt')
 if($backups.Count -lt 1){throw 'Backup marker missing'}

@@ -448,7 +448,7 @@ static void window_delete_regression(){
   InterlockedExchange(capture.words+2,static_cast<LONG>(GetTickCount()));
   InterlockedExchange(capture.words+1,1);
   TestPipe p;std::wstring r;
-  DWORD id=p.request(WEASEL_IPC_START_SESSION,0,0,&r,L"action=session\nsession.client_app=cree-window-regression.exe\nsession.client_type=imm\n.\n");
+  DWORD id=p.request(WEASEL_IPC_START_SESSION,0,0,&r,L"action=session\nsession.client_app=cree-window-regression.exe\nsession.client_type=imm\nsession.client_revision=32\n.\n");
   require(id!=0,"window test session");
   POINT point{0,0};const auto monitor=MonitorFromPoint(point,MONITOR_DEFAULTTOPRIMARY);
   MONITORINFO mi{};mi.cbSize=sizeof(mi);
@@ -498,17 +498,18 @@ static void window_delete_regression(){
   InterlockedExchange(capture.words+1,0);
   const LONG total=load(capture.words+3);
   require(total>0&&total<=capacity,"bounded native events");
-  unsigned frames=0,actual=0,serverKeys=0,phaseEvents=0;
+  unsigned frames=0,actual=0,serverKeys=0,phaseEvents=0,revisionEvents=0;
   for(LONG j=0;j<total;++j){
     auto* slot=capture.words+header+j*fields;
     if(load(slot)!=1)continue;
     const LONG type=load(slot+2);
     if(type==Frame&&load(slot+8)==1)++frames;
     if(type==ActualFrame&&load(slot+8)==1)++actual;
-    if(type==ServerKeyPath)++serverKeys;
+    if(type==ServerKeyPath){++serverKeys;if(load(slot+3)==32&&load(slot+4)==32)++revisionEvents;}
     if(type==PhaseDuration && load(slot+3)>=1 && load(slot+3)<=12 && load(slot+4)>=0)++phaseEvents;
   }
   require(serverKeys>0,"installed server key-path diagnostic received");
+  require(revisionEvents>0,"server received native client revision");
   require(phaseEvents>0,"installed server phase duration diagnostic received");
   require(frames>0&&actual>0,"native source and actual window events received from installed server");
   std::cout<<"Native shared trace events="<<total<<" successful frames="<<frames<<" actual geometry="<<actual<<"\n";

@@ -1136,6 +1136,8 @@ failed:
   StrCpy $R6 37
   StrCmp $InstallStage "service-ready" 0 +2
   StrCpy $R6 38
+  StrCmp $InstallStage "native-component-audit" 0 +2
+  StrCpy $R6 39
   IfSilent +2
   MessageBox MB_OK|MB_ICONSTOP "安装未完成。$\r$\n$\r$\n阶段：$InstallStage$\r$\n结果：$ChildResult$\r$\n$\r$\n用户数据未删除。备份：$BackupRoot$\r$\n旧程序：$PreviousDir"
   SetErrorLevel $R6

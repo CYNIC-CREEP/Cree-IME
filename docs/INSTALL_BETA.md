@@ -1,3 +1,7 @@
+## V0.32 Beta — native component lifecycle
+
+V0.31 passed the user's WeChat acceptance after a Windows restart; the host audit found mismatched loaded PE headers in two WeChat processes despite matching disk DLLs. V0.32 preserves V0.31 input/layout algorithms. Adds read-only disk SHA256 and loaded PE identity audit, a settings action, installer audit before final version metadata, additive client revision reporting in server diagnostics, and an actual old-image mapping regression fixture. No forced process shutdown, DLL injection into other processes, automatic reboot, or changes to user dictionaries. Unknown/inaccessible processes remain explicitly unverified. Revision reporting is diagnostic, not a compatibility or authentication gate; PE header equality is not a complete memory hash. Old IMM files are reported, not silently replaced. Full Windows CI and user acceptance remain required.
+
 ## V0.31 Beta（原生审计候选，待实机验收）
 
 V0.30 微信实机验收未通过。TSF 后台隐藏候选窗口的位置更新仅暂存锚点，不再主动绘制；保留可见窗口和状态通知行为。30 秒诊断增加 12 个阶段耗时及隐藏窗口锚点事件，保留原共享内存协议。未修改候选位置策略或按键处理语义，未确认根因；详见 docs/V031_NATIVE_AUDIT.md。升级门禁为 V0.29/V0.30，完整 CI 通过后才提供安装包。
