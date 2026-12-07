@@ -2,11 +2,11 @@
 use serde::Serialize;
 use std::{collections::BTreeMap,io::Write,sync::Mutex,time::{Duration,Instant}};
 #[derive(Clone,Default,Serialize)]
-pub struct TraceStatus{running:bool,samples:u32,moves:u32,resizes:u32,shows:u32,hides:u32,native_events:u32}
+pub struct TraceStatus{running:bool,samples:u32,moves:u32,resizes:u32,shows:u32,hides:u32,native_events:u32,tsf_events:u32,server_events:u32}
 #[derive(Clone,Copy,PartialEq,Eq)]
 struct Geometry{x:i32,y:i32,w:i32,h:i32}
 struct Trace{status:TraceStatus,rows:Vec<String>,native_rows:Vec<String>}
-static TRACE:Mutex<Trace>=Mutex::new(Trace{status:TraceStatus{running:false,samples:0,moves:0,resizes:0,shows:0,hides:0,native_events:0},rows:Vec::new(),native_rows:Vec::new()});
+static TRACE:Mutex<Trace>=Mutex::new(Trace{status:TraceStatus{running:false,samples:0,moves:0,resizes:0,shows:0,hides:0,native_events:0,tsf_events:0,server_events:0},rows:Vec::new(),native_rows:Vec::new()});
 // The fixed layout matches CreeNativeWindowTrace.h, including 32-bit TSF.
 #[cfg(windows)]
 mod native_capture {
@@ -15,7 +15,7 @@ mod native_capture {
     const HEADER:usize=4;
     const FIELDS:usize=9;
     const SIZE:usize=(HEADER+CAPACITY*FIELDS)*4;
-    const MAGIC:i32=0x43525727;
+    const MAGIC:i32=0x43525728;
     const FILE_MAP_WRITE:u32=2;
     #[link(name="kernel32")]
     extern "system"{
@@ -31,7 +31,7 @@ mod native_capture {
     pub struct Capture{handle:isize,address:usize}
     impl Capture {
         pub fn create()->Result<Self,String>{
-            let name:Vec<u16>="Local\\CreeIME.WindowTrace.v027\0".encode_utf16().collect();
+            let name:Vec<u16>="Local\\CreeIME.WindowTrace.v028\0".encode_utf16().collect();
             unsafe{
                 let handle=CreateFileMappingW(-1,core::ptr::null(),4,0,SIZE as u32,name.as_ptr());
                 let last=GetLastError();
@@ -50,6 +50,20 @@ mod native_capture {
             assert!(index<HEADER+CAPACITY*FIELDS);
             unsafe{&*((self.address as *const AtomicI32).add(index))}
         }
+        pub fn counts(&self)->(u32,u32,u32){
+            let count=self.word(3).load(Ordering::Acquire).clamp(0,CAPACITY as i32) as usize;
+            let (mut total,mut tsf,mut server)=(0,0,0);
+            for i in 0..count{
+                let off=HEADER+i*FIELDS;
+                if self.word(off).load(Ordering::Acquire)!=1{continue}
+                let event=self.word(off+2).load(Ordering::Relaxed);
+                if !(1..=13).contains(&event){continue}
+                total+=1;
+                if event==12{tsf+=1}
+                if event==13{server+=1}
+            }
+            (total,tsf,server)
+        }
         pub fn finish(&self)->Vec<String>{
             self.word(1).store(0,Ordering::Release);
             let count=self.word(3).load(Ordering::Acquire).clamp(0,CAPACITY as i32) as usize;
@@ -59,7 +73,7 @@ mod native_capture {
                 if self.word(off).load(Ordering::Acquire)!=1{continue}
                 let mut values=[0i32;8];
                 for (j,v) in values.iter_mut().enumerate(){*v=self.word(off+1+j).load(Ordering::Relaxed)}
-                if !(0..30000).contains(&values[0])||!(1..=11).contains(&values[1]){continue}
+                if !(0..30000).contains(&values[0])||!(1..=13).contains(&values[1]){continue}
                 rows.push(values.iter().map(i32::to_string).collect::<Vec<_>>().join(","));
             }
             rows
@@ -79,6 +93,7 @@ struct Capture;
 #[cfg(not(windows))]
 impl Capture{
     fn create()->Result<Self,String>{Err("仅支持 Windows".into())}
+    fn counts(&self)->(u32,u32,u32){(0,0,0)}
     fn finish(&self)->Vec<String>{Vec::new()}
 }
 #[cfg(windows)]
@@ -117,6 +132,7 @@ fn windows()->BTreeMap<isize,Geometry>{
 fn windows()->BTreeMap<isize,Geometry>{BTreeMap::new()}
 fn sample(capture:Capture){
     let start=Instant::now();
+    let mut last_counts=Instant::now();
     let mut previous:BTreeMap<isize,Geometry>=BTreeMap::new();
     let mut ids:BTreeMap<isize,u32>=BTreeMap::new();
     loop{
@@ -126,7 +142,14 @@ fn sample(capture:Capture){
             trace.status.running=false;
             trace.native_rows=capture.finish();
             trace.status.native_events=trace.native_rows.len() as u32;
+            trace.status.tsf_events=trace.native_rows.iter().filter(|r|r.split(',').nth(1)==Some("12")).count() as u32;
+            trace.status.server_events=trace.native_rows.iter().filter(|r|r.split(',').nth(1)==Some("13")).count() as u32;
             break
+        }
+        if last_counts.elapsed()>=Duration::from_millis(250){
+            let (total,tsf,server)=capture.counts();
+            trace.status.native_events=total;trace.status.tsf_events=tsf;trace.status.server_events=server;
+            last_counts=Instant::now();
         }
         trace.status.samples+=1;
         let ms=start.elapsed().as_millis();
@@ -187,7 +210,7 @@ pub async fn export_window_trace()->Result<bool,String>{
         let trace=TRACE.lock().map_err(|e|e.to_string())?;
         if trace.status.running||trace.status.samples==0{return Err("请先结束诊断".into())}
         let status=serde_json::to_string(&trace.status).map_err(|e|e.to_string())?;
-        format!("Cree IME V0.27 window trace\n{status}\n[external sampling: approx. 16ms, may miss windows]\nms,window,event,x,y,width,height\n{}\n[native events: source timestamps, bounded 8192 records]\n1=raw_sync 2=raw_async 3=accepted 4=suppressed 5=frame_request 6=visible 7=hidden 8=first_deferred 9=miss 10=host_ui 11=actual_frame\nms,event,a,b,c,d,extra,result\nraw/anchor events: a,b,c,d=left,top,right,bottom; extra=clipped or safe-view; result=HRESULT for raw. Frame events: a,b,c,d=x,y,width,height; extra=DPI; result=Win32 success. Host UI extra=1 if Cree owns UI, 0 if host owns UI. No native events means no native capture, not proof of no jitter.\n{}\n",trace.rows.join("\n"),trace.native_rows.join("\n"))
+        format!("Cree IME V0.28 window trace\n{status}\n[external sampling: approx. 16ms, may miss windows]\nms,window,event,x,y,width,height\n{}\n[native events: source timestamps, bounded 8192 records]\n1=raw_sync 2=raw_async 3=accepted 4=suppressed 5=frame_request 6=visible 7=hidden 8=first_deferred 9=miss 10=host_ui 11=actual_frame 12=tsf_key_path 13=server_key_path\nms,event,a,b,c,d,extra,result\nraw/anchor events: a,b,c,d=left,top,right,bottom; extra=clipped or safe-view; result=HRESULT for raw. Frame events: a,b,c,d=x,y,width,height; extra=DPI; result=Win32 success. Host UI extra=1 if Cree owns UI, 0 if host owns UI. Key-path events record only execution, not keys or text. No native events means no native capture, not proof of no jitter; V0.27 DLLs use a different mapping.\n{}\n",trace.rows.join("\n"),trace.native_rows.join("\n"))
     };
     #[cfg(windows)]{
         let Some(file)=rfd::AsyncFileDialog::new().set_file_name("Cree-IME-window-trace.txt").save_file().await else{return Ok(false)};

@@ -4,10 +4,11 @@
 // Windows session, with its default security descriptor. No file writes, input
 // text, HWNDs, process names, key codes, or pointers are recorded.
 namespace cree_window_trace {
-constexpr LONG magic=0x43525727, capacity=8192, fields=9, header=4;
+constexpr LONG magic=0x43525728, capacity=8192, fields=9, header=4;
 constexpr DWORD bytes=(header+capacity*fields)*sizeof(LONG);
 enum Event:LONG {RawSync=1,RawAsync=2,Accepted=3,Suppressed=4,Frame=5,
-                 Visible=6,Hidden=7,FirstDeferred=8,Miss=9,HostUI=10,ActualFrame=11};
+                 Visible=6,Hidden=7,FirstDeferred=8,Miss=9,HostUI=10,ActualFrame=11,
+                 TsfKeyPath=12,ServerKeyPath=13};
 inline LONG load(volatile LONG* p){return InterlockedCompareExchange(p,0,0);}
 inline bool record(Event event,LONG a=0,LONG b=0,LONG c=0,LONG d=0,LONG extra=0,LONG result=0) {
   // Avoid a kernel lookup on every key when diagnostics are not running.
@@ -15,7 +16,7 @@ inline bool record(Event event,LONG a=0,LONG b=0,LONG c=0,LONG d=0,LONG extra=0,
   static thread_local bool throttled=false;
   const DWORD now=GetTickCount();
   if(throttled && now-lastMiss<100)return false;
-  HANDLE map=OpenFileMappingW(FILE_MAP_WRITE,FALSE,L"Local\\CreeIME.WindowTrace.v027");
+  HANDLE map=OpenFileMappingW(FILE_MAP_WRITE,FALSE,L"Local\\CreeIME.WindowTrace.v028");
   if(!map){lastMiss=now;throttled=true;return false;}
   bool recorded=false;
   auto* v=static_cast<volatile LONG*>(MapViewOfFile(map,FILE_MAP_WRITE,0,0,bytes));

@@ -4,9 +4,11 @@
 #include <KeyEvent.h>
 #include "CandidateList.h"
 #include <CreePerfTrace.h>
+#include <CreeNativeWindowTrace.h>
 
 void WeaselTSF::_ProcessKeyEvent(WPARAM wParam, LPARAM lParam, BOOL* pfEaten) {
   CreePerfScope trace(L"tsf.process_key");
+  cree_window_trace::record(cree_window_trace::TsfKeyPath);
   *pfEaten = FALSE;
   // when _IsKeyboardDisabled don't eat the key,
   // when keyboard closable and keyboard closed, don't eat the key

@@ -142,6 +142,15 @@ class Contracts(unittest.TestCase):
     self.assertEqual(source.count('set_option(session_id, "soft_cursor", False)'),2)
     self.assertNotIn('set_option(session_id, "soft_cursor", Bool(!inline_preedit))',source)
     self.assertIn("assertPlainPreedit()",read("tests/native_regression.cpp"))
+ def test_v028_trace_sources(self):
+    h=read("weasel/include/CreeNativeWindowTrace.h")
+    r=read("settings/src-tauri/src/window_trace.rs")
+    self.assertIn("TsfKeyPath=12,ServerKeyPath=13",h)
+    self.assertIn("CreeIME.WindowTrace.v028",h)
+    self.assertIn("CreeIME.WindowTrace.v028",r)
+    self.assertIn("cree_window_trace::TsfKeyPath",read("weasel/WeaselTSF/KeyEventSink.cpp"))
+    self.assertIn("cree_window_trace::ServerKeyPath",read("weasel/RimeWithWeasel/RimeWithWeasel.cpp"))
+    self.assertIn("installed server key-path diagnostic received",read("tests/native_regression.cpp"))
  def test_upgrade_gates(self):
     w=read(".github/workflows/cree-windows.yml")
     s=read("scripts/ci-upgrade-smoke.ps1")

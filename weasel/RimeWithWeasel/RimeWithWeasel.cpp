@@ -1,5 +1,6 @@
 ﻿#include "stdafx.h"
 #include <CreePerfTrace.h>
+#include <CreeNativeWindowTrace.h>
 #include <logging.h>
 #include <RimeWithWeasel.h>
 #include <StringAlgorithm.hpp>
@@ -416,6 +417,7 @@ BOOL RimeWithWeaselHandler::ProcessKeyEvent(KeyEvent keyEvent,
                                             WeaselSessionId ipc_id,
                                             EatLine eat) {
   CreePerfScope trace(L"server.process_key");
+  cree_window_trace::record(cree_window_trace::ServerKeyPath);
   DLOG(INFO) << "Process key event: keycode = " << keyEvent.keycode
              << ", mask = " << keyEvent.mask << ", ipc_id = " << ipc_id;
   if (m_disabled)

@@ -424,7 +424,7 @@ static void window_delete_regression(){
     volatile LONG* words=nullptr;
     ~Capture(){if(words){InterlockedExchange(words+1,0);UnmapViewOfFile(const_cast<LONG*>(words));}if(handle)CloseHandle(handle);}
   } capture;
-  capture.handle=CreateFileMappingW(INVALID_HANDLE_VALUE,nullptr,PAGE_READWRITE,0,bytes,L"Local\\CreeIME.WindowTrace.v027");
+  capture.handle=CreateFileMappingW(INVALID_HANDLE_VALUE,nullptr,PAGE_READWRITE,0,bytes,L"Local\\CreeIME.WindowTrace.v028");
   const DWORD creation=GetLastError();
   require(capture.handle&&creation!=ERROR_ALREADY_EXISTS,"fresh native trace mapping");
   capture.words=static_cast<volatile LONG*>(MapViewOfFile(capture.handle,FILE_MAP_WRITE,0,0,bytes));
@@ -483,14 +483,16 @@ static void window_delete_regression(){
   InterlockedExchange(capture.words+1,0);
   const LONG total=load(capture.words+3);
   require(total>0&&total<=capacity,"bounded native events");
-  unsigned frames=0,actual=0;
+  unsigned frames=0,actual=0,serverKeys=0;
   for(LONG j=0;j<total;++j){
     auto* slot=capture.words+header+j*fields;
     if(load(slot)!=1)continue;
     const LONG type=load(slot+2);
     if(type==Frame&&load(slot+8)==1)++frames;
     if(type==ActualFrame&&load(slot+8)==1)++actual;
+    if(type==ServerKeyPath)++serverKeys;
   }
+  require(serverKeys>0,"installed server key-path diagnostic received");
   require(frames>0&&actual>0,"native source and actual window events received from installed server");
   std::cout<<"Native shared trace events="<<total<<" successful frames="<<frames<<" actual geometry="<<actual<<"\n";
 }
