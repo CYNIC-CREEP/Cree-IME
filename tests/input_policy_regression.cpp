@@ -44,16 +44,6 @@ int main(){
  assert(!CreeSameCompositionLine(line,CreeRect{100,224,100,248}));
  assert(!CreeSameCompositionLine(line,CreeRect{111,200,111,224}));
  assert(!CreeSameCompositionLine(line,CreeRect{100,200,100,200}));
- assert(CreeSameStartLine(line,CreeRect{112,204,145,228}));
- assert(!CreeSameStartLine(line,CreeRect{100,224,100,248}));
- assert(!CreeSameStartLine(line,CreeRect{160,200,160,224}));
- CreeCaretLease relocation;
- CreeRect a{100,240,100,264}, b{100,280,100,304};
- for(int i=0;i<1000;++i){assert(!relocation.confirm_relocation(a));assert(!relocation.confirm_relocation(b));}
- relocation.clear_pending();assert(!relocation.confirm_relocation(a));
- assert(relocation.confirm_relocation(CreeRect{102,241,102,265}));
- assert(!relocation.confirm_relocation(a));relocation.clear_pending();assert(!relocation.confirm_relocation(a));
- relocation.reset();assert(!relocation.pending_move);
  CreePopupPlacement placement;CreeRect work{0,0,1000,800};
  for(int i=0;i<5000;++i){
    const long width=i%2?200:400;

@@ -5,27 +5,36 @@
 #include "EditSession.h"
 #include <CreePerfTrace.h>
 
-// Snapshot the pipe response before any later key, focus or position command
-// can reuse the buffer. The queued TSF session owns both its data and context.
+// Only pure composing snapshots may be replaced while a TSF write session
+// is pending. Commit/cancel/context/style/mode boundaries are never merged.
+struct CreePendingResponse {
+  std::wstring commit;
+  std::shared_ptr<weasel::Context> response;
+  weasel::Status status;
+  weasel::Config config;
+  weasel::UIStyle style;
+  unsigned long epoch;
+  bool replaceable() const { return commit.empty() && status.composing; }
+};
+
 class CCreeResponseSession : public CEditSession {
  public:
   CCreeResponseSession(WeaselTSF* service, ITfContext* context,
-      const std::wstring& commit, std::shared_ptr<weasel::Context> response,
-      weasel::Status status, weasel::Config config, unsigned long epoch)
-      : CEditSession(service, context), commit_(commit), response_(response),
-        status_(status), config_(config), epoch_(epoch) {}
+      std::shared_ptr<CreePendingResponse> payload)
+      : CEditSession(service, context), payload_(payload) {}
   STDMETHODIMP DoEditSession(TfEditCookie ec) override {
     CreePerfScope trace(L"tsf.apply_edit");
-    return _pTextService->_ApplyEditResponse(ec, _pContext, commit_, response_,
-                                            status_, config_, epoch_);
+    _pTextService->_BeginPendingResponse(payload_);
+    return _pTextService->_ApplyEditResponse(ec, _pContext, payload_->commit,
+      payload_->response, payload_->status, payload_->config, payload_->epoch);
   }
  private:
-  std::wstring commit_;
-  std::shared_ptr<weasel::Context> response_;
-  weasel::Status status_;
-  weasel::Config config_;
-  unsigned long epoch_;
+  std::shared_ptr<CreePendingResponse> payload_;
 };
+
+void WeaselTSF::_BeginPendingResponse(const std::shared_ptr<CreePendingResponse>& response) {
+  if (_pendingResponse==response) _pendingResponse.reset();
+}
 
 void WeaselTSF::_UpdateComposition(com_ptr<ITfContext> ctx) {
   if (!ctx || !_pThreadMgr) return;
@@ -37,23 +46,37 @@ void WeaselTSF::_UpdateComposition(com_ptr<ITfContext> ctx) {
                                 &_cand->style());
   if (!m_client.GetResponseData(std::ref(parser))) return;
   if (_pEditSessionContext != ctx) {
+    _pendingResponse.reset();
     ++_editEpoch;
     if (_IsComposing() && _compositionContext)
       _EndComposition(_compositionContext, TRUE);
     _pEditSessionContext = ctx;
   }
+  auto next=std::make_shared<CreePendingResponse>();
+  next->commit=commit;next->response=response;next->status=status;
+  next->config=config;next->style=_cand->style();next->epoch=_editEpoch;
+  if (_pendingResponse && _pendingResponse->replaceable() && next->replaceable() &&
+      _pendingResponse->epoch==next->epoch &&
+      _pendingResponse->status==next->status &&
+      _pendingResponse->config.inline_preedit==next->config.inline_preedit &&
+      !(_pendingResponse->style!=next->style)) {
+    _pendingResponse->response=response;
+    return;
+  }
+  // Never merge across a commit, cancellation or style transition.
+  _pendingResponse.reset();
+  if (next->replaceable()) _pendingResponse=next;
   com_ptr<CCreeResponseSession> session;
-  session.Attach(new CCreeResponseSession(this, ctx, commit, response, status,
-                                          config, _editEpoch));
+  session.Attach(new CCreeResponseSession(this, ctx, next));
   HRESULT result = E_FAIL;
   CreePerfScope trace(L"tsf.request_edit");
   HRESULT request = ctx->RequestEditSession(_tfClientId, session,
                         TF_ES_ASYNCDONTCARE | TF_ES_READWRITE, &result);
   _async_edit = SUCCEEDED(request) && result == TF_S_ASYNC;
-  if (FAILED(request) || FAILED(result))
+  if (FAILED(request) || FAILED(result)) {
+    _BeginPendingResponse(next);
     OutputDebugStringW(L"Cree IME: edit session request failed\n");
+  }
 }
 
-// Retained for the existing ITfEditSession interface; response sessions now
-// carry their own immutable payload and never dispatch through this object.
 STDAPI WeaselTSF::DoEditSession(TfEditCookie) { return E_NOTIMPL; }

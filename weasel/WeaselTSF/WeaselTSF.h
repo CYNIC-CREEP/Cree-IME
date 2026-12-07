@@ -9,6 +9,7 @@
 class CCandidateList;
 class CLangBarItemButton;
 class CCompartmentEventSink;
+struct CreePendingResponse;
 
 class WeaselTSF : public ITfTextInputProcessorEx,
                   public ITfThreadMgrEventSink,
@@ -132,6 +133,7 @@ class WeaselTSF : public ITfTextInputProcessorEx,
     const std::wstring& commit, const std::shared_ptr<weasel::Context>& response,
     const weasel::Status& status, const weasel::Config& config, unsigned long epoch);
   void _AbortComposition(bool clear = true);
+  void _BeginPendingResponse(const std::shared_ptr<CreePendingResponse>& response);
 
   /* Language bar */
   HWND _GetFocusedContextWindow();
@@ -246,6 +248,9 @@ class WeaselTSF : public ITfTextInputProcessorEx,
   // guidatom for the display attibute.
   TfGuidAtom _gaDisplayAttributeInput;
   unsigned long _editEpoch = 0;
+  std::shared_ptr<CreePendingResponse> _pendingResponse;
+  weasel::Text _lastInlinePreedit;
+  bool _lastInlinePreeditValid=false;
   CreePositionReads _positionReads;
   ULONGLONG _nextServiceLaunch = 0;
   ULONGLONG _nextReconnect = 0;
