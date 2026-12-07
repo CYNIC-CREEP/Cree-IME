@@ -1,5 +1,6 @@
 // Fixed synthetic text only. Run the IPC part against an installed CI instance.
 #include <windows.h>
+#include <CreeNativeWindowTrace.h>
 #include <utility>
 #include <algorithm>
 #include <iterator>
@@ -417,6 +418,20 @@ static BOOL CALLBACK find_candidate(HWND hwnd,LPARAM data){
   return TRUE;
 }
 static void window_delete_regression(){
+  using namespace cree_window_trace;
+  struct Capture {
+    HANDLE handle=nullptr;
+    volatile LONG* words=nullptr;
+    ~Capture(){if(words){InterlockedExchange(words+1,0);UnmapViewOfFile(const_cast<LONG*>(words));}if(handle)CloseHandle(handle);}
+  } capture;
+  capture.handle=CreateFileMappingW(INVALID_HANDLE_VALUE,nullptr,PAGE_READWRITE,0,bytes,L"Local\\CreeIME.WindowTrace.v027");
+  const DWORD creation=GetLastError();
+  require(capture.handle&&creation!=ERROR_ALREADY_EXISTS,"fresh native trace mapping");
+  capture.words=static_cast<volatile LONG*>(MapViewOfFile(capture.handle,FILE_MAP_WRITE,0,0,bytes));
+  require(capture.words!=nullptr,"native trace mapping view");
+  InterlockedExchange(capture.words,magic);
+  InterlockedExchange(capture.words+2,static_cast<LONG>(GetTickCount()));
+  InterlockedExchange(capture.words+1,1);
   TestPipe p;std::wstring r;
   DWORD id=p.request(WEASEL_IPC_START_SESSION,0,0,&r,L"action=session\nsession.client_app=cree-window-regression.exe\nsession.client_type=imm\n.\n");
   require(id!=0,"window test session");
@@ -445,7 +460,7 @@ static void window_delete_regression(){
     if(initial.right-initial.left!=rect.right-rect.left||initial.bottom-initial.top!=rect.bottom-rect.top)++resizes;
     ++samples;
   };
-  position();key('n');position();key('i');sample();
+  position();key('n');position();sample();key('i');position();sample();
   // Fixed caret, varied real engine candidates, no commit or final empty state.
   for(int i=0;i<40;++i){
     for(char ch:std::string("haozhong")){key(ch);position();sample();}
@@ -454,7 +469,20 @@ static void window_delete_regression(){
   p.request(WEASEL_IPC_CLEAR_COMPOSITION,0,id);
   p.request(WEASEL_IPC_END_SESSION,0,id);
   std::cout<<"Actual server candidate HWND samples="<<samples<<" moves="<<moves<<" resized_samples="<<resizes<<"\n";
-  require(samples==641&&moves==0,"Fixed caret input/delete must not move candidate HWND");
+  require(samples==642&&moves==0,"Fixed caret first/second key and input/delete must not move candidate HWND");
+  InterlockedExchange(capture.words+1,0);
+  const LONG total=load(capture.words+3);
+  require(total>0&&total<=capacity,"bounded native events");
+  unsigned frames=0,actual=0;
+  for(LONG j=0;j<total;++j){
+    auto* slot=capture.words+header+j*fields;
+    if(load(slot)!=1)continue;
+    const LONG type=load(slot+2);
+    if(type==Frame&&load(slot+8)==1)++frames;
+    if(type==ActualFrame&&load(slot+8)==1)++actual;
+  }
+  require(frames>0&&actual>0,"native source and actual window events received from installed server");
+  std::cout<<"Native shared trace events="<<total<<" successful frames="<<frames<<" actual geometry="<<actual<<"\n";
 }
 static void benchmark(){
   TestPipe p;std::wstring r;
