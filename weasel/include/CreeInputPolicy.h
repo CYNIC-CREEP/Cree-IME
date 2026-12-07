@@ -66,6 +66,8 @@ struct CreeCaretLease {
   CreeRect viewport{}, anchor{};
   bool valid=false, safe_view=false;
   unsigned async_misses=0;
+  CreeRect pending_anchor{};
+  bool pending_move=false;
   void reset(){*this=CreeCaretLease{};}
   bool may_hold(std::uintptr_t v,std::uintptr_t m,const CreeRect& bounds) const {
     return valid&&safe_view&&v&&m&&v==view&&m==monitor&&bounds==viewport;
@@ -74,6 +76,16 @@ struct CreeCaretLease {
   // never recovers, do not keep a stale window indefinitely.
   bool retain_after_async_miss(){return ++async_misses<=2;}
   void confirmed(){async_misses=0;}
+  void clear_pending(){pending_move=false;}
+  bool confirm_relocation(const CreeRect& sample){
+    if(pending_move){
+      const auto dx=static_cast<std::int64_t>(sample.l)-pending_anchor.l;
+      const auto dy=static_cast<std::int64_t>(sample.t)-pending_anchor.t;
+      const auto db=static_cast<std::int64_t>(sample.b)-pending_anchor.b;
+      if(dx>=-3&&dx<=3&&dy>=-3&&dy<=3&&db>=-6&&db<=6){clear_pending();return true;}
+    }
+    pending_anchor=sample;pending_move=true;return false;
+  }
 };
 // At most one asynchronous layout read is outstanding. A newer synchronous
 // result or composition boundary retires the previous ticket, even if TSF
@@ -117,6 +129,17 @@ inline bool CreeSameCompositionLine(const CreeRect& accepted,const CreeRect& sam
   const auto tolerance=height/4<3?3:(height/4>8?8:height/4);
   return dx>=-tolerance&&dx<=tolerance&&dy>=-tolerance&&dy<=tolerance
       &&db>=-2*tolerance&&db<=2*tolerance;
+}
+// Preserve the initial caret when host preedit moves the reported start
+// by a glyph but the rectangles still overlap on the same line.
+inline bool CreeSameStartLine(const CreeRect& accepted,const CreeRect& sample) {
+  if(CreeSameCompositionLine(accepted,sample))return true;
+  const auto height=static_cast<std::int64_t>(accepted.b)-accepted.t;
+  const auto other=static_cast<std::int64_t>(sample.b)-sample.t;
+  const auto dx=static_cast<std::int64_t>(sample.l)-accepted.l;
+  const auto dy=static_cast<std::int64_t>(sample.t)-accepted.t;
+  return height>0&&other>0&&sample.t<accepted.b&&sample.b>accepted.t&&
+    dx>=-height&&dx<=height&&dy>=-height/2&&dy<=height/2;
 }
 inline long CreeClampPopupAxis(long desired,long lo,long hi) {
   if(hi<lo)return lo;

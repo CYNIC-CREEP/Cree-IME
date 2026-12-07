@@ -239,12 +239,10 @@ bool CreeViewBounds(HWND view,HMONITOR monitor,CreeRect& bounds) {
   const HWND root=GetAncestor(view,GA_ROOT);
   const HWND foreground=GetForegroundWindow();
   if (!root || !foreground || IsIconic(root) || root!=GetAncestor(foreground,GA_ROOT)) return false;
-  RECT rect{}; MONITORINFO info{};info.cbSize=sizeof(info);
-  if (!GetClientRect(view,&rect) || !GetMonitorInfo(monitor,&info)) return false;
+  RECT rect{};
+  if (!GetClientRect(view,&rect)) return false;
   POINT lt{rect.left,rect.top},rb{rect.right,rect.bottom};
-  if (!ClientToScreen(view,&lt) || !ClientToScreen(view,&rb) ||
-      lt.x<info.rcMonitor.left || lt.y<info.rcMonitor.top ||
-      rb.x>info.rcMonitor.right || rb.y>info.rcMonitor.bottom) return false;
+  if (!ClientToScreen(view,&lt) || !ClientToScreen(view,&rb)) return false;
   bounds=CreeRect{lt.x,lt.y,rb.x,rb.y};
   return rb.x>lt.x && rb.y>lt.y;
 }
@@ -253,7 +251,7 @@ bool CCandidateList::HoldInputPosition(HWND view) const {
   CreeDpiScope dpiScope;
   if (!view || !_uiElementBegun || !_visibility.visible()) return false;
   CreeRect bounds{};
-  const auto monitor=MonitorFromWindow(view,MONITOR_DEFAULTTONULL);
+  const auto monitor=reinterpret_cast<HMONITOR>(_caretLease.monitor);
   return CreeViewBounds(view,monitor,bounds) &&
     _caretLease.may_hold(reinterpret_cast<std::uintptr_t>(view),
       reinterpret_cast<std::uintptr_t>(monitor),bounds);
@@ -267,10 +265,11 @@ bool CCandidateList::DeferInputPosition(RECT const& rc, HWND view) const {
   // after the write lock is released. Never defer a first or cross-screen frame.
   if (_style.layout_type==UIStyle::LAYOUT_VERTICAL_TEXT)
     return !CreeNearCaret(rc.left,rc.top,rc.right,rc.bottom,old.l,old.t,old.r,old.b);
-  return !CreeSameCompositionLine(old,CreeRect{rc.left,rc.top,rc.right,rc.bottom});
+  return !CreeSameStartLine(old,CreeRect{rc.left,rc.top,rc.right,rc.bottom});
 }
 void CCandidateList::NoteAsyncPositionMiss(HWND view,bool clipped) {
-  if (clipped || !HoldInputPosition(view) || !_caretLease.retain_after_async_miss())
+  // Clipping may be transient; keep the confirmed anchor for bounded misses.
+  if (!HoldInputPosition(view) || !_caretLease.retain_after_async_miss())
     InvalidateInputPosition(true);
 }
 bool CCandidateList::RecordInputPosition(RECT const& rc, HWND view) {
@@ -283,9 +282,14 @@ bool CCandidateList::RecordInputPosition(RECT const& rc, HWND view) {
   const auto& old=_caretLease.anchor;
   const CreeRect sample{rc.left,rc.top,rc.right,rc.bottom};
   const bool sameView=_caretLease.valid && v==_caretLease.view && mon==_caretLease.monitor;
-  const bool duplicate=sameView && (sample==old ||
-    (safe && _style.layout_type!=UIStyle::LAYOUT_VERTICAL_TEXT &&
-     _caretLease.may_hold(v,mon,bounds) && CreeSameCompositionLine(old,sample)));
+  const bool sameViewport=safe && _caretLease.may_hold(v,mon,bounds);
+  bool duplicate=sameView && (sample==old ||
+    (sameViewport && _style.layout_type!=UIStyle::LAYOUT_VERTICAL_TEXT &&
+     CreeSameStartLine(old,sample)));
+  // In the same viewport, ignore isolated out-of-line host layout jumps.
+  if (duplicate || !sameViewport) _caretLease.clear_pending();
+  else if (_style.layout_type!=UIStyle::LAYOUT_VERTICAL_TEXT &&
+           !_caretLease.confirm_relocation(sample)) duplicate=true;
   _caretLease.view=v;_caretLease.monitor=mon;_caretLease.viewport=bounds;
   _caretLease.safe_view=safe;_caretLease.valid=true;_caretLease.confirmed();
   if (!duplicate) _caretLease.anchor=CreeRect{rc.left,rc.top,rc.right,rc.bottom};
