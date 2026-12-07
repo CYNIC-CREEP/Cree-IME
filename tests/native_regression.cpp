@@ -460,7 +460,17 @@ static void window_delete_regression(){
     if(initial.right-initial.left!=rect.right-rect.left||initial.bottom-initial.top!=rect.bottom-rect.top)++resizes;
     ++samples;
   };
-  position();key('n');position();sample();key('i');position();sample();
+  auto assertPlainPreedit=[&](){
+    const auto begin=r.find(L"ctx.preedit=");
+    require(begin!=std::wstring::npos,"External candidate contains preedit");
+    const auto end=r.find(L'\n',begin);
+    const auto line=r.substr(begin,end==std::wstring::npos?end:end-begin);
+    require(line.find(L'^')==std::wstring::npos &&
+            line.find(L'\u2038')==std::wstring::npos &&
+            line.find(L'\u2041')==std::wstring::npos,"External preedit has no soft-cursor glyph");
+  };
+  position();key('n');assertPlainPreedit();position();sample();
+  key('i');assertPlainPreedit();position();sample();
   // Fixed caret, varied real engine candidates, no commit or final empty state.
   for(int i=0;i<40;++i){
     for(char ch:std::string("haozhong")){key(ch);position();sample();}

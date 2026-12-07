@@ -745,8 +745,9 @@ void RimeWithWeaselHandler::_ReadClientInfo(WeaselSessionId ipc_id,
   bool inline_preedit =
       session_status.style.inline_preedit && (client_type == "tsf");
   rime_api->set_option(session_id, "inline_preedit", Bool(inline_preedit));
-  // show soft cursor on weasel panel but not inline
-  rime_api->set_option(session_id, "soft_cursor", Bool(!inline_preedit));
+  // Cree candidate windows display the preedit without Rime's soft-cursor glyph.
+  // Keep the real composition cursor and selection attributes intact.
+  rime_api->set_option(session_id, "soft_cursor", False);
 }
 
 void RimeWithWeaselHandler::_GetCandidateInfo(CandidateInfo& cinfo,
@@ -1909,6 +1910,7 @@ void RimeWithWeaselHandler::_UpdateInlinePreeditStatus(WeaselSessionId ipc_id) {
   bool inline_preedit =
       session_status.style.inline_preedit && _IsSessionTSF(session_id);
   rime_api->set_option(session_id, "inline_preedit", Bool(inline_preedit));
-  // show soft cursor on weasel panel but not inline
-  rime_api->set_option(session_id, "soft_cursor", Bool(!inline_preedit));
+  // Cree candidate windows display the preedit without Rime's soft-cursor glyph.
+  // Keep the real composition cursor and selection attributes intact.
+  rime_api->set_option(session_id, "soft_cursor", False);
 }

@@ -137,6 +137,11 @@ class Contracts(unittest.TestCase):
     preedit=rust.split("pub fn app_preedit(",1)[1].split("pub fn set_app_preedit",1)[0]
     self.assertIn("Some(v)=>v.as_bool()",preedit)
     self.assertIn('None=>yaml(&r.join("data/weasel.yaml"))',preedit)
+ def test_no_external_soft_cursor(self):
+    source=read("weasel/RimeWithWeasel/RimeWithWeasel.cpp")
+    self.assertEqual(source.count('set_option(session_id, "soft_cursor", False)'),2)
+    self.assertNotIn('set_option(session_id, "soft_cursor", Bool(!inline_preedit))',source)
+    self.assertIn("assertPlainPreedit()",read("tests/native_regression.cpp"))
  def test_upgrade_gates(self):
     w=read(".github/workflows/cree-windows.yml")
     s=read("scripts/ci-upgrade-smoke.ps1")

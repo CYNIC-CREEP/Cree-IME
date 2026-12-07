@@ -1,0 +1,3 @@
+# V0.28 targeted draft — hide external soft cursor
+
+V0.27 first-to-second-letter movement and inline jitter remain in real WeChat. User's V0.27 capture had 1,334 samples and zero native or external window events, so coordinates and root cause remain unverified. Do not describe these bugs as fixed. Both server session creation and inline-mode refresh previously enabled Rime soft_cursor for external preedit. Disable that visual option without removing actual input characters or changing composition cursor offsets. Add installed service preedit checks for the first two keys. This draft has not been built; retain V0.27 as the latest verified package. Investigate the loaded host DLL / trace transport before further speculative geometry changes.
