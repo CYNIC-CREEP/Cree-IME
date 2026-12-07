@@ -24,7 +24,7 @@ int wmain(int argc,wchar_t** argv){
     traits.prebuilt_data_dir=traits.shared_data_dir;
     traits.distribution_name="Cree IME CI Unicode";
     traits.distribution_code_name="cree-ime-ci";
-    traits.distribution_version="0.0.29";
+    traits.distribution_version="0.0.30";
     traits.app_name="rime.cree-unicode-ci";
     traits.log_dir=log_utf8.c_str();
     auto* api=rime_get_api();
