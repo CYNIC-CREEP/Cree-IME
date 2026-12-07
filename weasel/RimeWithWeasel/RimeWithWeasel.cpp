@@ -517,6 +517,7 @@ BOOL RimeWithWeaselHandler::ProcessKeyEvent(KeyEvent keyEvent,
   Bool handled;
   {
     CreePerfScope engineTrace(L"rime.process_key");
+    cree_window_trace::DurationScope phase(cree_window_trace::EngineKey);
     handled = rime_api->process_key(session_id, keyEvent.keycode,
                                        expand_ibus_modifier(keyEvent.mask));
   }
@@ -662,7 +663,15 @@ void RimeWithWeaselHandler::UpdateInputPosition(RECT const& rc,
              << "), ipc_id = " << ipc_id
              << ", m_active_session = " << m_active_session;
   if (m_disabled || m_active_session != ipc_id) return;
-  if (m_ui) m_ui->UpdateInputPosition(rc);
+  if (!m_ui) return;
+  // The TSF DLL owns the composing candidate panel. A hidden server panel
+  // needs the new anchor for future status tips, not another D2D frame.
+  if (_IsSessionTSF(to_session_id(ipc_id)) && !m_ui->IsShown() && !m_ui->IsCountingDown()) {
+    m_ui->StageInputPosition(rc);
+    cree_window_trace::record(cree_window_trace::ServerPositionStaged);
+  } else {
+    m_ui->UpdateInputPosition(rc);
+  }
 }
 
 std::string RimeWithWeaselHandler::m_message_type;
@@ -1187,6 +1196,7 @@ bool RimeWithWeaselHandler::QueryStatus(DWORD ipc_id, EatLine eat) {
 bool RimeWithWeaselHandler::_Respond(WeaselSessionId ipc_id, EatLine eat, bool takeCommit,
                                       const std::string& literalCommit) {
   CreePerfScope trace(L"server.response");
+  cree_window_trace::DurationScope phase(cree_window_trace::ServerResponse);
   std::set<std::string> actions;
   std::list<std::string> messages;
 

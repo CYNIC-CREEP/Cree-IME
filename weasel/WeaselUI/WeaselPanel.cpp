@@ -127,6 +127,7 @@ void WeaselPanel::_CreateLayout() {
 
 // 更新界面
 void WeaselPanel::Refresh() {
+  cree_window_trace::DurationScope phase(cree_window_trace::PanelRefresh);
   CreeDpiScope dpiScope;
   if (m_refreshing || m_painting) return;
   if (m_status.composing && !m_hasAnchor) { if (IsWindowVisible()) ShowWindow(SW_HIDE); m_frameDirty=true; return; }
@@ -1005,6 +1006,7 @@ bool WeaselPanel::EnsurePaintSurface(HDC source,int width,int height) {
 }
 // draw client area
 void WeaselPanel::DoPaint(CDCHandle dc) {
+  cree_window_trace::DurationScope phase(cree_window_trace::PanelPaint);
   CreeDpiScope dpiScope;
   if (!m_dpiReady || (m_status.composing && !m_hasAnchor)) return;
   if (m_painting || !m_layout || !m_hasFramePosition || !pDWR) return;

@@ -1,5 +1,6 @@
 #pragma once
 #include <windows.h>
+#include <chrono>
 // Diagnostic transport is created only by the settings process, in the current
 // Windows session, with its default security descriptor. No file writes, input
 // text, HWNDs, process names, key codes, or pointers are recorded.
@@ -8,7 +9,9 @@ constexpr LONG magic=0x43525728, capacity=8192, fields=9, header=4;
 constexpr DWORD bytes=(header+capacity*fields)*sizeof(LONG);
 enum Event:LONG {RawSync=1,RawAsync=2,Accepted=3,Suppressed=4,Frame=5,
                  Visible=6,Hidden=7,FirstDeferred=8,Miss=9,HostUI=10,ActualFrame=11,
-                 TsfKeyPath=12,ServerKeyPath=13};
+                 TsfKeyPath=12,ServerKeyPath=13,PhaseDuration=14,ServerPositionStaged=15};
+// PhaseDuration: a=phase, b=elapsed microseconds. No keys or text.
+enum Phase:LONG {EchoRoundtrip=1,KeyRoundtrip=2,PositionRoundtrip=3,EditQueue=4,EditApply=5,HostTextExtent=6,HostInlineWrite=7,PanelRefresh=8,PanelPaint=9,EngineKey=10,ServerResponse=11,EditRequest=12};
 inline LONG load(volatile LONG* p){return InterlockedCompareExchange(p,0,0);}
 inline bool record(Event event,LONG a=0,LONG b=0,LONG c=0,LONG d=0,LONG extra=0,LONG result=0) {
   // Avoid a kernel lookup on every key when diagnostics are not running.
@@ -46,4 +49,14 @@ inline bool record(Event event,LONG a=0,LONG b=0,LONG c=0,LONG d=0,LONG extra=0,
   throttled=false;
   return recorded;
 }
+using TraceClock=std::chrono::steady_clock;
+inline void duration(Phase phase,TraceClock::time_point start){
+  const auto us=std::chrono::duration_cast<std::chrono::microseconds>(TraceClock::now()-start).count();
+  record(PhaseDuration,phase,static_cast<LONG>(us>2147483647LL?2147483647LL:us));
+}
+class DurationScope {
+  Phase phase_;TraceClock::time_point start_=TraceClock::now();
+ public: explicit DurationScope(Phase phase):phase_(phase){}
+  ~DurationScope(){duration(phase_,start_);}
+};
 }

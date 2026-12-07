@@ -162,6 +162,14 @@ class Contracts(unittest.TestCase):
     self.assertIn("_lastInlinePreedit!=response->preedit",c)
     self.assertIn("_cand->style().inline_preedit=config.inline_preedit",c)
     self.assertIn("WeChat default external mode",read("tests/native_regression.cpp"))
+ def test_v031_hot_path_audit(self):
+    server=read("weasel/RimeWithWeasel/RimeWithWeasel.cpp")
+    self.assertIn("!m_ui->IsShown() && !m_ui->IsCountingDown()",server)
+    self.assertIn("m_ui->StageInputPosition(rc);",server)
+    self.assertIn("cree_window_trace::ServerPositionStaged",server)
+    self.assertIn("PhaseDuration=14,ServerPositionStaged=15",read("weasel/include/CreeNativeWindowTrace.h"))
+    self.assertIn("1..=15",read("settings/src-tauri/src/window_trace.rs"))
+    self.assertIn("cree_window_trace::EditQueue",read("weasel/WeaselTSF/EditSession.cpp"))
  def test_upgrade_gates(self):
     w=read(".github/workflows/cree-windows.yml")
     s=read("scripts/ci-upgrade-smoke.ps1")

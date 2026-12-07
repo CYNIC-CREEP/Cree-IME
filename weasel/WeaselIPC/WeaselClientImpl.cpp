@@ -2,6 +2,7 @@
 #include "WeaselClientImpl.h"
 #include <StringAlgorithm.hpp>
 #include <CreePerfTrace.h>
+#include <CreeNativeWindowTrace.h>
 
 using namespace weasel;
 
@@ -58,6 +59,7 @@ void ClientImpl::ShutdownServer() {
 }
 
 bool ClientImpl::ProcessKeyEvent(KeyEvent const& keyEvent) {
+  cree_window_trace::DurationScope phase(cree_window_trace::KeyRoundtrip);
   if (!_Active())
     return false;
 
@@ -106,6 +108,7 @@ bool ClientImpl::ChangePage(bool backward) {
 }
 
 void ClientImpl::UpdateInputPosition(RECT const& rc) {
+  cree_window_trace::DurationScope phase(cree_window_trace::PositionRoundtrip);
   if (!_Active())
     return;
   // Preserve signed physical coordinates, even on 4K/negative multi-monitor layouts.
@@ -178,6 +181,7 @@ void ClientImpl::EndMaintenance(DWORD result) {
 }
 
 bool ClientImpl::Echo() {
+  cree_window_trace::DurationScope phase(cree_window_trace::EchoRoundtrip);
   if (!_Active())
     return false;
 

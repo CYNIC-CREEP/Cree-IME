@@ -203,7 +203,9 @@ STDAPI CGetTextExtentEditSession::DoEditSession(TfEditCookie ec) {
     pRange=selected;
   }
 
+  const auto extentStart=cree_window_trace::TraceClock::now();
   const HRESULT extentResult=_pContextView->GetTextExt(ec, pRange, &rc, &fClipped);
+  cree_window_trace::duration(cree_window_trace::HostTextExtent,extentStart);
   cree_window_trace::record(_stageOnly?cree_window_trace::RawSync:cree_window_trace::RawAsync,
       rc.left,rc.top,rc.right,rc.bottom,fClipped,extentResult);
   clipped=extentResult==S_OK && fClipped!=FALSE;
@@ -311,6 +313,7 @@ class CInlinePreeditEditSession : public CEditSession {
 };
 
 STDAPI CInlinePreeditEditSession::DoEditSession(TfEditCookie ec) {
+  cree_window_trace::DurationScope phase(cree_window_trace::HostInlineWrite);
   std::wstring preedit = _context->preedit.str;
 
   com_ptr<ITfRange> pRangeComposition;

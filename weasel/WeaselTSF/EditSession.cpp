@@ -4,6 +4,7 @@
 #include "ResponseParser.h"
 #include "EditSession.h"
 #include <CreePerfTrace.h>
+#include <CreeNativeWindowTrace.h>
 
 // Only pure composing snapshots may be replaced while a TSF write session
 // is pending. Commit/cancel/context/style/mode boundaries are never merged.
@@ -14,6 +15,7 @@ struct CreePendingResponse {
   weasel::Config config;
   weasel::UIStyle style;
   unsigned long epoch;
+  cree_window_trace::TraceClock::time_point queuedAt=cree_window_trace::TraceClock::now();
   bool replaceable() const { return commit.empty() && status.composing; }
 };
 
@@ -24,6 +26,8 @@ class CCreeResponseSession : public CEditSession {
       : CEditSession(service, context), payload_(payload) {}
   STDMETHODIMP DoEditSession(TfEditCookie ec) override {
     CreePerfScope trace(L"tsf.apply_edit");
+    cree_window_trace::duration(cree_window_trace::EditQueue,payload_->queuedAt);
+    cree_window_trace::DurationScope phase(cree_window_trace::EditApply);
     _pTextService->_BeginPendingResponse(payload_);
     return _pTextService->_ApplyEditResponse(ec, _pContext, payload_->commit,
       payload_->response, payload_->status, payload_->config, payload_->epoch);
@@ -70,6 +74,7 @@ void WeaselTSF::_UpdateComposition(com_ptr<ITfContext> ctx) {
   session.Attach(new CCreeResponseSession(this, ctx, next));
   HRESULT result = E_FAIL;
   CreePerfScope trace(L"tsf.request_edit");
+  cree_window_trace::DurationScope phase(cree_window_trace::EditRequest);
   HRESULT request = ctx->RequestEditSession(_tfClientId, session,
                         TF_ES_ASYNCDONTCARE | TF_ES_READWRITE, &result);
   _async_edit = SUCCEEDED(request) && result == TF_S_ASYNC;
