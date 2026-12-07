@@ -33,6 +33,7 @@ struct SessionStatus {
   // Stable language at an idle boundary, not temporary inline ASCII.
   bool stable_ascii = false;
   std::string client_app;
+  unsigned client_revision=0; // absent/unknown for older clients
   bool english_completion = false;
   CreeRightShiftTap left_shift, right_shift;
   CreeTemporaryLanguage temporary;

@@ -417,7 +417,7 @@ BOOL RimeWithWeaselHandler::ProcessKeyEvent(KeyEvent keyEvent,
                                             WeaselSessionId ipc_id,
                                             EatLine eat) {
   CreePerfScope trace(L"server.process_key");
-  cree_window_trace::record(cree_window_trace::ServerKeyPath);
+
   DLOG(INFO) << "Process key event: keycode = " << keyEvent.keycode
              << ", mask = " << keyEvent.mask << ", ipc_id = " << ipc_id;
   if (m_disabled)
@@ -425,6 +425,7 @@ BOOL RimeWithWeaselHandler::ProcessKeyEvent(KeyEvent keyEvent,
   RimeSessionId session_id = to_session_id(ipc_id);
   if (!session_id) return FALSE;
   auto& state = get_session_status(ipc_id);
+  cree_window_trace::record(cree_window_trace::ServerKeyPath,static_cast<LONG>(state.client_revision),32);
   if (state.pending_ascii >= 0 && CreeIdle(session_id)) {
     CreeReconcileLanguage(state);
     // Do not consume a new Chinese key in the wrong schema if switching failed.
@@ -707,6 +708,7 @@ void RimeWithWeaselHandler::_ReadClientInfo(WeaselSessionId ipc_id,
                                             LPWSTR buffer) {
   std::string app_name;
   std::string client_type;
+  unsigned revision=0;
   // parse request text
   wbufferstream bs(buffer, WEASEL_IPC_BUFFER_LENGTH);
   std::wstring line;
@@ -727,9 +729,17 @@ void RimeWithWeaselHandler::_ReadClientInfo(WeaselSessionId ipc_id,
     if (starts_with(line, kClientTypeKey)) {
       client_type = wtou8(line.substr(kClientTypeKey.length()));
     }
+    const std::wstring prefix=L"session.client_revision=";
+    if(starts_with(line,prefix)){
+      const auto v=line.substr(prefix.size());
+      unsigned n=0;bool valid=!v.empty()&&v.size()<=4;
+      for(auto ch:v){if(ch<L'0'||ch>L'9'){valid=false;break;}n=n*10+static_cast<unsigned>(ch-L'0');}
+      if(valid)revision=n;
+    }
   }
   SessionStatus& session_status = get_session_status(ipc_id);
   RimeSessionId session_id = session_status.session_id;
+  session_status.client_revision=revision;
   // set app specific options
   if (!app_name.empty()) {
     rime_api->set_property(session_id, "client_app", app_name.c_str());
