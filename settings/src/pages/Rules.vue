@@ -11,7 +11,7 @@ const completionOptions=[{label:'跟随全局',value:'default'},{label:'启用',
 const themeOptions=[{label:'跟随全局',value:'default'},{label:'浅色',value:'cree_light'},{label:'深色',value:'cree_dark'},{label:'自定义',value:'cree_custom'}]
 let compatRequest=0
 function closeCompatibility(){++compatRequest;compatName.value='';compatLoading.value=false;compatReady.value=false}
-async function revealRule(n:string){await nextTick();document.getElementById('rule-editor-'+n)?.scrollIntoView({block:'nearest',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})}
+async function revealRule(n:string){await nextTick();document.getElementById('rule-editor-'+n)?.scrollIntoView({block:'nearest',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}
 async function showCompatibility(n:string){
   if(compatName.value===n){closeCompatibility();return}
   editing.value=false;remove.value='';closeCompatibility();const request=++compatRequest
@@ -25,8 +25,8 @@ async function showCompatibility(n:string){
 }
 async function saveCompatibility(){
   if(!compatReady.value||compatLoading.value||busy.value)return
-  const n=compatName.value,request=compatRequest
-  if(await act('set_app_preedit',{name:n,mode:compatibility.value},'已保存，请应用部署')&&await act('set_app_english_completion',{name:n,mode:appCompletion.value},'已保存，请应用部署')&&await act('set_app_theme',{name:n,mode:appTheme.value},'已保存，请应用部署')&&request===compatRequest)closeCompatibility()
+  const n=compatName.value,request=compatRequest,preedit=compatibility.value,completion=appCompletion.value,theme=appTheme.value
+  if(await act('set_app_preedit',{name:n,mode:preedit},'已保存，请应用部署')&&await act('set_app_english_completion',{name:n,mode:completion},'已保存，请应用部署')&&await act('set_app_theme',{name:n,mode:theme},'已保存，请应用部署')&&request===compatRequest)closeCompatibility()
 }
 const friendly:Record<string,string>={'chrome.exe':'Chrome','msedge.exe':'Edge','cmd.exe':'命令提示符','code.exe':'VS Code','cursor.exe':'Cursor','datagrip64.exe':'DataGrip','idea64.exe':'IntelliJ IDEA','pycharm64.exe':'PyCharm','studio64.exe':'Android Studio','powershell.exe':'Windows PowerShell','pwsh.exe':'PowerShell','windowsterminal.exe':'Windows Terminal','wechat.exe':'微信','weixin.exe':'微信','typora.exe':'Typora','notepad.exe':'记事本','notepad++.exe':'Notepad++'}
 const filtered=computed(()=>Object.entries(status.value?.rules??{}).filter(([n])=>(n+' '+(friendly[n]??'')).toLowerCase().includes(query.value.trim().toLowerCase())))
