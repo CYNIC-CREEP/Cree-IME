@@ -1193,7 +1193,12 @@ bool WeaselPanel::_LayerUpdate(const CRect& rc, CDCHandle dc) {
   const BOOL ok=UpdateLayeredWindow(m_hWnd, ScreenDC, &WindowPosAtScreen, &sz, dc,
                       &PointOriginal, RGB(0, 0, 0), &bf, ULW_ALPHA);
   ReleaseDC(ScreenDC);
-  cree_window_trace::record(cree_window_trace::Frame,WindowPosAtScreen.x,WindowPosAtScreen.y,sz.cx,sz.cy,dpi,ok);
+  if (cree_window_trace::record(cree_window_trace::Frame,WindowPosAtScreen.x,WindowPosAtScreen.y,sz.cx,sz.cy,dpi,ok)) {
+    RECT actual{};
+    if (ok && GetWindowRect(&actual))
+      cree_window_trace::record(cree_window_trace::ActualFrame,actual.left,actual.top,
+        actual.right-actual.left,actual.bottom-actual.top,dpi,1);
+  }
   if (m_traceWindow) m_windowCounters.frame(ok!=FALSE,WindowPosAtScreen.x,WindowPosAtScreen.y,sz.cx,sz.cy);
   // Opt-in diagnostics contain only geometry and DPI, never input content.
   static const bool trace=[](){wchar_t value[4]{};return GetEnvironmentVariableW(L"CREE_IME_DPI_TRACE",value,4)==1 && value[0]==L'1';}();
