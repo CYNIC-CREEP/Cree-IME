@@ -6,7 +6,7 @@ import {status,isNative,act,busy,error} from '../services/native'
 import CreeSelect from '../components/CreeSelect.vue'
 const editing=ref(false),name=ref(''),english=ref(false),original=ref(''),query=ref(''),mode=ref('running'),apps=ref<{name:string,path:string}[]>([]),appQuery=ref(''),loading=ref(false),remove=ref('')
 const compatibility=ref('default'),compatName=ref(''),appCompletion=ref('default'),appTheme=ref('default'),compatLoading=ref(false),compatReady=ref(false)
-const preeditOptions=[{label:'跟随默认',value:'default'},{label:'行内预编辑',value:'inline'},{label:'独立候选窗',value:'external'}]
+const preeditOptions=[{label:'跟随全局',value:'default'},{label:'行内预编辑',value:'inline'},{label:'独立候选窗',value:'external'}]
 const completionOptions=[{label:'跟随全局',value:'default'},{label:'启用',value:'on'},{label:'关闭',value:'off'}]
 const themeOptions=[{label:'跟随全局',value:'default'},{label:'浅色',value:'cree_light'},{label:'深色',value:'cree_dark'},{label:'自定义',value:'cree_custom'}]
 let compatRequest=0

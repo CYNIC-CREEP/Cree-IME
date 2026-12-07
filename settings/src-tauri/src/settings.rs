@@ -572,7 +572,12 @@ pub fn ci_disable_english()->Result<(),String>{
 #[tauri::command]
 pub fn app_preedit(name:String)->Result<String,String>{
  let name=app_name(&name)?;let(r,u)=platform::paths()?;let key=format!("app_options/{name}/inline_preedit");
- let value=patch_value(&u.join("weasel.custom.yaml"),&key)?.and_then(|v|v.as_bool()).or_else(||yaml(&r.join("data/weasel.yaml")).ok().and_then(|w|w["app_options"][name.as_str()]["inline_preedit"].as_bool()));
+ // An explicit null removes the per-app setting in the Rime patch, hence
+ // follows global mode. Only an absent override inherits the bundled rule.
+ let value=match patch_value(&u.join("weasel.custom.yaml"),&key)?{
+    Some(v)=>v.as_bool(),
+    None=>yaml(&r.join("data/weasel.yaml")).ok().and_then(|w|w["app_options"][name.as_str()]["inline_preedit"].as_bool())
+ };
  Ok(match value{Some(true)=>"inline",Some(false)=>"external",None=>"default"}.into())
 }
 #[tauri::command]

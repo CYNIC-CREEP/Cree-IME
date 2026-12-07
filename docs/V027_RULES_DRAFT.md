@@ -1,3 +1,9 @@
-# V0.27 draft: rule interaction and WeChat compatibility
+## V0.27 Beta（开发候选）
+- 基线 V0.26 4695a9a / run 47673158011（11 项验收通过）。用户确认微信切换独立候选窗后连续输入和删除不再抖动，首、次字母之间仍有小位移。
+- 规则页编辑、输入兼容性和删除确认在所点击的应用下方展开；复用 CreeSelect，支持滚动定位、加载保护、异步请求防串行、保存值快照。
+- 微信 wechat.exe/weixin.exe 新默认独立候选窗；已有用户覆盖规则优先。明确选择跟随全局时仍按全局预编辑规则生效。其他应用默认不变。
+- 独立预编辑首帧优先使用写锁释放后的异步 GetTextExt；请求被拒绝时使用已取得的同步坐标回退，不引入固定睡眠。不改变占位字符、词库、按键状态机或已验收的原子绘制路径。如果异步读取没有有效坐标，等待后续布局/按键，仍需实机验证首字母是否可见及稳定。
+- 原生诊断记录 TSF 同步/异步原始矩形、接受/抑制锚点、请求及实际绘制几何、显示/隐藏、首帧延后、查询失败、TSF UI 归属。仅用户启动的同会话命名内存映射，最长 30 秒、8192 条原生事件；不记录文本、键值、进程名、窗口句柄、路径或标题；不上传。外部窗口采样仍保留，受宿主安全权限、采样及并发结束影响，可能缺失数据。
+- 固定坐标的安装后实际服务端窗口测试扩展到 642 个样本（包括首/次字母），验证真实绘制事件跨进程进入共享诊断缓冲区；不是微信 TSF 实机验收。
+- 常规升级门禁为 V0.25/V0.26，历史矩阵保留为可选项。Windows 编译与安装验收尚待执行。
 
-V0.26 user confirmed independent candidate window stopped continuous WeChat jitter; ChatGPT web input was already stable. Default WeChat rules now set external preedit for wechat.exe and weixin.exe only; explicit user custom rules still take precedence. Rule editing and compatibility expand immediately below clicked app; reuse CreeSelect and guard asynchronous loads. The small first-letter-to-second-letter shift is still unverified: screenshots use different crops and window widths, and prior cross-process trace missed WeChat. No native timing or anchor changes yet. Native first-frame and in-process tracing remain separate follow-up work.

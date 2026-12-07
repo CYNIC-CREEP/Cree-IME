@@ -132,6 +132,11 @@ class Contracts(unittest.TestCase):
     self.assertIn('compatReady',rules)
     self.assertEqual(group.count('<CreeSelect'),3)
     self.assertNotIn('<select',rules)
+    self.assertIn("label:'跟随全局',value:'default'",rules)
+    rust=read("settings/src-tauri/src/settings.rs")
+    preedit=rust.split("pub fn app_preedit(",1)[1].split("pub fn set_app_preedit",1)[0]
+    self.assertIn("Some(v)=>v.as_bool()",preedit)
+    self.assertIn('None=>yaml(&r.join("data/weasel.yaml"))',preedit)
  def test_upgrade_gates(self):
     w=read(".github/workflows/cree-windows.yml")
     s=read("scripts/ci-upgrade-smoke.ps1")

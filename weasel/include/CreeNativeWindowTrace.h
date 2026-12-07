@@ -11,12 +11,12 @@ enum Event:LONG {RawSync=1,RawAsync=2,Accepted=3,Suppressed=4,Frame=5,
 inline LONG load(volatile LONG* p){return InterlockedCompareExchange(p,0,0);}
 inline bool record(Event event,LONG a=0,LONG b=0,LONG c=0,LONG d=0,LONG extra=0,LONG result=0) {
   // Avoid a kernel lookup on every key when diagnostics are not running.
-  static thread_local DWORD retry=0;
+  static thread_local DWORD lastMiss=0;
   static thread_local bool throttled=false;
   const DWORD now=GetTickCount();
-  if(throttled && static_cast<LONG>(now-retry)<0)return false;
+  if(throttled && now-lastMiss<100)return false;
   HANDLE map=OpenFileMappingW(FILE_MAP_WRITE,FALSE,L"Local\\CreeIME.WindowTrace.v027");
-  if(!map){retry=now+100;throttled=true;return false;}
+  if(!map){lastMiss=now;throttled=true;return false;}
   bool recorded=false;
   auto* v=static_cast<volatile LONG*>(MapViewOfFile(map,FILE_MAP_WRITE,0,0,bytes));
   if(v){
