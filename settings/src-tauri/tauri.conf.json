@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Cree IME 设置",
-  "version": "0.0.27",
+  "version": "0.0.28",
   "identifier": "com.cree651.ime.settings",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "V0.27 Beta",
+        "title": "V0.28 Beta",
         "width": 840,
         "height": 620,
         "minWidth": 520,
