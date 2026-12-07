@@ -1035,8 +1035,10 @@ void RimeWithWeaselHandler::_LoadAppInlinePreeditSet(WeaselSessionId ipc_id,
       rime_api->free_status(&status);
     }
   }
-  if (session_status.style.inline_preedit != inline_preedit)
+  if (session_status.style.inline_preedit != inline_preedit) {
+    session_status.__synced=false;
     _UpdateInlinePreeditStatus(ipc_id);
+  }
 }
 
 bool RimeWithWeaselHandler::_ShowMessage(Context& ctx, Status& status) {

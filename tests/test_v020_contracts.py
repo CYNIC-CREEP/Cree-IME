@@ -151,6 +151,17 @@ class Contracts(unittest.TestCase):
     self.assertIn("cree_window_trace::TsfKeyPath",read("weasel/WeaselTSF/KeyEventSink.cpp"))
     self.assertIn("cree_window_trace::ServerKeyPath",read("weasel/RimeWithWeasel/RimeWithWeasel.cpp"))
     self.assertIn("installed server key-path diagnostic received",read("tests/native_regression.cpp"))
+ def test_v030_response_coalescing(self):
+    e=read("weasel/WeaselTSF/EditSession.cpp")
+    c=read("weasel/WeaselTSF/Composition.cpp")
+    self.assertIn("commit.empty() && status.composing",e)
+    self.assertIn("_pendingResponse->epoch==next->epoch",e)
+    self.assertIn("_pendingResponse->config.inline_preedit==next->config.inline_preedit",e)
+    self.assertIn("_pendingResponse->response=response",e)
+    self.assertIn("_BeginPendingResponse(payload_)",e)
+    self.assertIn("_lastInlinePreedit!=response->preedit",c)
+    self.assertIn("_cand->style().inline_preedit=config.inline_preedit",c)
+    self.assertIn("WeChat default external mode",read("tests/native_regression.cpp"))
  def test_upgrade_gates(self):
     w=read(".github/workflows/cree-windows.yml")
     s=read("scripts/ci-upgrade-smoke.ps1")

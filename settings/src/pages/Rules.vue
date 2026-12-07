@@ -53,7 +53,7 @@ async function del(){if(await act('remove_app_rule',{name:remove.value},'已删�
   <div class="editor-heading"><strong>输入兼容性</strong><button class="icon-button" title="关闭" aria-label="关闭输入兼容性" :disabled="busy" @click="closeCompatibility"><X :size="18"/></button></div>
   <small v-if="compatLoading">正在读取应用配置…</small><small v-else-if="!compatReady">未读取到配置，请关闭后重新打开。</small>
   <template v-else>
-    <div class="editor-field"><div><strong>预编辑模式</strong><small>遇到输入抖动时可选择独立候选窗。</small></div><CreeSelect :model-value="compatibility" :options="preeditOptions" label="预编辑模式" :disabled="busy" @update:model-value="compatibility=String($event)"/></div>
+    <div class="editor-field"><div><strong>预编辑模式</strong><small>保存后请点击右上角应用，再彻底退出并重开对应程序；微信可能使用 wechat.exe 或 weixin.exe。</small></div><CreeSelect :model-value="compatibility" :options="preeditOptions" label="预编辑模式" :disabled="busy" @update:model-value="compatibility=String($event)"/></div>
     <div class="editor-field"><strong>英文补全</strong><CreeSelect :model-value="appCompletion" :options="completionOptions" label="英文补全" :disabled="busy" @update:model-value="appCompletion=String($event)"/></div>
     <div class="editor-field"><strong>候选主题</strong><CreeSelect :model-value="appTheme" :options="themeOptions" label="候选主题" :disabled="busy" @update:model-value="appTheme=String($event)"/></div>
     <div class="row-actions editor-actions"><button :disabled="busy" @click="closeCompatibility">取消</button><button class="primary" :disabled="busy||!compatReady" @click="saveCompatibility"><Check :size="16"/>保存</button></div>

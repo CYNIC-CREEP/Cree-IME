@@ -98,6 +98,8 @@ STDAPI WeaselTSF::Activate(ITfThreadMgr* pThreadMgr, TfClientId tfClientId) {
 STDAPI WeaselTSF::Deactivate() {
   CreePerfScope trace(L"tsf.deactivate",0);
   ++_editEpoch;
+  _pendingResponse.reset();
+  _lastInlinePreeditValid=false;
   m_client.Disconnect();
   _nextReconnect=0;
   _nextServiceLaunch=0;

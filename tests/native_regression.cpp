@@ -383,6 +383,21 @@ static void ipc_tests(bool completion=true){
   p.request(WEASEL_IPC_END_SESSION,0,id);
   std::cout<<"PASS: installed service IPC status, echo and session removal\n";
 }
+static void wechat_preedit(){
+  TestPipe p;std::wstring r;
+  for(const auto* app:{L"wechat.exe",L"weixin.exe"}){
+    const auto id=p.request(WEASEL_IPC_START_SESSION,0,0,&r,
+      std::wstring(L"action=session\nsession.client_app=")+app+L"\nsession.client_type=tsf\n.\n");
+    require(id!=0,"WeChat TSF session");
+    require(r.find(L"config.inline_preedit=0")!=std::wstring::npos,"WeChat default external mode");
+    p.request(WEASEL_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(weasel::KeyEvent('c',0)),id,&r);
+    require(r.find(L"config.inline_preedit=0")!=std::wstring::npos &&
+            r.find(L"ctx.preedit=c")!=std::wstring::npos,"WeChat TSF external preedit reply");
+    p.request(WEASEL_IPC_CLEAR_COMPOSITION,0,id);
+    p.request(WEASEL_IPC_END_SESSION,0,id);
+  }
+  std::cout<<"PASS: WeChat executable names resolve external preedit on installed engine\n";
+}
 static void app_memory(){
   TestPipe p;std::wstring r;
   const auto create=[&](const std::wstring& app){
@@ -557,6 +572,6 @@ static void stress(bool long_only){
   report(long_only?"synthetic_long_sentence_keys":"synthetic_10000_keydowns",key_samples);
 }
 int wmain(int argc,wchar_t** argv){
-  try {text_tests(); if(argc>1&&std::wstring(argv[1])==L"--ipc")ipc_tests();else if(argc>1&&std::wstring(argv[1])==L"--ipc-off")ipc_tests(false);else if(argc>1&&std::wstring(argv[1])==L"--isolation")isolation_test();else if(argc>1&&std::wstring(argv[1])==L"--learn-mor")mor_upgrade(true);else if(argc>1&&std::wstring(argv[1])==L"--mor-upgrade")mor_upgrade(false);else if(argc>1&&std::wstring(argv[1])==L"--quality")quality();else if(argc>1&&std::wstring(argv[1])==L"--abbreviation-quality")abbreviation_quality();else if(argc>1&&std::wstring(argv[1])==L"--mixed-quality")mixed_quality();else if(argc>1&&std::wstring(argv[1])==L"--app-memory")app_memory();else if(argc>1&&std::wstring(argv[1])==L"--window-delete")window_delete_regression();else if(argc>1&&std::wstring(argv[1])==L"--benchmark")benchmark();else if(argc>1&&std::wstring(argv[1])==L"--stress")stress(false);else if(argc>1&&std::wstring(argv[1])==L"--long-benchmark")stress(true); return 0;}
+  try {text_tests(); if(argc>1&&std::wstring(argv[1])==L"--ipc")ipc_tests();else if(argc>1&&std::wstring(argv[1])==L"--ipc-off")ipc_tests(false);else if(argc>1&&std::wstring(argv[1])==L"--isolation")isolation_test();else if(argc>1&&std::wstring(argv[1])==L"--learn-mor")mor_upgrade(true);else if(argc>1&&std::wstring(argv[1])==L"--mor-upgrade")mor_upgrade(false);else if(argc>1&&std::wstring(argv[1])==L"--quality")quality();else if(argc>1&&std::wstring(argv[1])==L"--abbreviation-quality")abbreviation_quality();else if(argc>1&&std::wstring(argv[1])==L"--mixed-quality")mixed_quality();else if(argc>1&&std::wstring(argv[1])==L"--wechat-preedit")wechat_preedit();else if(argc>1&&std::wstring(argv[1])==L"--app-memory")app_memory();else if(argc>1&&std::wstring(argv[1])==L"--window-delete")window_delete_regression();else if(argc>1&&std::wstring(argv[1])==L"--benchmark")benchmark();else if(argc>1&&std::wstring(argv[1])==L"--stress")stress(false);else if(argc>1&&std::wstring(argv[1])==L"--long-benchmark")stress(true); return 0;}
   catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}
 }
