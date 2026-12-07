@@ -8,15 +8,15 @@
 !include "StrFunc.nsh"
 ${UnStrStr}
 ${StrStr}
-Name "Cree IME V0.31 Beta"
-OutFile "archives\Cree-IME-V0.31-Setup.exe"
+Name "Cree IME V0.32 Beta"
+OutFile "archives\Cree-IME-V0.32-Setup.exe"
 InstallDir "$PROGRAMFILES64\Cree IME"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
-VIProductVersion "0.0.31.0"
+VIProductVersion "0.0.32.0"
 VIAddVersionKey "ProductName" "Cree IME"
-VIAddVersionKey "FileVersion" "0.0.31.0"
-VIAddVersionKey "FileDescription" "Cree IME V0.31 Beta installer"
+VIAddVersionKey "FileVersion" "0.0.32.0"
+VIAddVersionKey "FileDescription" "Cree IME V0.32 Beta installer"
 !define MUI_ICON "cree-installer.ico"
 !define MUI_UNICON "cree-installer.ico"
 !define PRODUCTKEY "Software\CreeIME\InputMethod"
@@ -548,6 +548,7 @@ Function .onInit
   StrCpy $PreviousDir ""
   SetRegView 64
   ReadRegStr $R0 HKLM "${UNINSTALLKEY}" "DisplayVersion"
+  StrCmp $R0 "V0.31" upgrade_check
   StrCmp $R0 "V0.30" upgrade_check
   StrCmp $R0 "V0.29" upgrade_check
   StrCmp $R0 "V0.28" upgrade_check
@@ -627,11 +628,11 @@ existing:
   Abort
 allowed:
   StrCmp $UpgradeFrom "" fresh_copy
-  StrCpy $WelcomeMessage "从 $UpgradeFrom 更新至 V0.31 Beta。$\r$\n$\r$\n将备份并保留词库、学习记录及个性化设置。请先关闭 Cree IME 设置窗口。"
+  StrCpy $WelcomeMessage "从 $UpgradeFrom 更新至 V0.32 Beta。$\r$\n$\r$\n将备份并保留词库、学习记录及个性化设置。请先关闭 Cree IME 设置窗口。"
   StrCpy $FinishMessage "更新完成，输入服务已通过就绪检查。$\r$\n$\r$\nWin + Space 切换输入法。若旧应用仍加载旧组件，请重新打开该应用。"
   Return
 fresh_copy:
-  StrCpy $WelcomeMessage "安装 Cree IME V0.31 Beta。$\r$\n$\r$\n安装原生输入组件并部署输入方案。其他输入法的独立配置不受影响。"
+  StrCpy $WelcomeMessage "安装 Cree IME V0.32 Beta。$\r$\n$\r$\n安装原生输入组件并部署输入方案。其他输入法的独立配置不受影响。"
   StrCpy $FinishMessage "安装完成，输入服务已通过就绪检查。$\r$\n$\r$\nWin + Space 切换至 Cree IME，开始输入。"
 FunctionEnd
 
@@ -717,6 +718,7 @@ backup_done:
   CreateDirectory "$PLUGINSDIR\cree-old-data"
   CopyFiles /SILENT "$INSTDIR\data\custom_phrase.dict.yaml" "$PLUGINSDIR\cree-old-data"
   IfErrors upgrade_failed
+  StrCmp $UpgradeFrom "V0.31" inplace_eligible
   StrCmp $UpgradeFrom "V0.30" inplace_eligible
   StrCmp $UpgradeFrom "V0.29" inplace_eligible
   StrCmp $UpgradeFrom "V0.28" inplace_eligible
@@ -977,8 +979,8 @@ program_ready:
   SetRegView 64
   ; Existing ARP version stays old until readiness passes, permitting repair retry.
   StrCmp $InPlace "1" arp_common
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.31 Beta"
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.31"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.32 Beta"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.32"
 arp_common:
   WriteRegStr HKLM "${UNINSTALLKEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
   WriteRegStr HKLM "${UNINSTALLKEY}" "InstallLocation" "$INSTDIR"
@@ -1077,13 +1079,32 @@ migrate_check:
   StrCpy $ChildResult $R0
   Call RecordInstallStage
   DetailPrint "输入服务已就绪"
+  ; Never equate service readiness with every host having reloaded its DLL.
+  StrCpy $InstallStage "native-component-audit"
+  !insertmacro CreeStage "正在验证" "检查原生组件更新状态"
+  nsExec::ExecToStack /TIMEOUT=30000 '"$INSTDIR\CreeIMESettings.exe" --native-audit'
+  Pop $R0
+  Pop $R1
+  StrCpy $ChildResult $R0
+  Call RecordInstallStage
+  StrCmp $R0 "5" failed
+  StrCmp $R0 "3" native_pending
+  StrCmp $R0 "0" native_checked
+  StrCpy $FinishMessage "安装与服务检查已完成。部分进程的组件版本无法确认。请在关于页检查原生组件；若输入异常，保存内容后重启对应应用或 Windows。"
+  Goto native_audit_done
+native_pending:
+  StrCpy $FinishMessage "安装已完成，但发现旧组件或旧 IMM 文件。请在关于页检查具体应用，保存内容后退出并重开；必要时重启 Windows。"
+  Goto native_audit_done
+native_checked:
+  StrCpy $FinishMessage "安装与服务检查已完成，已检查范围内未发现旧组件。Win + Space 切换至 Cree IME。"
+native_audit_done:
   StrCpy $InstallStage "write-install-metadata"
   StrCpy $R0 "commit-version"
   ClearErrors
   SetRegView 64
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.31 Beta"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.32 Beta"
   IfErrors failed
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.31"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.32"
   IfErrors failed
   StrCmp $InPlace "1" 0 done
   Delete "$INSTDIR\cree-upgrade-baseline\custom_phrase.dict.yaml"
@@ -1121,7 +1142,7 @@ failed:
   Quit
 done:
   Call EndIndeterminate
-  !insertmacro CreeStage "安装完成" "输入服务已通过就绪检查"
+  !insertmacro CreeStage "安装完成" "请查看原生组件更新状态"
   StrCpy $InstallStage "complete"
   StrCpy $ChildResult "0"
   Call RecordInstallStage
