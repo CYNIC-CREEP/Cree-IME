@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include <CreeNativeWindowTrace.h>
 
 #include "WeaselTSF.h"
 #include "CandidateList.h"
@@ -288,6 +289,9 @@ bool CCandidateList::RecordInputPosition(RECT const& rc, HWND view) {
   _caretLease.view=v;_caretLease.monitor=mon;_caretLease.viewport=bounds;
   _caretLease.safe_view=safe;_caretLease.valid=true;_caretLease.confirmed();
   if (!duplicate) _caretLease.anchor=CreeRect{rc.left,rc.top,rc.right,rc.bottom};
+  const auto& accepted=_caretLease.anchor;
+  cree_window_trace::record(duplicate?cree_window_trace::Suppressed:cree_window_trace::Accepted,
+      accepted.l,accepted.t,accepted.r,accepted.b,safe?1:0);
   return !duplicate;
 }
 bool CCandidateList::StageInputPosition(RECT const& rc, HWND view) {
@@ -392,6 +396,7 @@ void CCandidateList::StartUI() {
     });
   if (FAILED(pUIElementMgr->BeginUIElement(this, &_pbShow, &uiid))) return;
   _uiElementBegun=true;
+  cree_window_trace::record(cree_window_trace::HostUI,0,0,0,0,_pbShow?1:0);
   // pUIElementMgr->UpdateUIElement(uiid);
   if (_pbShow) {
     _ui->style() = _style;

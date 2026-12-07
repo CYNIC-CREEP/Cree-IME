@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include <CreeNativeWindowTrace.h>
 #include "WeaselPanel.h"
 #include <CreeInputPolicy.h>
 #include "CreeDpiScope.h"
@@ -1192,6 +1193,7 @@ bool WeaselPanel::_LayerUpdate(const CRect& rc, CDCHandle dc) {
   const BOOL ok=UpdateLayeredWindow(m_hWnd, ScreenDC, &WindowPosAtScreen, &sz, dc,
                       &PointOriginal, RGB(0, 0, 0), &bf, ULW_ALPHA);
   ReleaseDC(ScreenDC);
+  cree_window_trace::record(cree_window_trace::Frame,WindowPosAtScreen.x,WindowPosAtScreen.y,sz.cx,sz.cy,dpi,ok);
   if (m_traceWindow) m_windowCounters.frame(ok!=FALSE,WindowPosAtScreen.x,WindowPosAtScreen.y,sz.cx,sz.cy);
   // Opt-in diagnostics contain only geometry and DPI, never input content.
   static const bool trace=[](){wchar_t value[4]{};return GetEnvironmentVariableW(L"CREE_IME_DPI_TRACE",value,4)==1 && value[0]==L'1';}();
@@ -1222,6 +1224,7 @@ LRESULT WeaselPanel::OnCreate(UINT uMsg,
 }
 
 LRESULT WeaselPanel::OnShowWindow(UINT, WPARAM show, LPARAM, BOOL& bHandled) {
+  cree_window_trace::record(show?cree_window_trace::Visible:cree_window_trace::Hidden);
   if (m_traceWindow) m_windowCounters.visibility(show!=0);
   bHandled=FALSE;
   return 0;

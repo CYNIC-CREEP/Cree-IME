@@ -5,6 +5,7 @@
 #include "CandidateList.h"
 #include <CreeTemplateCaret.h>
 #include <CreeInputPolicy.h>
+#include <CreeNativeWindowTrace.h>
 
 /* Start Composition */
 class CStartCompositionEditSession : public CEditSession {
@@ -203,6 +204,8 @@ STDAPI CGetTextExtentEditSession::DoEditSession(TfEditCookie ec) {
   }
 
   const HRESULT extentResult=_pContextView->GetTextExt(ec, pRange, &rc, &fClipped);
+  cree_window_trace::record(_stageOnly?cree_window_trace::RawSync:cree_window_trace::RawAsync,
+      rc.left,rc.top,rc.right,rc.bottom,fClipped,extentResult);
   clipped=extentResult==S_OK && fClipped!=FALSE;
   if (extentResult == S_OK &&
       CreeValidCaret(rc.left,rc.top,rc.right,rc.bottom)) {
@@ -270,6 +273,7 @@ BOOL WeaselTSF::_UpdateCompositionWindow(com_ptr<ITfContext> pContext) {
 }
 
 void WeaselTSF::_OnAsyncPositionMiss(HWND view,bool clipped) {
+  cree_window_trace::record(cree_window_trace::Miss,0,0,0,0,clipped);
   if (_IsComposing()) _cand->NoteAsyncPositionMiss(view,clipped);
 }
 
@@ -512,6 +516,7 @@ HRESULT WeaselTSF::_ApplyEditResponse(TfEditCookie ec, com_ptr<ITfContext> ctx,
     }
     if (moveCaret && templateRange) CreePlaceTemplateCaret(ec,ctx,templateRange,commit);
   }
+  const bool firstExternal=_status.composing && !_IsComposing() && !config.inline_preedit;
   if (_status.composing && !_IsComposing()) {
     CStartCompositionEditSession start(this, ctx,
       _fCUASWorkaroundEnabled && !config.inline_preedit, config.inline_preedit);
@@ -531,6 +536,8 @@ HRESULT WeaselTSF::_ApplyEditResponse(TfEditCookie ec, com_ptr<ITfContext> ctx,
   }
   // Obtain the current caret before publishing candidate content.
   bool positioned=false, clipped=false;
+  RECT firstFallback{};
+  bool hasFirstFallback=false;
   HWND currentView=nullptr;
   if (_status.composing) {
     com_ptr<ITfContextView> view;
@@ -540,7 +547,14 @@ HRESULT WeaselTSF::_ApplyEditResponse(TfEditCookie ec, com_ptr<ITfContext> ctx,
       extent.DoEditSession(ec);
       currentView=extent.viewWindow;
       clipped=extent.clipped && !extent.positioned;
-      if (extent.positioned && !_cand->DeferInputPosition(extent.position,currentView)) {
+      // Creating the external composition inserts a placeholder and can
+      // synchronously expose the old text layout. Publish the first frame
+      // from the post-write read, not that intermediate rectangle.
+      if (firstExternal && extent.positioned) {
+        firstFallback=extent.position;hasFirstFallback=true;
+        cree_window_trace::record(cree_window_trace::FirstDeferred,
+          firstFallback.left,firstFallback.top,firstFallback.right,firstFallback.bottom);
+      } else if (extent.positioned && !_cand->DeferInputPosition(extent.position,currentView)) {
         _positionReads.cancel();
         if (_cand->StageInputPosition(extent.position,currentView))
           m_client.UpdateInputPosition(extent.position);
@@ -550,7 +564,13 @@ HRESULT WeaselTSF::_ApplyEditResponse(TfEditCookie ec, com_ptr<ITfContext> ctx,
     if (!positioned && (clipped || !_cand->HoldInputPosition(currentView))) _cand->InvalidateInputPosition(true);
   }
   _UpdateUI(*response, _status);
-  if (!positioned) _UpdateCompositionWindow(ctx);
+  if (!positioned) {
+    const bool queued=_UpdateCompositionWindow(ctx)!=FALSE;
+    // If the host rejects the asynchronous read entirely, preserve the
+    // existing synchronous fallback rather than losing single-letter input.
+    if (!queued && firstExternal && hasFirstFallback && _IsComposing())
+      _SetCompositionPosition(firstFallback,currentView);
+  }
   return S_OK;
 }
 
