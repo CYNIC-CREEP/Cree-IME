@@ -498,7 +498,7 @@ static void window_delete_regression(){
   InterlockedExchange(capture.words+1,0);
   const LONG total=load(capture.words+3);
   require(total>0&&total<=capacity,"bounded native events");
-  unsigned frames=0,actual=0,serverKeys=0;
+  unsigned frames=0,actual=0,serverKeys=0,phaseEvents=0;
   for(LONG j=0;j<total;++j){
     auto* slot=capture.words+header+j*fields;
     if(load(slot)!=1)continue;
@@ -506,8 +506,10 @@ static void window_delete_regression(){
     if(type==Frame&&load(slot+8)==1)++frames;
     if(type==ActualFrame&&load(slot+8)==1)++actual;
     if(type==ServerKeyPath)++serverKeys;
+    if(type==PhaseDuration && load(slot+3)>=1 && load(slot+3)<=12 && load(slot+4)>=0)++phaseEvents;
   }
   require(serverKeys>0,"installed server key-path diagnostic received");
+  require(phaseEvents>0,"installed server phase duration diagnostic received");
   require(frames>0&&actual>0,"native source and actual window events received from installed server");
   std::cout<<"Native shared trace events="<<total<<" successful frames="<<frames<<" actual geometry="<<actual<<"\n";
 }
