@@ -42,6 +42,7 @@ class CLangBarItemButton : public ITfLangBarItemButton, public ITfSource {
   LONG _cRef; /* COM Reference count */
   DWORD _status;
   bool ascii_mode;
+  bool _statusNotified=false;
   weasel::UIStyle& _style;
   std::wstring _current_schema_zhung_icon;
   std::wstring _current_schema_ascii_icon;

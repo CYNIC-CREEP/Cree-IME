@@ -20,6 +20,7 @@ pub struct Audit {
     pub disk_ok:bool, pub disk_issues:Vec<String>, pub legacy_issues:Vec<String>,
     pub stale_apps:Vec<String>, pub matching_modules:u32, pub unreadable_modules:u32,
     pub inspected_processes:u32, pub unavailable_processes:u32, pub scan_complete:bool,
+    pub access_denied:u32, pub snapshot_errors:u32, pub header_errors:u32,
 }
 impl Audit{
     pub fn exit_code(&self)->i32{
@@ -91,7 +92,8 @@ mod win{
                 let mut ps=0;
                 if p.pid!=0 && ProcessIdToSessionId(p.pid,&mut ps)!=0 && ps==session{
                     let name=wide(&p.name);
-                    let ms=(0..3).find_map(|_|{let h=CreateToolhelp32Snapshot(0x18,p.pid);if h == -1{None}else{Some(Owned(h))}});
+                    let mut last_error=0;
+                    let ms=(0..3).find_map(|_|{let h=CreateToolhelp32Snapshot(0x18,p.pid);if h == -1{last_error=GetLastError();None}else{Some(Owned(h))}});
                     if let Some(ms)=ms{
                         let mut m:Module=zeroed();m.size=size_of::<Module>() as u32;
                         if Module32FirstW(ms.0,&mut m)!=0{
@@ -105,8 +107,8 @@ mod win{
                                     let mut b=[0u8;4096];let mut n=0;
                                     let identity=if h!=0{
                                         let h=Owned(h);
-                                        if ReadProcessMemory(h.0,m.base.cast(),b.as_mut_ptr().cast(),b.len(),&mut n)!=0 && n<=b.len(){pe(&b[..n])}else{None}
-                                    }else{None};
+                                        if ReadProcessMemory(h.0,m.base.cast(),b.as_mut_ptr().cast(),b.len(),&mut n)!=0 && n<=b.len(){let parsed=pe(&b[..n]);if parsed.is_none(){result.header_errors+=1}parsed}else{if GetLastError()==5{result.access_denied+=1}else{result.header_errors+=1}None}
+                                    }else{if GetLastError()==5{result.access_denied+=1}else{result.header_errors+=1}None};
                                     match identity{
                                         Some(id)=>{
                                             let index=match(id.machine,ime){(0x8664,false)=>Some(0),(0x014c,false)=>Some(1),(0x8664,true)=>Some(2),(0x014c,true)=>Some(3),_=>None};
@@ -119,10 +121,10 @@ mod win{
                                         None=>result.unreadable_modules+=1
                                     }
                                 }
-                                if Module32NextW(ms.0,&mut m)==0{if GetLastError()!=18{result.unavailable_processes+=1}break}
+                                if Module32NextW(ms.0,&mut m)==0{if GetLastError()!=18{result.unavailable_processes+=1;result.snapshot_errors+=1}break}
                             }
-                        }else{result.unavailable_processes+=1}
-                    }else{result.unavailable_processes+=1}
+                        }else{result.unavailable_processes+=1;if GetLastError()==5{result.access_denied+=1}else{result.snapshot_errors+=1}}
+                    }else{result.unavailable_processes+=1;if last_error==5{result.access_denied+=1}else{result.snapshot_errors+=1}}
                 }
                 if Process32NextW(snap.0,&mut p)==0{result.scan_complete=GetLastError()==18;break}
             }
