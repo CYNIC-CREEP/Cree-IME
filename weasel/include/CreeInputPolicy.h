@@ -1,5 +1,13 @@
 #pragma once
 #include <cstdint>
+// Bounded pre-key validation lease, never replay an ambiguous key.
+struct CreeKeySessionLease {
+  bool valid=false;
+  std::uint64_t checked=0;
+  void reset(){valid=false;}
+  void confirm(std::uint64_t now){checked=now;valid=true;}
+  bool fresh(std::uint64_t now) const {return valid && now>=checked && now-checked<120;}
+};
 // Platform-independent policy: modifiers never toggle on a chord or autorepeat.
 struct CreeRightShiftTap {
   bool down=false;

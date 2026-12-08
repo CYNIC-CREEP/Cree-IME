@@ -1,6 +1,7 @@
 #pragma once
 #include <WeaselIPC.h>
 #include <PipeChannel.h>
+#include <CreeInputPolicy.h>
 
 namespace weasel {
 
@@ -17,6 +18,7 @@ class ClientImpl {
   void StartMaintenance();
   void EndMaintenance(DWORD result = 0);
   bool Echo();
+  bool EchoForKey();
   bool QueryStatus(); // read-only ECHO extension, no synthetic key
   bool QueryCandidates(const std::wstring& code);
   bool ResetLearning();
@@ -43,6 +45,7 @@ class ClientImpl {
 
  private:
   UINT session_id;
+  CreeKeySessionLease key_session_;
   std::wstring app_name;
   bool is_ime;
 

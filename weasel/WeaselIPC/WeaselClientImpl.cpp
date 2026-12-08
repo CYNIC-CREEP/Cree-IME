@@ -52,6 +52,7 @@ void ClientImpl::Disconnect() {
     EndSession();
   channel.Disconnect();
   session_id=0;
+  key_session_.reset();
 }
 
 void ClientImpl::ShutdownServer() {
@@ -65,6 +66,9 @@ bool ClientImpl::ProcessKeyEvent(KeyEvent const& keyEvent) {
 
   LRESULT ret =
       _SendMessage(WEASEL_IPC_PROCESS_KEY_EVENT, keyEvent, session_id);
+  // An unhandled legitimate key normally carries a response body.
+  // Missing body is not proof the key was never processed: never replay it.
+  if (!channel.HasResponseBody()) key_session_.reset();
   return ret != 0;
 }
 
@@ -147,6 +151,7 @@ void ClientImpl::FocusIn() {
 }
 
 void ClientImpl::FocusOut() {
+  key_session_.reset();
   if (!_Active()) return;
   _SendMessage(WEASEL_IPC_FOCUS_OUT, 0, session_id);
 }
@@ -159,35 +164,47 @@ void ClientImpl::StartSession() {
   if (_Active() && Echo())
     return;
 
+  key_session_.reset();
   _WriteClientInfo();
   UINT ret = _SendMessage(WEASEL_IPC_START_SESSION, 0, 0);
   session_id = ret;
 }
 
 void ClientImpl::EndSession() {
+  key_session_.reset();
   if (!_Active()) {session_id=0;return;}
   _SendMessage(WEASEL_IPC_END_SESSION, 0, session_id);
   session_id = 0;
 }
 
 void ClientImpl::StartMaintenance() {
+  key_session_.reset();
   _SendMessage(WEASEL_IPC_START_MAINTENANCE, 0, 0);
   session_id = 0;
 }
 
 void ClientImpl::EndMaintenance(DWORD result) {
+  key_session_.reset();
   _SendMessage(WEASEL_IPC_END_MAINTENANCE, result, 0);
   session_id = 0;
 }
 
 bool ClientImpl::Echo() {
   cree_window_trace::DurationScope phase(cree_window_trace::EchoRoundtrip);
+  key_session_.reset();
   if (!_Active())
     return false;
 
   const UINT expected=session_id;
   UINT serverEcho = _SendMessage(WEASEL_IPC_ECHO, 0, expected);
-  return serverEcho!=0 && serverEcho==expected;
+  const bool ok=serverEcho!=0 && serverEcho==expected;
+  if(ok)key_session_.confirm(GetTickCount64());
+  return ok;
+}
+
+bool ClientImpl::EchoForKey() {
+  if(_Active() && key_session_.fresh(GetTickCount64())) return true;
+  return Echo();
 }
 
 bool ClientImpl::QueryStatus() {
@@ -218,7 +235,7 @@ bool ClientImpl::_WriteClientInfo() {
   channel << L"action=session\n";
   channel << L"session.client_app=" << app_name.c_str() << L"\n";
   channel << L"session.client_type=" << (is_ime ? L"ime" : L"tsf") << L"\n";
-  channel << L"session.client_revision=32\n"; // additive; legacy servers ignore it
+  channel << L"session.client_revision=33\n"; // additive; legacy servers ignore it
   channel << L".\n";
   return true;
 }
@@ -231,6 +248,7 @@ LRESULT ClientImpl::_SendMessage(WEASEL_IPC_COMMAND Msg,
     PipeMessage req{Msg, wParam, lParam};
     return channel.Transact(req);
   } catch (DWORD /* ex */) {
+    key_session_.reset();
     channel.ClearBufferStream();
     channel.Disconnect();
     session_id=0;
@@ -316,6 +334,7 @@ void Client::TrayCommand(UINT menuId) {
 bool Client::Echo() {
   return m_pImpl->Echo();
 }
+bool Client::EchoForKey() { return m_pImpl->EchoForKey(); }
 
 bool Client::QueryStatus() { return m_pImpl->QueryStatus(); }
 bool Client::QueryCandidates(const std::wstring& code) { return m_pImpl->QueryCandidates(code); }

@@ -100,12 +100,15 @@ struct CandidateInfo {
       return true;
     return false;
   }
-  bool notequal(std::vector<Text> txtSrc, std::vector<Text> txtDst) {
+  bool notequal(const std::vector<Text>& txtSrc, const std::vector<Text>& txtDst) {
     if (txtSrc.size() != txtDst.size())
       return true;
     for (size_t i = 0; i < txtSrc.size(); i++) {
-      if (txtSrc[i] != txtDst[i])
-        return true;
+      if (txtSrc[i].str != txtDst[i].str || txtSrc[i].attributes.size()!=txtDst[i].attributes.size()) return true;
+      for(size_t j=0;j<txtSrc[i].attributes.size();++j){
+        const auto& a=txtSrc[i].attributes[j];const auto& b=txtDst[i].attributes[j];
+        if(a.type!=b.type||a.range.start!=b.range.start||a.range.end!=b.range.end||a.range.cursor!=b.range.cursor)return true;
+      }
     }
     return false;
   }

@@ -126,6 +126,7 @@ class Client {
   void EndMaintenance(DWORD result = 0);
   // 测试连接
   bool Echo();
+  bool EchoForKey(); // bounded lease, invalidated by absent key response
   bool QueryStatus(); // read-only ECHO extension, no synthetic key
   bool QueryCandidates(const std::wstring& code); // independent, no active session
   bool ResetLearning();

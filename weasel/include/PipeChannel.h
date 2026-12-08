@@ -73,6 +73,7 @@ class PipeChannel : public PipeChannelBase {
 
   bool Connect() { return _Ensure(); }
   bool Connected() const { return !_Invalid(hpipe); }
+  bool HasResponseBody() const { return received_body; }
   void Disconnect() { _FinalizePipe(hpipe); }
 
   /* Write data to buffer */

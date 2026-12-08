@@ -24,7 +24,7 @@ void WeaselTSF::_ProcessKeyEvent(WPARAM wParam, LPARAM lParam, BOOL* pfEaten) {
     *pfEaten = FALSE;
   } else {
     // Unknown keys do not need a blocking Echo or reconnection.
-    if (!_EnsureServerConnected()) return;
+    if (!_EnsureServerConnected(true)) return;
     // cheet key code when vertical auto reverse happened, swap up and down
     if (_cand->GetIsReposition()) {
       if (ke.keycode == ibus::Up)
@@ -153,8 +153,8 @@ STDAPI WeaselTSF::OnKeyUp(ITfContext* pContext,
   } else {
     _fTestKeyUpPending=FALSE;
     _ProcessKeyEvent(wParam, lParam, pfEaten);
-    if (!_async_edit)
-      _UpdateComposition(pContext);
+    // Consume every received response, even if an older write is queued.
+    _UpdateComposition(pContext);
   }
   return S_OK;
 }

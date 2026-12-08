@@ -257,9 +257,9 @@ void WeaselTSF::_Reconnect() {
   }
 }
 
-bool WeaselTSF::_EnsureServerConnected() {
+bool WeaselTSF::_EnsureServerConnected(bool forKey) {
   CreePerfScope trace(L"tsf.ensure");
-  if (m_client.Echo()) {_nextReconnect=0;return true;}
+  if (forKey ? m_client.EchoForKey() : m_client.Echo()) {_nextReconnect=0;return true;}
   const auto retryNow=GetTickCount64();
   if(retryNow<_nextReconnect) return false;
   _nextReconnect=retryNow+150;
