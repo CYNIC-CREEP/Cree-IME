@@ -448,7 +448,7 @@ static void window_delete_regression(){
   InterlockedExchange(capture.words+2,static_cast<LONG>(GetTickCount()));
   InterlockedExchange(capture.words+1,1);
   TestPipe p;std::wstring r;
-  DWORD id=p.request(WEASEL_IPC_START_SESSION,0,0,&r,L"action=session\nsession.client_app=cree-window-regression.exe\nsession.client_type=imm\nsession.client_revision=33\n.\n");
+  DWORD id=p.request(WEASEL_IPC_START_SESSION,0,0,&r,L"action=session\nsession.client_app=cree-window-regression.exe\nsession.client_type=imm\nsession.client_revision=34\n.\n");
   require(id!=0,"window test session");
   POINT point{0,0};const auto monitor=MonitorFromPoint(point,MONITOR_DEFAULTTOPRIMARY);
   MONITORINFO mi{};mi.cbSize=sizeof(mi);
@@ -505,7 +505,7 @@ static void window_delete_regression(){
     const LONG type=load(slot+2);
     if(type==Frame&&load(slot+8)==1)++frames;
     if(type==ActualFrame&&load(slot+8)==1)++actual;
-    if(type==ServerKeyPath){++serverKeys;if(load(slot+3)==33&&load(slot+4)==33)++revisionEvents;}
+    if(type==ServerKeyPath){++serverKeys;if(load(slot+3)==34&&load(slot+4)==34)++revisionEvents;}
     if(type==PhaseDuration && load(slot+3)>=1 && load(slot+3)<=12 && load(slot+4)>=0)++phaseEvents;
   }
   require(serverKeys>0,"installed server key-path diagnostic received");
@@ -513,6 +513,32 @@ static void window_delete_regression(){
   require(phaseEvents>0,"installed server phase duration diagnostic received");
   require(frames>0&&actual>0,"native source and actual window events received from installed server");
   std::cout<<"Native shared trace events="<<total<<" successful frames="<<frames<<" actual geometry="<<actual<<"\n";
+}
+// Exercise the actual service with position changes while switching status,
+// and repeated focus transitions. Real GPU/driver long-run validation is separate.
+static void resource_soak(){
+  TestPipe p;std::wstring r;
+  const std::wstring hello=L"action=session\nsession.client_app=cree-resource-soak.exe\nsession.client_type=tsf\nsession.client_revision=34\n.\n";
+  const DWORD id=p.request(WEASEL_IPC_START_SESSION,0,0,&r,hello);
+  require(id!=0,"resource soak session");
+  POINT point{0,0};MONITORINFO mi{};mi.cbSize=sizeof(mi);
+  require(GetMonitorInfo(MonitorFromPoint(point,MONITOR_DEFAULTTOPRIMARY),&mi)!=0,"resource soak monitor");
+  const auto pos=[&](unsigned n){
+    const long x=mi.rcWork.left+40+static_cast<long>(n%160),y=mi.rcWork.top+40+static_cast<long>(n%80);
+    const std::wstring rect=std::to_wstring(x)+L" "+std::to_wstring(y)+L" "+std::to_wstring(x)+L" "+std::to_wstring(y+24);
+    require(p.request(WEASEL_IPC_UPDATE_INPUT_POS_FULL,0,id,&r,rect)==1,"resource soak position");
+  };
+  for(unsigned i=0;i<100;++i){
+    p.request(WEASEL_IPC_FOCUS_IN,0,id);
+    pos(i*10);
+    p.request(WEASEL_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(weasel::KeyEvent(ibus::Shift_L,0)),id,&r);
+    p.request(WEASEL_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(weasel::KeyEvent(ibus::Shift_L,ibus::RELEASE_MASK)),id,&r);
+    for(unsigned j=1;j<10;++j)pos(i*10+j);
+    p.request(WEASEL_IPC_FOCUS_OUT,0,id);
+  }
+  require(p.request(WEASEL_IPC_ECHO,0,id)==id,"resource soak live session");
+  p.request(WEASEL_IPC_END_SESSION,0,id);
+  std::cout<<"PASS: 1000 position requests, 100 focus cycles, 200 Shift callbacks in one service batch\n";
 }
 static void benchmark(){
   TestPipe p;std::wstring r;
@@ -575,6 +601,6 @@ static void stress(bool long_only){
   report(long_only?"synthetic_long_sentence_keys":"synthetic_10000_keydowns",key_samples);
 }
 int wmain(int argc,wchar_t** argv){
-  try {text_tests(); if(argc>1&&std::wstring(argv[1])==L"--ipc")ipc_tests();else if(argc>1&&std::wstring(argv[1])==L"--ipc-off")ipc_tests(false);else if(argc>1&&std::wstring(argv[1])==L"--isolation")isolation_test();else if(argc>1&&std::wstring(argv[1])==L"--learn-mor")mor_upgrade(true);else if(argc>1&&std::wstring(argv[1])==L"--mor-upgrade")mor_upgrade(false);else if(argc>1&&std::wstring(argv[1])==L"--quality")quality();else if(argc>1&&std::wstring(argv[1])==L"--abbreviation-quality")abbreviation_quality();else if(argc>1&&std::wstring(argv[1])==L"--mixed-quality")mixed_quality();else if(argc>1&&std::wstring(argv[1])==L"--wechat-preedit")wechat_preedit();else if(argc>1&&std::wstring(argv[1])==L"--app-memory")app_memory();else if(argc>1&&std::wstring(argv[1])==L"--window-delete")window_delete_regression();else if(argc>1&&std::wstring(argv[1])==L"--benchmark")benchmark();else if(argc>1&&std::wstring(argv[1])==L"--stress")stress(false);else if(argc>1&&std::wstring(argv[1])==L"--long-benchmark")stress(true); return 0;}
+  try {text_tests(); if(argc>1&&std::wstring(argv[1])==L"--ipc")ipc_tests();else if(argc>1&&std::wstring(argv[1])==L"--ipc-off")ipc_tests(false);else if(argc>1&&std::wstring(argv[1])==L"--isolation")isolation_test();else if(argc>1&&std::wstring(argv[1])==L"--learn-mor")mor_upgrade(true);else if(argc>1&&std::wstring(argv[1])==L"--mor-upgrade")mor_upgrade(false);else if(argc>1&&std::wstring(argv[1])==L"--quality")quality();else if(argc>1&&std::wstring(argv[1])==L"--abbreviation-quality")abbreviation_quality();else if(argc>1&&std::wstring(argv[1])==L"--mixed-quality")mixed_quality();else if(argc>1&&std::wstring(argv[1])==L"--wechat-preedit")wechat_preedit();else if(argc>1&&std::wstring(argv[1])==L"--app-memory")app_memory();else if(argc>1&&std::wstring(argv[1])==L"--window-delete")window_delete_regression();else if(argc>1&&std::wstring(argv[1])==L"--resource-soak")resource_soak();else if(argc>1&&std::wstring(argv[1])==L"--benchmark")benchmark();else if(argc>1&&std::wstring(argv[1])==L"--stress")stress(false);else if(argc>1&&std::wstring(argv[1])==L"--long-benchmark")stress(true); return 0;}
   catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}
 }

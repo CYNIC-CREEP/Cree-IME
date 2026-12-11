@@ -2,6 +2,7 @@
 #include <string>
 #include <algorithm>
 #include <map>
+#include <cwchar>
 #include <WeaselUI.h>
 
 using namespace weasel;
