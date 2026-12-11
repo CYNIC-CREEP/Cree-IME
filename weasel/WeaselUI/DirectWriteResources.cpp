@@ -42,8 +42,21 @@ DirectWriteResources::DirectWriteResources(weasel::UIStyle& style,
   /* ID2D1HwndRenderTarget */
   const D2D1_PIXEL_FORMAT format = D2D1::PixelFormat(
       DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED);
+  // Prefer software for the long-lived service; keep host TSF rendering
+  // unchanged. A local environment override allows controlled A/B testing.
+  // No periodic restarts or user configuration changes.
+  static const auto renderType=[](){
+    wchar_t exe[MAX_PATH]={}, mode[16]={};
+    const DWORD n=GetModuleFileNameW(nullptr,exe,MAX_PATH);
+    const wchar_t* name=n && n<MAX_PATH ? wcsrchr(exe,L'\\') : nullptr;
+    const bool server=name && _wcsicmp(name+1,L"CreeIMEServer.exe")==0;
+    const DWORD len=GetEnvironmentVariableW(L"CREE_IME_RENDERER",mode,16);
+    if(len && len<16 && _wcsicmp(mode,L"default")==0)return D2D1_RENDER_TARGET_TYPE_DEFAULT;
+    if(len && len<16 && _wcsicmp(mode,L"software")==0)return D2D1_RENDER_TARGET_TYPE_SOFTWARE;
+    return server ? D2D1_RENDER_TARGET_TYPE_SOFTWARE : D2D1_RENDER_TARGET_TYPE_DEFAULT;
+  }();
   const D2D1_RENDER_TARGET_PROPERTIES properties =
-      D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_DEFAULT, format);
+      D2D1::RenderTargetProperties(renderType, format);
   HR(pD2d1Factory->CreateDCRenderTarget(&properties, &pRenderTarget));
   if (!pRenderTarget) return;
   // Font sizes and layout are already in physical pixels; no second D2D scaling.

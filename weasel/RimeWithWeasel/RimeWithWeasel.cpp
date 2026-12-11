@@ -425,7 +425,7 @@ BOOL RimeWithWeaselHandler::ProcessKeyEvent(KeyEvent keyEvent,
   RimeSessionId session_id = to_session_id(ipc_id);
   if (!session_id) return FALSE;
   auto& state = get_session_status(ipc_id);
-  cree_window_trace::record(cree_window_trace::ServerKeyPath,static_cast<LONG>(state.client_revision),33);
+  cree_window_trace::record(cree_window_trace::ServerKeyPath,static_cast<LONG>(state.client_revision),34);
   if (state.pending_ascii >= 0 && CreeIdle(session_id)) {
     CreeReconcileLanguage(state);
     // Do not consume a new Chinese key in the wrong schema if switching failed.

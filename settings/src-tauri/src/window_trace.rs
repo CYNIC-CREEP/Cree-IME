@@ -57,7 +57,7 @@ mod native_capture {
                 let off=HEADER+i*FIELDS;
                 if self.word(off).load(Ordering::Acquire)!=1{continue}
                 let event=self.word(off+2).load(Ordering::Relaxed);
-                if !(1..=15).contains(&event){continue}
+                if !(1..=17).contains(&event){continue}
                 total+=1;
                 if event==12{tsf+=1}
                 if event==13{server+=1}
@@ -73,7 +73,7 @@ mod native_capture {
                 if self.word(off).load(Ordering::Acquire)!=1{continue}
                 let mut values=[0i32;8];
                 for (j,v) in values.iter_mut().enumerate(){*v=self.word(off+1+j).load(Ordering::Relaxed)}
-                if !(0..30000).contains(&values[0])||!(1..=15).contains(&values[1]){continue}
+                if !(0..30000).contains(&values[0])||!(1..=17).contains(&values[1]){continue}
                 rows.push(values.iter().map(i32::to_string).collect::<Vec<_>>().join(","));
             }
             rows
@@ -210,7 +210,7 @@ pub async fn export_window_trace()->Result<bool,String>{
         let trace=TRACE.lock().map_err(|e|e.to_string())?;
         if trace.status.running||trace.status.samples==0{return Err("请先结束诊断".into())}
         let status=serde_json::to_string(&trace.status).map_err(|e|e.to_string())?;
-        format!("Cree IME V0.33 window trace\n{status}\n[external sampling: approx. 16ms, may miss windows]\nms,window,event,x,y,width,height\n{}\n[native events: source timestamps, bounded 8192 records]\n1=raw_sync 2=raw_async 3=accepted 4=suppressed 5=frame_request 6=visible 7=hidden 8=first_deferred 9=miss 10=host_ui 11=actual_frame 12=tsf_key_path 13=server_key_path 14=phase_duration 15=server_hidden_anchor_staged\nphase_duration: a=phase b=duration_us; 1=echo_ipc 2=key_ipc 3=position_ipc 4=edit_queue_age 5=edit_apply 6=GetTextExt 7=inline_write 8=panel_refresh 9=panel_paint 10=rime_key 11=server_response 12=edit_request. Durations overlap; do not sum them.\nms,event,a,b,c,d,extra,result\nraw/anchor events: a,b,c,d=left,top,right,bottom; extra=clipped or safe-view; result=HRESULT for raw. Frame events: a,b,c,d=x,y,width,height; extra=DPI; result=Win32 success. Host UI extra=1 if Cree owns UI, 0 if host owns UI. Key-path events record only execution, not keys or text. V0.32+ server key-path a=client revision (0 unknown/older), b=server revision (33 for V0.33); reported revision is diagnostic, not an authentication or compatibility gate. No native events means no native capture, not proof of no jitter; V0.27 DLLs use a different mapping.\n{}\n",trace.rows.join("\n"),trace.native_rows.join("\n"))
+        format!("Cree IME V0.34 window trace\n{status}\n[external sampling: approx. 16ms, may miss windows]\nms,window,event,x,y,width,height\n{}\n[native events: source timestamps, bounded 8192 records]\n1=raw_sync 2=raw_async 3=accepted 4=suppressed 5=frame_request 6=visible 7=hidden 8=first_deferred 9=miss 10=host_ui 11=actual_frame 12=tsf_key_path 13=server_key_path 14=phase_duration 15=server_hidden_anchor_staged 16=d2d_text_pass 17=d2d_text_skipped\nphase_duration: a=phase b=duration_us; 1=echo_ipc 2=key_ipc 3=position_ipc 4=edit_queue_age 5=edit_apply 6=GetTextExt 7=inline_write 8=panel_refresh 9=panel_paint 10=rime_key 11=server_response 12=edit_request. Durations overlap; do not sum them.\nms,event,a,b,c,d,extra,result\nraw/anchor events: a,b,c,d=left,top,right,bottom; extra=clipped or safe-view; result=HRESULT for raw. Frame events: a,b,c,d=x,y,width,height; extra=DPI; result=Win32 success. Host UI extra=1 if Cree owns UI, 0 if host owns UI. Key-path events record only execution, not keys or text. V0.32+ server key-path a=client revision (0 unknown/older), b=server revision (34 for V0.34); reported revision is diagnostic, not an authentication or compatibility gate. No native events means no native capture, not proof of no jitter; V0.27 DLLs use a different mapping.\n{}\n",trace.rows.join("\n"),trace.native_rows.join("\n"))
     };
     #[cfg(windows)]{
         let Some(file)=rfd::AsyncFileDialog::new().set_file_name("Cree-IME-window-trace.txt").save_file().await else{return Ok(false)};

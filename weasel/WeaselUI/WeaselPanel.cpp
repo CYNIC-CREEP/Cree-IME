@@ -775,12 +775,8 @@ bool WeaselPanel::_DrawCandidates(CDCHandle& dc, bool back) {
   const std::vector<Text>& candidates(m_ctx.cinfo.candies);
   const std::vector<Text>& comments(m_ctx.cinfo.comments);
   const std::vector<Text>& labels(m_ctx.cinfo.labels);
-  // prevent all text format nullptr
-  if (pDWR->pTextFormat.Get() == nullptr &&
-      pDWR->pLabelTextFormat.Get() == nullptr &&
-      pDWR->pCommentTextFormat.Get() == nullptr) {
-    _InitFontRes(true);
-  }
+  // Font resources belong to Refresh/_InitFontRes, never recreate a
+  // render target inside an active D2D drawing transaction.
   ComPtr<IDWriteTextFormat1> txtFormat = pDWR->pTextFormat;
   ComPtr<IDWriteTextFormat1> labeltxtFormat = pDWR->pLabelTextFormat;
   ComPtr<IDWriteTextFormat1> commenttxtFormat = pDWR->pCommentTextFormat;
@@ -1091,26 +1087,36 @@ void WeaselPanel::DoPaint(CDCHandle dc) {
       drawn |= _DrawCandidates(memDC, true);
     // background and candidates back, hilite back drawing end
 
-    // begin  texts drawing, if pRenderTarget failed, force to reinit
-    // directwrite resources
-    if (FAILED(pDWR->pRenderTarget->BindDC(memDC, &rcw))) {
-      // Retry on the next full layout, never commit a partially drawn frame.
-      renderOk=false;
+    // Status icons and backgrounds are GDI/GDI+ only. An empty D2D
+    // BindDC/BeginDraw/EndDraw sequence can retain driver allocations
+    // (upstream issue #1940). Do not clear the already-painted GDI background.
+    const bool auxText=!m_ctx.aux.str.empty() && pDWR->pPreeditTextFormat.Get()!=nullptr;
+    const bool preeditText=!m_layout->IsInlinePreedit() && !m_ctx.preedit.str.empty() &&
+                           pDWR->pPreeditTextFormat.Get()!=nullptr;
+    const bool candidateText=m_candidateCount &&
+        (pDWR->pTextFormat.Get()!=nullptr || pDWR->pLabelTextFormat.Get()!=nullptr ||
+         pDWR->pCommentTextFormat.Get()!=nullptr);
+    if (CreeNeedsD2DText(auxText,preeditText,candidateText)) {
+      if (!pDWR->pRenderTarget || FAILED(pDWR->pRenderTarget->BindDC(memDC, &rcw))) {
+        renderOk=false;
+      } else {
+        // Hold this exact target through EndDraw; no resource recreation
+        // inside the drawing helpers.
+        auto target=pDWR->pRenderTarget;
+        target->BeginDraw();
+        cree_window_trace::record(cree_window_trace::D2DTextPass);
+        struct EndTextDraw {
+          ID2D1DCRenderTarget* target;
+          bool& ok;
+          ~EndTextDraw(){if(FAILED(target->EndDraw()))ok=false;}
+        } end{target.Get(),renderOk};
+        if (auxText) drawn |= _DrawPreedit(m_ctx.aux, memDC, auxrc);
+        if (preeditText) drawn |= _DrawPreedit(m_ctx.preedit, memDC, preeditrc);
+        if (candidateText) drawn |= _DrawCandidates(memDC);
+      }
+    } else {
+      cree_window_trace::record(cree_window_trace::D2DTextSkipped);
     }
-    if (renderOk) {
-    pDWR->pRenderTarget->BeginDraw();
-    // draw auxiliary string
-    if (!m_ctx.aux.str.empty())
-      drawn |= _DrawPreedit(m_ctx.aux, memDC, auxrc);
-    // draw preedit string
-    if (!m_layout->IsInlinePreedit() && !m_ctx.preedit.str.empty())
-      drawn |= _DrawPreedit(m_ctx.preedit, memDC, preeditrc);
-    // draw candidates string
-    if (m_candidateCount)
-      drawn |= _DrawCandidates(memDC);
-    if (FAILED(pDWR->pRenderTarget->EndDraw())) renderOk=false;
-    }
-    // end texts drawing
 
     // status icon (I guess Metro IME stole my idea :)
     if (m_layout->ShouldDisplayStatusIcon()) {

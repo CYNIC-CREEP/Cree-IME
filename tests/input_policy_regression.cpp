@@ -5,6 +5,7 @@
 #include <cassert>
 #include <iostream>
 int main(){
+ for(unsigned mask=0;mask<8;++mask)assert(CreeNeedsD2DText(mask&1,mask&2,mask&4)==(mask!=0));
  CreeKeySessionLease keyLease;assert(!keyLease.fresh(0));keyLease.confirm(100);assert(keyLease.fresh(100));assert(keyLease.fresh(219));assert(!keyLease.fresh(220));assert(!keyLease.fresh(99));keyLease.reset();assert(!keyLease.fresh(101));
  unsigned echoes=0;for(std::uint64_t ms=0;ms<10000;ms+=10){if(!keyLease.fresh(ms)){++echoes;keyLease.confirm(ms);}}assert(echoes==84);
  CreeRightShiftTap tap;

@@ -1,5 +1,7 @@
 #pragma once
 #include <cstdint>
+// Icon/background-only GDI frames must not start an empty D2D transaction.
+constexpr bool CreeNeedsD2DText(bool aux,bool externalPreedit,bool candidates){return aux||externalPreedit||candidates;}
 // Bounded pre-key validation lease, never replay an ambiguous key.
 struct CreeKeySessionLease {
   bool valid=false;

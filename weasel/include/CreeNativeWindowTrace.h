@@ -9,7 +9,7 @@ constexpr LONG magic=0x43525728, capacity=8192, fields=9, header=4;
 constexpr DWORD bytes=(header+capacity*fields)*sizeof(LONG);
 enum Event:LONG {RawSync=1,RawAsync=2,Accepted=3,Suppressed=4,Frame=5,
                  Visible=6,Hidden=7,FirstDeferred=8,Miss=9,HostUI=10,ActualFrame=11,
-                 TsfKeyPath=12,ServerKeyPath=13,PhaseDuration=14,ServerPositionStaged=15};
+                 TsfKeyPath=12,ServerKeyPath=13,PhaseDuration=14,ServerPositionStaged=15,D2DTextPass=16,D2DTextSkipped=17};
 // PhaseDuration: a=phase, b=elapsed microseconds. No keys or text.
 enum Phase:LONG {EchoRoundtrip=1,KeyRoundtrip=2,PositionRoundtrip=3,EditQueue=4,EditApply=5,HostTextExtent=6,HostInlineWrite=7,PanelRefresh=8,PanelPaint=9,EngineKey=10,ServerResponse=11,EditRequest=12};
 inline LONG load(volatile LONG* p){return InterlockedCompareExchange(p,0,0);}
@@ -46,7 +46,10 @@ inline bool record(Event event,LONG a=0,LONG b=0,LONG c=0,LONG d=0,LONG extra=0,
     UnmapViewOfFile(const_cast<LONG*>(v));
   }
   CloseHandle(map);
-  throttled=false;
+  // An inactive, full or inaccessible capture must not cause a kernel mapping
+  // attempt on every subsequent key. Active captures keep their original fidelity.
+  throttled=!recorded;
+  if(throttled)lastMiss=now;
   return recorded;
 }
 using TraceClock=std::chrono::steady_clock;
