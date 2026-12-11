@@ -8,7 +8,7 @@ $log = Join-Path $root 'smoke-diagnostics'
 New-Item -ItemType Directory -Force $log | Out-Null
 $dir = Join-Path $env:ProgramFiles $(if($Location -eq 'custom'){'Cree IME 自定义测试'}else{'Cree IME'})
 $data = Join-Path $env:APPDATA 'CreeIME'
-$installer = Join-Path $root 'smoke-input/Cree-IME-V0.33-Setup.exe'
+$installer = Join-Path $root 'smoke-input/Cree-IME-V0.34-Setup.exe'
 $clsid = '{E2390AC5-899F-4F8C-9D15-B3F780B6A127}'
 $profile = '{A9F405E1-6325-4B2D-87AF-BA2981D4E730}'
 $originalClsid = '{A3F4CDED-B1E9-41EE-9CA6-7B4D0DE6CB0A}'
@@ -86,7 +86,7 @@ try {
   $installArgs=if($Location -eq 'custom'){@('/S',"/D=$dir")}else{@('/S')}
   try { Invoke-Checked $installer $installArgs 420 } catch { Write-InstallFailure; throw }
   Assert-True ((Get-ItemProperty -LiteralPath $uninstallKey).InstallLocation -eq $dir) 'Actual registered install location'
-  Assert-True ((Get-ItemProperty -LiteralPath $uninstallKey).DisplayVersion -eq 'V0.33') 'Actual installed version'
+  Assert-True ((Get-ItemProperty -LiteralPath $uninstallKey).DisplayVersion -eq 'V0.34') 'Actual installed version'
   Invoke-Checked (Join-Path $dir 'CreeIMEServer.exe') @('/ready') 60
   Assert-True (@(Get-Process -Name CreeIMEServer -ErrorAction SilentlyContinue).Count -eq 1) 'Installer leaves exactly one ready service'
   Assert-True (Test-Path -LiteralPath $uninstallKey) 'Cree uninstall entry'
@@ -150,6 +150,17 @@ public static class CreeDeployWindow {
   & (Join-Path $env:RUNNER_TEMP 'cree-native-regression.exe') --window-delete | Tee-Object -FilePath (Join-Path $log 'actual-window-delete.txt')
   if($LASTEXITCODE -ne 0){throw 'Actual candidate HWND input/delete stability failed'}
   Invoke-Checked (Join-Path $env:RUNNER_TEMP 'cree-native-regression.exe') @('--ipc') 120
+  # Warm up, then sample repeated real service focus/position/notification work.
+  # This is a short synthetic resource regression, not a 24h end-to-end test.
+  $resourceSamples=@()
+  for($batch=0;$batch -lt 4;$batch++){
+    Invoke-Checked (Join-Path $env:RUNNER_TEMP 'cree-native-regression.exe') @('--resource-soak') 180
+    Start-Sleep -Milliseconds 1500
+    $server.Refresh()
+    $resourceSamples+= [ordered]@{batch=$batch;handles=$server.HandleCount;threads=$server.Threads.Count;private_bytes=$server.PrivateMemorySize64;working_set=$server.WorkingSet64}
+  }
+  $resourceSamples | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $log 'server-resource-soak.json')
+  Assert-True (($resourceSamples[3].handles-$resourceSamples[0].handles) -le 128) 'Post-warmup service handle growth stays bounded in synthetic soak'
   $server.Refresh()
   $beforePerf=[ordered]@{cpu_ms=$server.TotalProcessorTime.TotalMilliseconds;working_set=$server.WorkingSet64;private_bytes=$server.PrivateMemorySize64;handles=$server.HandleCount;threads=$server.Threads.Count}
   & (Join-Path $env:RUNNER_TEMP 'cree-native-regression.exe') --long-benchmark | Tee-Object -FilePath (Join-Path $log 'long-model-off.txt')
