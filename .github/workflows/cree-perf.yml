@@ -1,4 +1,4 @@
-name: Cree isolated performance baseline
+name: Cree installed TSF baseline
 on:
   push:
     branches: [draft/v0.35-perf]
@@ -26,12 +26,13 @@ jobs:
           if ((Get-FileHash $exe).Hash -ne '97714DDDB333017DAAC519B92C3E5D06D5C2665889F3FC3666155B952E16471A') { throw 'Invalid baseline' }
           $p = Start-Process $exe -ArgumentList /S -WindowStyle Hidden -PassThru
           if (!$p.WaitForExit(420000) -or $p.ExitCode) { throw 'Baseline install failed' }
-          python -m pip install psutil
-          if ($LASTEXITCODE) { throw 'psutil unavailable' }
-          python tests/pipe_soak.py --baseline
-      - uses: actions/upload-artifact@v6
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Compile independent RichEdit and COM probe
+        run: cl.exe /nologo /utf-8 /EHsc /std:c++17 /MT /Fetsf_host.exe tests\tsf_host.cpp
+      - name: Check class factory lifetime
+        run: .\tsf_host.exe --baseline
+      - name: Exercise installed TSF in two RichEdit controls
+        run: .\tsf_host.exe --cree
+      - name: Compare Microsoft Pinyin on the same desktop
         if: always()
-        with:
-          name: installed-v034-baseline
-          path: soak.jsonl
-          if-no-files-found: error
+        run: .\tsf_host.exe --pinyin
