@@ -9,6 +9,8 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <fstream>
+#include <functional>
 #include <string>
 #include <vector>
 #pragma comment(lib, "ole32")
@@ -64,7 +66,65 @@ static void stats(const char* name,std::vector<long long> v) {
   std::printf("%s us n=%zu p50=%lld p95=%lld p99=%lld max=%lld >50ms=%d >100ms=%d >200ms=%d\n",
     name,v.size(),pct(50),pct(95),pct(99),v.back(),over(50),over(100),over(200));
 }
-static int host(bool microsoft) {
+// Deliberate stalls and one service shutdown are confined to a disposable
+// test account. No external keyboard injection, only this thread's TSF manager.
+template<class I>
+class TestCom : public I {
+  LONG refs=1;
+protected:
+  virtual ~TestCom()=default;
+public:
+  STDMETHODIMP QueryInterface(REFIID riid,void** out) override {
+    if(!out)return E_POINTER;
+    *out=nullptr;
+    if(riid!=IID_IUnknown && riid!=__uuidof(I))return E_NOINTERFACE;
+    *out=static_cast<I*>(this);
+    AddRef();
+    return S_OK;
+  }
+  ULONG STDMETHODCALLTYPE AddRef() override {return ++refs;}
+  ULONG STDMETHODCALLTYPE Release() override {
+    const ULONG left=--refs;
+    if(!left)delete this;
+    return left;
+  }
+};
+
+class ReadLock : public TestCom<ITfEditSession> {
+  std::function<void()> action;
+public:
+  bool ran=false;
+  explicit ReadLock(std::function<void()> fn):action(std::move(fn)){}
+  STDMETHODIMP DoEditSession(TfEditCookie) override {
+    ran=true;
+    action();
+    Sleep(75); // Test-only host read lock. Never runs in the shipping DLL.
+    return S_OK;
+  }
+};
+class UIReceiver : public TestCom<ITfUIElementSink> {
+public:
+  int begun=0,ended=0,updates=0;
+  STDMETHODIMP BeginUIElement(DWORD,BOOL* show) override {
+    if(!show)return E_POINTER;
+    *show=FALSE;
+    ++begun;
+    return S_OK;
+  }
+  STDMETHODIMP EndUIElement(DWORD) override {++ended;return S_OK;}
+  STDMETHODIMP UpdateUIElement(DWORD) override {++updates;return S_OK;}
+};
+
+static void signal_reconnect(){
+  std::ofstream("paused.flag") << "idle";
+  const auto t=Clock::now();
+  while(GetFileAttributesW(L"ready.flag")==INVALID_FILE_ATTRIBUTES) {
+    check(Clock::now()-t<std::chrono::seconds(90),"restart handshake");
+    pump(20);
+  }
+}
+static int host(const std::wstring& mode) {
+  bool microsoft=mode==L"--pinyin";
   GUID cls=microsoft?guid(L"{81D4E9C9-1D3B-41BC-9E6C-4B40BF79E35E}"):cree;
   GUID profile=guid(microsoft?L"{FA550B04-5AD7-411F-A5AC-CA038EC515D7}":
                                L"{A9F405E1-6325-4B2D-87AF-BA2981D4E730}");
@@ -138,6 +198,14 @@ static int host(bool microsoft) {
     std::printf("UNAVAILABLE wrong foreground TIP %08lx\n",current.Data1);
     return 2;
   }
+  ComPtr<UIReceiver> receiver;
+  ComPtr<ITfSource> source;
+  DWORD cookie=TF_INVALID_COOKIE;
+  if(mode==L"--host-ui"){
+    receiver.Attach(new UIReceiver);
+    check(SUCCEEDED(manager.As(&source)) && SUCCEEDED(source->AdviseSink(IID_ITfUIElementSink,
+      static_cast<ITfUIElementSink*>(receiver.Get()),&cookie)),"advise UI sink");
+  }
   std::wstring expected[2];
   std::vector<long long> latency,commit;
   auto text=[&](int n){
@@ -146,6 +214,7 @@ static int host(bool microsoft) {
     return std::wstring(data);
   };
   for (int i=0;i<40;++i) {
+    if(i==20 && mode==L"--reconnect")signal_reconnect();
     int target=i%2;
     HWND box=edits[target];
     SetFocus(box);
@@ -176,7 +245,9 @@ static int host(bool microsoft) {
     const std::wstring sequence=i%4<2 ? L"NIHAO " : L"NIHX\bAO ";
     Clock::time_point last;
     unsigned index=0;
-    for (WPARAM vk : sequence) {
+    const bool hold=mode==L"--lock" && i%5==4;
+    auto send=[&]{
+     for (WPARAM vk : sequence) {
       ++index;
       check(GetFocus()==box,"unexpected focus change");
       LPARAM down=1|(MapVirtualKeyW(static_cast<UINT>(vk),MAPVK_VK_TO_VSC)<<16);
@@ -194,8 +265,18 @@ static int host(bool microsoft) {
       if (keys->TestKeyUp(vk,up,&eat)==S_OK && eat)
         check(keys->KeyUp(vk,up,&eat)==S_OK,"TSF key up");
       if (i>=4) latency.push_back(std::chrono::duration_cast<std::chrono::microseconds>(Clock::now()-last).count());
-      if (vk!=VK_SPACE) pump(i%2 ? 0 : 8);
-    }
+      if (!hold && vk!=VK_SPACE) pump(i%2 ? 0 : 8);
+     }
+    };
+    if (hold){
+      ComPtr<ReadLock> session;
+      session.Attach(new ReadLock(send));
+      HRESULT result=E_FAIL;
+      HRESULT requested=top->RequestEditSession(client,session.Get(),TF_ES_SYNC|TF_ES_READ,&result);
+      std::printf("read-lock request=%08lx result=%08lx ran=%d\n",requested,result,session->ran);
+      check(requested==S_OK && result==S_OK && session->ran,"read lock");
+      pump(10);
+    } else send();
     expected[target]+=L"\u4f60\u597d";
     while(text(target)!=expected[target] && Clock::now()-last<std::chrono::seconds(2)) pump(1);
     check(text(target)==expected[target] && text(1-target)==expected[1-target],"commit order or focus isolation");
@@ -203,6 +284,41 @@ static int host(bool microsoft) {
   }
   stats("key-pair",latency);
   stats("space-to-observed-text",commit);
+  pump(100);
+  if(receiver) {
+    std::printf("UI begun=%d updates=%d ended=%d\n",receiver->begun,receiver->updates,receiver->ended);
+    check(receiver->begun>0 && receiver->begun==receiver->ended && receiver->updates>0,"balanced host UI");
+    check(SUCCEEDED(source->UnadviseSink(cookie)),"unadvise UI sink");
+  }
+  HANDLE h=OpenFileMappingW(FILE_MAP_READ,FALSE,
+      (std::wstring(L"Local\\CreeIME.Perf.v035.")+std::to_wstring(GetCurrentProcessId())).c_str());
+  if(!microsoft){
+    check(h!=nullptr,"new TSF statistics");
+    auto data=static_cast<const LONG64*>(MapViewOfFile(h,FILE_MAP_READ,0,0,704*8));
+    check(data && data[0]==35,"TSF revision");
+    std::printf("reconnects=%lld pending=%lld peak=%lld merged=%lld abandoned=%lld rejected=%lld commits=%lld frames=%lld queue_max_us=%lld latest_max_us=%lld\n",
+       data[13],data[14],data[15],data[16],data[17],data[18],data[19],data[20],data[162],data[482]);
+    check(data[14]==0 && !data[17] && !data[18] && data[19]==40,"write session balance");
+    if (mode==L"--lock")check(data[162]>=75000,"observed deferred queue");
+    if (mode==L"--reconnect")check(data[13]>=2,"observed TSF reconnection");
+    std::printf("begin=%lld end=%lld text=%lld targets=%lld released=%lld lost=%lld failed=%lld software=%lld default=%lld\n",
+        data[22],data[23],data[24],data[25],data[32],data[26],data[21],data[33],data[34]);
+    if (mode==L"--cree"){
+      check(data[22]>0 && data[22]==data[23] && data[24]>0 && data[20]>0 && data[21]==0,"actual rendered text and successful publication");
+      wchar_t renderer[32]{};
+      GetEnvironmentVariableW(L"CREE_IME_RENDERER",renderer,32);
+      if (std::wstring(renderer)==L"software")check(data[33]>0 && !data[34],"software target");
+      if (std::wstring(renderer)==L"default")check(data[34]>0 && !data[33],"default target");
+    }
+    for(int phase:{4,5,6,7,8,9,12,18,19,20,21,22,23,24,27,30,31}){
+      auto v=data+64+20*phase;
+      std::printf("phase=%d",phase);
+      for(int k=0;k<20;++k)std::printf(",%lld",v[k]);
+      std::puts("");
+    }
+    UnmapViewOfFile(data);
+  }
+  if (h)CloseHandle(h);
   DestroyWindow(root);
   manager->Deactivate();
   return 0;
@@ -215,7 +331,8 @@ int wmain(int argc,wchar_t** argv) {
   check(SUCCEEDED(CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED)),"STA");
   int result=0;
   if (mode==L"--factory" || mode==L"--baseline") factory(mode==L"--baseline");
-  else if (mode==L"--cree" || mode==L"--pinyin") result=host(mode==L"--pinyin");
+  else if (mode==L"--cree" || mode==L"--pinyin" || mode==L"--lock" ||
+           mode==L"--host-ui" || mode==L"--reconnect") result=host(mode);
   else result=3;
   CoUninitialize();
   return result;
