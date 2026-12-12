@@ -199,7 +199,7 @@ class Contracts(unittest.TestCase):
  def test_upgrade_gates(self):
     w=read(".github/workflows/cree-windows.yml")
     s=read("scripts/ci-upgrade-smoke.ps1")
-    self.assertIn("needs: [install, upgrade, coexistence, installer-ui]",w)
+    self.assertIn("needs: [install, upgrade, coexistence, installer-ui, performance]",w)
     self.assertIn("scenario: [fresh, upgrade]",w)
     self.assertIn("full_history:",w)
     import json,re

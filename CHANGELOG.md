@@ -1,3 +1,7 @@
+## V0.35 Beta
+
+服务按连接回收异常断开留下的 Rime 会话，退出前等待管道线程结束。修复 TSF 候选列表、语言栏、输入状态通知引用泄漏。新增进程内固定大小统计和隔离的安装后压力回归。保留 V0.34 的软件渲染选择和候选窗定位路径。
+
 ## V0.34 Beta — long-running service graphics resources
 
 User reports marked improvement after restarting the service. V0.33 still unconditionally entered D2D drawing transactions on GDI-only status frames, matching the reproduction described in upstream issue rime/weasel#1940. This is a strong candidate, not proof of the user's root cause. V0.34 skips D2D BindDC/BeginDraw/EndDraw for no text work; holds the same render target until EndDraw; avoids reinitializing resources inside candidate drawing; uses software D2D by default only in CreeIMEServer.exe (host TSF unchanged). Local process environment CREE_IME_RENDERER=default or software provides A/B comparison, no automatic restarts. Native diagnostic adds text pass/skip events and throttles inactive/full mapping probes. CI samples four batches of actual installed service focus/position/Shift requests, checks handle growth <=128 after warmup, records private memory, working set and thread count. Portable tests check the draw predicate. No claim of 24h soak, driver-specific reproduction or user-visible latency measurement; COM and orphaned IPC session lifetime changes are intentionally deferred to separate validated patches. V0.32/V0.33 upgrade tests retained. No candidate placement or dictionary changes.

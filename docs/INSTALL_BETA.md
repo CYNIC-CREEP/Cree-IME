@@ -1,3 +1,7 @@
+## V0.35 Beta
+
+仅使用完整验收后的 Cree IME V0.35 包。先核对 SHA256，Beta 默认未签名。保存工作后退出使用旧组件的应用，原位升级并在设置的关于页检查加载组件。仍有旧 DLL 时先保存数据，再自行重新登录或重启系统。不要清空用户目录。若出现追字，先标记卡顿并保留采样，再在需要时手动重启服务并标记重启后状态。
+
 ## V0.34 Beta — long-running service graphics resources
 
 User reports marked improvement after restarting the service. V0.33 still unconditionally entered D2D drawing transactions on GDI-only status frames, matching the reproduction described in upstream issue rime/weasel#1940. This is a strong candidate, not proof of the user's root cause. V0.34 skips D2D BindDC/BeginDraw/EndDraw for no text work; holds the same render target until EndDraw; avoids reinitializing resources inside candidate drawing; uses software D2D by default only in CreeIMEServer.exe (host TSF unchanged). Local process environment CREE_IME_RENDERER=default or software provides A/B comparison, no automatic restarts. Native diagnostic adds text pass/skip events and throttles inactive/full mapping probes. CI samples four batches of actual installed service focus/position/Shift requests, checks handle growth <=128 after warmup, records private memory, working set and thread count. Portable tests check the draw predicate. No claim of 24h soak, driver-specific reproduction or user-visible latency measurement; COM and orphaned IPC session lifetime changes are intentionally deferred to separate validated patches. V0.32/V0.33 upgrade tests retained. No candidate placement or dictionary changes.

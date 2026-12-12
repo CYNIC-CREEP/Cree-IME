@@ -405,8 +405,59 @@ jobs:
           path: smoke-diagnostics/
           if-no-files-found: warn
           retention-days: 7
+  performance:
+    needs: native
+    runs-on: windows-2022
+    timeout-minutes: 65
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [sessions, endurance]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: cree-v035-beta-staging-${{ github.sha }}
+          path: smoke-input
+      - name: Install candidate on disposable Windows VM
+        shell: pwsh
+        run: |
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or (Test-Path "$env:APPDATA/CreeIME")) { throw 'Requires disposable runner' }
+          $p = Start-Process 'smoke-input/Cree-IME-V0.35-Setup.exe' -ArgumentList /S -WindowStyle Hidden -PassThru
+          if (!$p.WaitForExit(420000) -or $p.ExitCode) { throw 'Performance install failed' }
+          python -m pip install psutil
+          if ($LASTEXITCODE) { throw 'psutil unavailable' }
+      - name: Check counters and installed TSF factory balance
+        if: matrix.scenario == 'sessions'
+        shell: pwsh
+        env:
+          CREE_DISPOSABLE_TSF_TEST: '1'
+        run: |
+          $vs=& "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -property installationPath
+          Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+          Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments "-arch=x64 -host_arch=x64"
+          cl.exe /nologo /utf-8 /O2 /EHsc /std:c++17 /Iweasel\include tests\perf_counters.cpp
+          if ($LASTEXITCODE) { throw 'Counter compilation failed' }
+          .\perf_counters.exe
+          if ($LASTEXITCODE) { throw 'Counter accounting failed' }
+          cl.exe /nologo /utf-8 /EHsc /std:c++17 /MT tests\tsf_host.cpp
+          if ($LASTEXITCODE) { throw 'Host compilation failed' }
+          .\tsf_host.exe --factory
+          if ($LASTEXITCODE) { throw 'TSF lifetime failed' }
+      - name: Run installed service workload
+        run: python tests/pipe_soak.py --${{ matrix.scenario }}
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: cree-v035-${{ matrix.scenario }}
+          path: |
+            soak.jsonl
+            tsf_host.exe
+          if-no-files-found: error
   delivery:
-    needs: [install, upgrade, coexistence, installer-ui]
+    needs: [install, upgrade, coexistence, installer-ui, performance]
     runs-on: windows-2022
     timeout-minutes: 10
     steps:

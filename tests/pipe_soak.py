@@ -92,9 +92,94 @@ def sample(p, sid, loops):
     return dict(key_us=distribution(keys), shift_pair_us=distribution(shift))
 
 
+def counters(proc):
+    kernel.OpenFileMappingW.restype = c.c_void_p
+    kernel.MapViewOfFile.restype = c.c_void_p
+    handle = c.c_void_p(kernel.OpenFileMappingW(4, False, rf"Local\CreeIME.Perf.v035.{proc.pid}"))
+    require(handle.value, "missing native statistics")
+    try:
+        view = c.c_void_p(kernel.MapViewOfFile(handle, 4, 0, 0, 0))
+        require(view.value, "cannot read native statistics")
+        try:
+            values = (c.c_int64*704).from_address(view.value)[:]
+        finally:
+            kernel.UnmapViewOfFile(view)
+    finally:
+        kernel.CloseHandle(handle)
+    require(values[0] == 35, "wrong service revision")
+    return dict(connections=values[1], workers=values[3], sessions=values[5],
+                created=values[7], removed=values[8], recovered=values[10],
+                destroyed=values[37], missing=values[38],
+                lock_wait=values[304:324], lock_hold=values[324:344],
+                engine=values[264:284], respond=values[284:304])
+
+
+def boundary_cases(proc):
+    with Pipe() as survivor:
+        sid = survivor.start()
+        with Pipe() as foreign:
+            foreign.request(END, sid)
+            require(survivor.request(ECHO, sid) == sid, "foreign END")
+            a, b = foreign.start(), foreign.start()
+            foreign.request(END, a)
+            foreign.request(END, a)
+            require(foreign.request(ECHO, b) == b, "duplicate END")
+        with Pipe() as lost:
+            lost.send(START, body=HELLO)  # disconnect before receiving reply
+        time.sleep(1)
+        require(survivor.request(ECHO, b) == 0, "second session leaked")
+        require(counters(proc)["sessions"] == 1, "unread START leaked")
+        with Pipe() as maintenance:
+            maintenance.request(9)
+            maintenance.request(10)
+            new = maintenance.start()
+            survivor.request(END, sid)
+            maintenance.request(10)
+            require(maintenance.request(ECHO, new) == new, "stale END after maintenance")
+            maintenance.request(END, new)
+    time.sleep(1)
+    require(counters(proc)["sessions"] == 0, "bad final session count")
+    # Stop under pending reads and an unread reply. No restart.
+    with Pipe() as idle, Pipe() as unread, Pipe() as closer:
+        unread.send(START, body=HELLO)
+        time.sleep(.25)
+        closer.send(5)
+        require(proc.wait(timeout=15) == 0,
+                "service shutdown")
+
+
+def endurance(proc):
+    """10,000 exact Chinese commits, each with six down/up pairs."""
+    start = time.monotonic()
+    with Pipe() as live:
+        sid = live.start()
+        for batch in range(20):
+            down, up = [], []
+            for _ in range(500):
+                for k in b"nihao ":
+                    for release in (False, True):
+                        before = time.perf_counter_ns()
+                        live.request(KEY, sid, k | (0x40000000 if release else 0))
+                        (up if release else down).append((time.perf_counter_ns()-before)//1000)
+                        commits = [line for line in live.body.splitlines() if line.startswith("commit=")]
+                        require(commits == (["commit=你好"] if k == 32 and not release else []),
+                                "unexpected, missing or repeated commit")
+            row = dict(batch=batch+1, sha=os.environ["GITHUB_SHA"], system=platform.platform(),
+                       model="clean-default", host="synthetic IPC", keys=(batch+1)*6000,
+                       elapsed=round(time.monotonic()-start, 3), down_us=distribution(down),
+                       up_us=distribution(up), handles=proc.num_handles(), threads=proc.num_threads(),
+                       private=proc.memory_info().private, native=counters(proc))
+            print(json.dumps(row), flush=True)
+            with Path("soak.jsonl").open("a", encoding="utf8") as output:
+                print(json.dumps(row), file=output)
+        live.request(END, sid)
+
+
 def run(baseline):
     import psutil
     proc, = [p for p in psutil.process_iter(["name"]) if p.info["name"] == "CreeIMEServer.exe"]
+    if "--endurance" in sys.argv:
+        return endurance(proc)
     started = time.monotonic()
     info = dict(system=platform.platform(), model="clean-default", host="synthetic IPC",
                 sha="c2f01fcc15a5539a45839630a59a0191d03c0267" if baseline else os.environ["GITHUB_SHA"])
@@ -119,11 +204,28 @@ def run(baseline):
                           **sample(live, sid, 100), handles=proc.num_handles(),
                           threads=proc.num_threads(), private=proc.memory_info().private,
                           elapsed=round(time.monotonic()-started, 3))
+            if not baseline:
+                report["native"] = metrics = counters(proc)
+                require((metrics["sessions"], metrics["connections"], metrics["workers"]) == (1, 1, 1),
+                        "did not return to survivor only")
+                require(metrics["created"]-metrics["removed"] == 1 and not metrics["missing"],
+                        "Rime lifetime mismatch")
+                if mode == "warm":
+                    warm = report
+                else:
+                    require(report["handles"] <= warm["handles"]+16, "handle growth")
+                    require(report["threads"] <= warm["threads"]+4, "thread growth")
+                    require(report["private"] <= warm["private"]+32*1024**2, "private memory growth")
             print(json.dumps(report), flush=True)
             with Path("soak.jsonl").open("a", encoding="utf8") as output:
                 print(json.dumps(report), file=output)
             require(baseline or not still_live, "orphaned session")
+        if not baseline:
+            require(metrics["recovered"]-warm["native"]["recovered"] == n*4, "incorrect EOF count")
+            require(metrics["destroyed"]-warm["native"]["destroyed"] == n*8, "engine destroy mismatch")
         live.request(END, sid)
+    if not baseline:
+        boundary_cases(proc)
 
 
 if __name__ == "__main__":

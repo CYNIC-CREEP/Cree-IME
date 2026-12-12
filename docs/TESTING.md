@@ -1,3 +1,7 @@
+## V0.35 Beta
+
+tests/pipe_soak.py 在专用 Windows runner 测量预热、正常结束及分批异常关闭，保留一条连接检查隔离。--endurance 校验 10,000 次真实引擎提交。tests/tsf_host.cpp 的 --factory 检查卸载条件，--cree 和 --pinyin 需另行核实前台 TSF 服务和两个 RichEdit 文档的内容。三类结果分开报告。
+
 ## V0.16 Beta（候选，待完整 Windows CI）
 
 基线：V0.15 b56a9b0，四阶段成功构建 47509218585，独立分支 v0.16-beta。针对用户实际反馈，保留 V0.15 输入、学习、词库、配置及外观功能。
