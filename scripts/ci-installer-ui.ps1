@@ -171,6 +171,19 @@ public static class CreeWindow {
      Console.WriteLine("Wizard logo: "+w+"x"+height+", white corners, blue pixels="+blue);
    }
  }
+ // NSIS can expose the finish caption and enabled button before painting
+ // children. A title bar alone previously satisfied the whole-window check.
+ public static bool HasClientArtwork(string path){
+   using(var bmp=new Bitmap(path)){
+     var colors=new HashSet<int>();
+     for(int y=bmp.Height/4;y<3*bmp.Height/4;y+=4)
+       for(int x=bmp.Width/8;x<7*bmp.Width/8;x+=4){
+         colors.Add(bmp.GetPixel(x,y).ToArgb());
+         if(colors.Count>=8)return true;
+       }
+     return false;
+   }
+ }
  public static void Capture(IntPtr h,string path){
    RECT r;if(!GetWindowRect(h,out r)||r.R-r.L<120||r.B-r.T<80)throw new Exception("Invalid window rectangle");
    using(var bmp=new Bitmap(r.R-r.L,r.B-r.T)){
@@ -290,6 +303,20 @@ function FindPage([string]$pattern,[int]$seconds=60,[ValidateSet('wizard','confi
 function SavePage([IntPtr]$h,[string]$name){
   $file=Join-Path $out ($name+'.png')
   [CreeWindow]::Capture($h,$file)
+  if($name -match '-finish$'){
+    $deadline=[DateTime]::UtcNow.AddSeconds(5)
+    $attempt=0
+    while(![CreeWindow]::HasClientArtwork($file)){
+      if([DateTime]::UtcNow -ge $deadline){throw 'Installer finish client area remained blank'}
+      $attempt++
+      Copy-Item -LiteralPath $file -Destination (Join-Path $out "$name-unpainted-$attempt.png")
+      Start-Sleep -Milliseconds 150
+      if(![CreeWindow]::CanClick($h,1) -or [CreeWindow]::Contents($h) -notmatch 'Cree IME 已就绪'){
+        throw 'Finish page changed before painting'
+      }
+      [CreeWindow]::Capture($h,$file)
+    }
+  }
   if($name -match '-(welcome|finish)$'){[CreeWindow]::AssertSquareLogo($h,$file);Write-Host 'PASS: actual square brand bitmap control and loaded image'}
   elseif($name -match '-(license|directory|progress-.+)$'){[CreeWindow]::AssertHeaderLogo($h,$file);Write-Host 'PASS: actual header logo pixel bounds'}
   $script:meta += [pscustomobject]@{page=$name;dpi=[CreeWindow]::GetDpiForWindow($h);text=[CreeWindow]::Contents($h);sha256=(Get-FileHash -LiteralPath $file).Hash}
