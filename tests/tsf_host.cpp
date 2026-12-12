@@ -4,6 +4,7 @@
 #define NOMINMAX
 #include <windows.h>
 #include <msctf.h>
+#include <richedit.h>
 #include <wrl/client.h>
 #include <algorithm>
 #include <chrono>
@@ -11,6 +12,7 @@
 #include <string>
 #include <vector>
 #pragma comment(lib, "ole32")
+#pragma comment(lib, "oleaut32")
 #pragma comment(lib, "user32")
 #pragma comment(lib, "uuid")
 using Microsoft::WRL::ComPtr;
@@ -99,10 +101,17 @@ static int host(bool microsoft) {
     edits[i]=CreateWindowW(L"RICHEDIT50W",L"",WS_VISIBLE|WS_CHILD|WS_BORDER|ES_MULTILINE,
         8,8+90*i,550,80,root,nullptr,GetModuleHandle(nullptr),nullptr);
     check(edits[i]!=nullptr,"RichEdit control");
+    SendMessageW(edits[i],EM_SETEDITSTYLE,SES_USECTF,SES_USECTF);
+    const auto opts=SendMessageW(edits[i],EM_GETLANGOPTIONS,0,0);
+    SendMessageW(edits[i],EM_SETLANGOPTIONS,0,opts & ~IMF_AUTOKEYBOARD);
+    std::printf("ctf style=%d\n",!!(SendMessageW(edits[i],EM_GETEDITSTYLE,0,0)&SES_USECTF));
   }
   SetForegroundWindow(root);
   SetFocus(edits[0]);
   pump(200);
+  hr=languages->ActivateLanguageProfile(cls,0x804,profile);
+  std::printf("language profile hr=%08lx\n",hr);
+  pump(400);
   ComPtr<ITfCompartmentMgr> modes;
   check(SUCCEEDED(manager.As(&modes)),"compartment manager");
   for (auto id : {GUID_COMPARTMENT_KEYBOARD_OPENCLOSE, GUID_COMPARTMENT_KEYBOARD_INPUTMODE_CONVERSION}) {
@@ -119,6 +128,10 @@ static int host(bool microsoft) {
   hr=keys->GetForeground(&current);
   std::printf("foreground hr=%08lx match=%d thread=%d layout=%04x\n",hr,current==cls,
       GetForegroundWindow()==root,LOWORD(GetKeyboardLayout(0)));
+  if (hr!=S_OK || current!=cls) {
+    std::printf("UNAVAILABLE wrong foreground TIP %08lx\n",current.Data1);
+    return 2;
+  }
   std::wstring expected[2];
   std::vector<long long> latency,commit;
   auto text=[&](int n){
@@ -137,6 +150,22 @@ static int host(bool microsoft) {
         doc->GetTop(&top)!=S_OK || !top) {
       std::puts("UNAVAILABLE focused RichEdit TSF context");
       return 2;
+    }
+    if (i<2) {
+      ComPtr<ITfContextView> view;
+      HWND attached=nullptr;
+      if (SUCCEEDED(top->GetActiveView(&view)) && view) view->GetWnd(&attached);
+      std::printf("context view match=%d\n",attached==box);
+      ComPtr<ITfCompartmentMgr> cm;
+      if (SUCCEEDED(top.As(&cm))) {
+        for (auto id:{GUID_COMPARTMENT_KEYBOARD_DISABLED,GUID_COMPARTMENT_EMPTYCONTEXT}) {
+          ComPtr<ITfCompartment> c;
+          VARIANT v{};
+          if (SUCCEEDED(cm->GetCompartment(id,&c)) && c) c->GetValue(&v);
+          std::printf("disabled/empty vt=%d val=%ld\n",v.vt,v.lVal);
+          VariantClear(&v);
+        }
+      }
     }
     const std::wstring sequence=i%4<2 ? L"NIHAO " : L"NIHX\bAO ";
     Clock::time_point last;
