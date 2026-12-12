@@ -167,7 +167,10 @@ void WeaselPanel::Refresh() {
     _CreateLayout();
 
     CDCHandle dc = GetDC();
-    m_layout->DoLayout(dc, pDWR);
+    {
+      cree_perf::Scope timing(cree_perf::Layout);
+      m_layout->DoLayout(dc, pDWR);
+    }
     ReleaseDC(dc);
     _RepositionWindow();
     if (!PrepareHiddenMonitor()) { m_frameDirty=true; return; }
@@ -1104,11 +1107,17 @@ void WeaselPanel::DoPaint(CDCHandle dc) {
         // inside the drawing helpers.
         auto target=pDWR->pRenderTarget;
         target->BeginDraw();
+        cree_perf::add(cree_perf::DrawBegin);
         cree_window_trace::record(cree_window_trace::D2DTextPass);
         struct EndTextDraw {
           ID2D1DCRenderTarget* target;
           bool& ok;
-          ~EndTextDraw(){if(FAILED(target->EndDraw()))ok=false;}
+          ~EndTextDraw(){
+            const HRESULT result=target->EndDraw();
+            cree_perf::add(cree_perf::DrawEnd);
+            if (result==D2DERR_RECREATE_TARGET) cree_perf::add(cree_perf::TargetLost);
+            if (FAILED(result)) ok=false;
+          }
         } end{target.Get(),renderOk};
         if (auxText) drawn |= _DrawPreedit(m_ctx.aux, memDC, auxrc);
         if (preeditText) drawn |= _DrawPreedit(m_ctx.preedit, memDC, preeditrc);
@@ -1198,8 +1207,12 @@ bool WeaselPanel::_LayerUpdate(const CRect& rc, CDCHandle dc) {
 
   BLENDFUNCTION bf = {AC_SRC_OVER, 0, 0XFF, AC_SRC_ALPHA};
   // Position, size and pixels are published in the same Win32 operation.
+  const auto publishStart=cree_perf::Clock::now();
   const BOOL ok=UpdateLayeredWindow(m_hWnd, ScreenDC, &WindowPosAtScreen, &sz, dc,
                       &PointOriginal, RGB(0, 0, 0), &bf, ULW_ALPHA);
+  cree_perf::elapsed(cree_perf::Publish,publishStart);
+  cree_perf::add(ok ? cree_perf::Frames : cree_perf::PublishFailed);
+  if (ok) cree_perf::since_key(cree_perf::KeyToFrame);
   ReleaseDC(ScreenDC);
   if (cree_window_trace::record(cree_window_trace::Frame,WindowPosAtScreen.x,WindowPosAtScreen.y,sz.cx,sz.cy,dpi,ok)) {
     RECT actual{};
@@ -1237,6 +1250,7 @@ LRESULT WeaselPanel::OnCreate(UINT uMsg,
 }
 
 LRESULT WeaselPanel::OnShowWindow(UINT, WPARAM show, LPARAM, BOOL& bHandled) {
+  cree_perf::add(show ? cree_perf::Shown : cree_perf::Hidden);
   cree_window_trace::record(show?cree_window_trace::Visible:cree_window_trace::Hidden);
   if (m_traceWindow) m_windowCounters.visibility(show!=0);
   bHandled=FALSE;
@@ -1511,6 +1525,7 @@ void WeaselPanel::_TextOut(const CRect& rc,
 
   if (pDWR->pTextLayout != NULL) {
     pDWR->DrawTextLayoutAt({offsetx, offsety});
+    cree_perf::add(cree_perf::DrawText);
 #if 0
     D2D1_RECT_F rectf =  D2D1::RectF(offsetx, offsety, offsetx + rc.Width(), offsety + rc.Height());
     pDWR->DrawRect(&rectf);

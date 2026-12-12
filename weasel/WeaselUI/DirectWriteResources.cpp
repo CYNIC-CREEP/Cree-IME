@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include <CreePerfCounters.h>
 #include <string>
 #include <algorithm>
 #include <map>
@@ -60,6 +61,9 @@ DirectWriteResources::DirectWriteResources(weasel::UIStyle& style,
       D2D1::RenderTargetProperties(renderType, format);
   HR(pD2d1Factory->CreateDCRenderTarget(&properties, &pRenderTarget));
   if (!pRenderTarget) return;
+  cree_perf::add(cree_perf::Targets);
+  cree_perf::add(renderType==D2D1_RENDER_TARGET_TYPE_SOFTWARE ?
+                 cree_perf::Software : cree_perf::DefaultRenderer);
   // Font sizes and layout are already in physical pixels; no second D2D scaling.
   pRenderTarget->SetDpi(96.0f,96.0f);
   pRenderTarget->SetTextAntialiasMode(mode);
@@ -74,7 +78,9 @@ DirectWriteResources::DirectWriteResources(weasel::UIStyle& style,
   InitResources(style, dpi);
 }
 
-DirectWriteResources::~DirectWriteResources() {}
+DirectWriteResources::~DirectWriteResources() {
+  if (pRenderTarget) cree_perf::add(cree_perf::TargetReleased);
+}
 
 HRESULT DirectWriteResources::InitResources(const wstring& label_font_face,
                                             const int& label_font_point,

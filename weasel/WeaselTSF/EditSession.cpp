@@ -16,6 +16,8 @@ struct CreePendingResponse {
   weasel::UIStyle style;
   unsigned long epoch;
   cree_window_trace::TraceClock::time_point queuedAt=cree_window_trace::TraceClock::now();
+  cree_perf::Clock::time_point latest=queuedAt;
+  cree_perf::Clock::time_point origin=cree_perf::origin;
   bool replaceable() const { return commit.empty() && status.composing; }
 };
 
@@ -23,8 +25,18 @@ class CCreeResponseSession : public CEditSession {
  public:
   CCreeResponseSession(WeaselTSF* service, ITfContext* context,
       std::shared_ptr<CreePendingResponse> payload)
-      : CEditSession(service, context), payload_(payload) {}
+      : CEditSession(service, context), payload_(payload) { cree_perf::enter(cree_perf::Pending); }
+  ~CCreeResponseSession() override {
+    if (!begun_) {
+      cree_perf::add(cree_perf::Pending,-1);
+      cree_perf::add(cree_perf::Abandoned);
+    }
+  }
   STDMETHODIMP DoEditSession(TfEditCookie ec) override {
+    if (!begun_) cree_perf::add(cree_perf::Pending,-1);
+    begun_=true;
+    cree_perf::Origin mark(payload_->origin);
+    cree_perf::elapsed(cree_perf::Latest,payload_->latest);
     CreePerfScope trace(L"tsf.apply_edit");
     cree_window_trace::duration(cree_window_trace::EditQueue,payload_->queuedAt);
     cree_window_trace::DurationScope phase(cree_window_trace::EditApply);
@@ -33,6 +45,7 @@ class CCreeResponseSession : public CEditSession {
       payload_->response, payload_->status, payload_->config, payload_->epoch);
   }
  private:
+  bool begun_=false;
   std::shared_ptr<CreePendingResponse> payload_;
 };
 
@@ -48,7 +61,10 @@ void WeaselTSF::_UpdateComposition(com_ptr<ITfContext> ctx) {
   weasel::Config config;
   weasel::ResponseParser parser(&commit, response.get(), &status, &config,
                                 &_cand->style());
-  if (!m_client.GetResponseData(std::ref(parser))) return;
+  {
+    cree_perf::Scope phase(cree_perf::Parse);
+    if (!m_client.GetResponseData(std::ref(parser))) return;
+  }
   if (_pEditSessionContext != ctx) {
     _pendingResponse.reset();
     ++_editEpoch;
@@ -65,6 +81,9 @@ void WeaselTSF::_UpdateComposition(com_ptr<ITfContext> ctx) {
       _pendingResponse->config.inline_preedit==next->config.inline_preedit &&
       !(_pendingResponse->style!=next->style)) {
     _pendingResponse->response=response;
+    _pendingResponse->latest=next->latest;
+    _pendingResponse->origin=next->origin;
+    cree_perf::add(cree_perf::Merged);
     return;
   }
   // Never merge across a commit, cancellation or style transition.
@@ -79,6 +98,7 @@ void WeaselTSF::_UpdateComposition(com_ptr<ITfContext> ctx) {
                         TF_ES_ASYNCDONTCARE | TF_ES_READWRITE, &result);
   _async_edit = SUCCEEDED(request) && result == TF_S_ASYNC;
   if (FAILED(request) || FAILED(result)) {
+    cree_perf::add(cree_perf::Rejected);
     _BeginPendingResponse(next);
     OutputDebugStringW(L"Cree IME: edit session request failed\n");
   }

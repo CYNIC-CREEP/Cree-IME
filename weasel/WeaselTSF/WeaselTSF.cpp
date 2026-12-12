@@ -9,6 +9,7 @@
 #include "Compartment.h"
 #include "ResponseParser.h"
 #include <CreePerfTrace.h>
+#include <CreePerfCounters.h>
 
 static void error_message(const WCHAR* msg) {
   static DWORD next_tick = 0;
@@ -253,6 +254,7 @@ bool WeaselTSF::_RefreshStatus() {
   return true;
 }
 void WeaselTSF::_Reconnect() {
+  cree_perf::add(cree_perf::Reconnect);
   CreePerfScope trace(L"tsf.reconnect",0);
   m_client.Disconnect();
   if (!m_client.Connect(NULL)) return;
@@ -266,6 +268,7 @@ void WeaselTSF::_Reconnect() {
 }
 
 bool WeaselTSF::_EnsureServerConnected(bool forKey) {
+  cree_perf::Scope phase(cree_perf::Ensure);
   CreePerfScope trace(L"tsf.ensure");
   if (forKey ? m_client.EchoForKey() : m_client.Echo()) {_nextReconnect=0;return true;}
   const auto retryNow=GetTickCount64();

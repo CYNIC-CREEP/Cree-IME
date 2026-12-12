@@ -68,6 +68,7 @@ bool ClientImpl::ProcessKeyEvent(KeyEvent const& keyEvent) {
       _SendMessage(WEASEL_IPC_PROCESS_KEY_EVENT, keyEvent, session_id);
   // An unhandled legitimate key normally carries a response body.
   // Missing body is not proof the key was never processed: never replay it.
+  if (!channel.HasResponseBody()) cree_perf::add(cree_perf::NoReply);
   if (!channel.HasResponseBody()) key_session_.reset();
   return ret != 0;
 }

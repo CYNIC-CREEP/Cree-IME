@@ -2,6 +2,7 @@
 #include <string>
 #include <memory>
 #include <windows.h>
+#include <CreePerfCounters.h>
 #include <boost/interprocess/streams/bufferstream.hpp>
 #include <boost/thread.hpp>
 
@@ -94,7 +95,11 @@ class PipeChannel : public PipeChannelBase {
   _TyRes Transact(Msg& msg) {
     received_body = false;
     if (!_Ensure()) throw DWORD(ERROR_PIPE_NOT_CONNECTED);
-    _Send(hpipe, msg);
+    {
+      cree_perf::Scope write(cree_perf::ClientWrite);
+      _Send(hpipe, msg);
+    }
+    cree_perf::Scope read(cree_perf::ClientRead);
     return _ReceiveResponse();
   }
 

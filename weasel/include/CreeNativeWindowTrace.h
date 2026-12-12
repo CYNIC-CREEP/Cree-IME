@@ -1,6 +1,7 @@
 #pragma once
 #include <windows.h>
 #include <chrono>
+#include <CreePerfCounters.h>
 // Diagnostic transport is created only by the settings process, in the current
 // Windows session, with its default security descriptor. No file writes, input
 // text, HWNDs, process names, key codes, or pointers are recorded.
@@ -55,6 +56,7 @@ inline bool record(Event event,LONG a=0,LONG b=0,LONG c=0,LONG d=0,LONG extra=0,
 using TraceClock=std::chrono::steady_clock;
 inline void duration(Phase phase,TraceClock::time_point start){
   const auto us=std::chrono::duration_cast<std::chrono::microseconds>(TraceClock::now()-start).count();
+  cree_perf::observe(phase,us);
   record(PhaseDuration,phase,static_cast<LONG>(us>2147483647LL?2147483647LL:us));
 }
 class DurationScope {

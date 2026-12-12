@@ -98,6 +98,9 @@ STDAPI WeaselTSF::OnTestKeyDown(ITfContext* pContext,
     return S_OK;
   }
   _fTestKeyDownPending=FALSE;
+  cree_perf::Origin mark;
+  cree_perf::Scope path(cree_perf::TsfKey);
+  cree_perf::add(cree_perf::Callback);
   _ProcessKeyEvent(wParam, lParam, pfEaten);
   _UpdateComposition(pContext);
   if (*pfEaten) {
@@ -117,6 +120,9 @@ STDAPI WeaselTSF::OnKeyDown(ITfContext* pContext,
     *pfEaten = TRUE;
   } else {
     _fTestKeyDownPending=FALSE;
+    cree_perf::Origin mark;
+    cree_perf::Scope path(cree_perf::TsfKey);
+    cree_perf::add(cree_perf::Callback);
     _ProcessKeyEvent(wParam, lParam, pfEaten);
     _UpdateComposition(pContext);
   }
@@ -133,6 +139,9 @@ STDAPI WeaselTSF::OnTestKeyUp(ITfContext* pContext,
     return S_OK;
   }
   _fTestKeyUpPending=FALSE;
+  cree_perf::Origin mark;
+  cree_perf::Scope path(cree_perf::TsfKey);
+  cree_perf::add(cree_perf::Callback);
   _ProcessKeyEvent(wParam, lParam, pfEaten);
   _UpdateComposition(pContext);
   if (*pfEaten) {
@@ -152,6 +161,9 @@ STDAPI WeaselTSF::OnKeyUp(ITfContext* pContext,
     *pfEaten = TRUE;
   } else {
     _fTestKeyUpPending=FALSE;
+    cree_perf::Origin mark;
+    cree_perf::Scope path(cree_perf::TsfKey);
+    cree_perf::add(cree_perf::Callback);
     _ProcessKeyEvent(wParam, lParam, pfEaten);
     // Consume every received response, even if an older write is queued.
     _UpdateComposition(pContext);

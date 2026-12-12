@@ -480,6 +480,7 @@ HRESULT WeaselTSF::_ApplyEditResponse(TfEditCookie ec, com_ptr<ITfContext> ctx,
   HRESULT hr = S_OK;
   _committed = FALSE;
   if (!commit.empty()) {
+    cree_perf::Scope writing(cree_perf::CommitWrite);
     com_ptr<ITfRange> templateRange;
     const bool moveCaret=!status.composing && CreeTemplateCaretBack(commit)!=0;
     if (_IsComposing()) {
@@ -517,6 +518,10 @@ HRESULT WeaselTSF::_ApplyEditResponse(TfEditCookie ec, com_ptr<ITfContext> ctx,
     if (FAILED(hr)) {
       OutputDebugStringW(L"Cree IME: commit/end edit failed\n");
       return hr; // no duplicate insertion on failure
+    }
+    if (_committed) {
+      cree_perf::add(cree_perf::Commits);
+      cree_perf::since_key(cree_perf::KeyToCommit);
     }
     if (moveCaret && templateRange) CreePlaceTemplateCaret(ec,ctx,templateRange,commit);
   }
