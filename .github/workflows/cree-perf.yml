@@ -1,7 +1,7 @@
-name: Cree installed TSF baseline
+name: Cree installed TSF boundary tests
 on:
   push:
-    branches: [draft/v0.35-perf]
+    branches: [draft/v0.35-host]
     paths:
       - .github/workflows/cree-perf.yml
       - tests/tsf_comparison.py
@@ -10,11 +10,15 @@ permissions:
   contents: read
   actions: read
 jobs:
-  baseline:
+  host:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [lock, host-ui, reconnect]
     runs-on: windows-2022
     timeout-minutes: 25
     env:
-      TEST_BUILD: c2f01fcc15a5539a45839630a59a0191d03c0267
+      TEST_BUILD: 5424d3d1f1163667057c0a8f57b3508d658337aa
       CREE_DISPOSABLE_TSF_TEST: '1'
     steps:
       - uses: actions/checkout@v5
@@ -22,17 +26,17 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v7
         with:
-          name: Cree IME V0.34
+          name: cree-v035-beta-staging-5424d3d1f1163667057c0a8f57b3508d658337aa
           github-token: ${{ github.token }}
-          run-id: 48688909971
+          run-id: 48956637958
           path: pinned
       - shell: pwsh
         run: |
           if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or (Test-Path "$env:APPDATA/CreeIME")) { throw 'Requires disposable runner' }
-          $exe = 'pinned/Cree-IME-V0.34-Setup.exe'
-          if ((Get-FileHash $exe).Hash -ne '97714DDDB333017DAAC519B92C3E5D06D5C2665889F3FC3666155B952E16471A') { throw 'Invalid baseline' }
+          $exe = 'pinned/Cree-IME-V0.35-Setup.exe'
+          if ((Get-FileHash $exe).Hash -ne '30C33FEE1498E2C41427C5AC0BDE47E9B44E9BBECFB9ABFA7535C90AF8C6B38A') { throw 'Wrong candidate' }
           $p = Start-Process $exe -ArgumentList /S -WindowStyle Hidden -PassThru
-          if (!$p.WaitForExit(420000) -or $p.ExitCode) { throw 'Baseline install failed' }
+          if (!$p.WaitForExit(420000) -or $p.ExitCode) { throw 'Test install failed' }
       - name: Provide Chinese input language in the disposable account
         shell: powershell
         run: |
@@ -44,18 +48,36 @@ jobs:
       - uses: ilammy/msvc-dev-cmd@v1
       - name: Compile independent RichEdit and COM probe
         run: cl.exe /nologo /utf-8 /EHsc /std:c++17 /MT /Fetsf_host.exe tests\tsf_host.cpp
-      - name: Check class factory lifetime
-        run: .\tsf_host.exe --baseline
-      - name: Measure normal, abrupt and explicit cleanup using both installed TIPs
+      - name: Exercise real TSF boundaries
+        shell: pwsh
         run: |
-          python -m pip install psutil
-          if ($LASTEXITCODE) { throw 'psutil unavailable' }
-          python tests/tsf_comparison.py --baseline
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Disposable runner only' }
+          $mode = '${{ matrix.mode }}'
+          if ($mode -ne 'reconnect') {
+            & .\tsf_host.exe "--$mode" | Tee-Object -FilePath host.txt
+            if ($LASTEXITCODE) { throw "TSF failed in $mode" }
+          } else {
+            $app = Start-Process -FilePath .\tsf_host.exe -ArgumentList '--reconnect' -PassThru -RedirectStandardOutput host.txt
+            $limit = [DateTime]::UtcNow.AddSeconds(90)
+            while (!(Test-Path paused.flag)) {
+              if ($app.HasExited -or [DateTime]::UtcNow -ge $limit) { throw 'No idle checkpoint' }
+              Start-Sleep -Milliseconds 100
+            }
+            $server = Get-Process -Name CreeIMEServer
+            $path = Join-Path $env:ProgramFiles 'Cree IME\CreeIMEServer.exe'
+            if ($server.Count -ne 1 -or $server.Path -ne $path) { throw 'Wrong service instance' }
+            $stop = Start-Process -FilePath $path -ArgumentList /quit -PassThru -WindowStyle Hidden
+            if (!$stop.WaitForExit(15000) -or !$server.WaitForExit(15000) -or $server.ExitCode) { throw 'Orderly stop failed' }
+            $new = Start-Process -FilePath $path -ArgumentList /ensure -PassThru -WindowStyle Hidden
+            $ready = Start-Process -FilePath $path -ArgumentList /ready -PassThru -WindowStyle Hidden
+            if (!$ready.WaitForExit(50000) -or $ready.ExitCode -or $new.HasExited) { throw 'Restart failed' }
+            Set-Content -LiteralPath ready.flag -Value 'ready'
+            if (!$app.WaitForExit(90000) -or $app.ExitCode) { throw 'RichEdit reconnect failed' }
+            Get-Content host.txt
+          }
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: rich-edit-comparison
-          path: |
-            host.txt
-            comparison.jsonl
+          name: tsf-${{ matrix.mode }}
+          path: host.txt
           if-no-files-found: error
