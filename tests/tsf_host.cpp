@@ -75,6 +75,16 @@ static int host(bool microsoft) {
         SUCCEEDED(manager.As(&keys)),"TSF manager");
   check(SUCCEEDED(CoCreateInstance(CLSID_TF_InputProcessorProfiles,nullptr,
         CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&profiles))),"profiles");
+  HRESULT hr=profiles->ActivateProfile(TF_PROFILETYPE_INPUTPROCESSOR,0x804,cls,profile,
+      nullptr,TF_IPPMF_DONTCARECURRENTINPUTLANGUAGE|TF_IPPMF_ENABLEPROFILE|TF_IPPMF_FORPROCESS);
+  pump(500);
+  TF_INPUTPROCESSORPROFILE active{};
+  if (FAILED(hr) || profiles->GetActiveProfile(GUID_TFCAT_TIP_KEYBOARD,&active)!=S_OK ||
+      active.clsid!=cls || active.guidProfile!=profile) {
+    std::printf("UNAVAILABLE profile activation hr=0x%08lx\n",hr);
+    return 2;
+  }
+  std::printf("active=%s\n",microsoft?"Microsoft Pinyin":"Cree");
   check(LoadLibraryW(L"msftedit.dll")!=nullptr,"RichEdit");
   HWND root=CreateWindowW(L"STATIC",L"Cree TSF test",WS_OVERLAPPEDWINDOW|WS_VISIBLE,
       CW_USEDEFAULT,CW_USEDEFAULT,600,240,nullptr,nullptr,GetModuleHandle(nullptr),nullptr);
@@ -87,16 +97,22 @@ static int host(bool microsoft) {
   SetForegroundWindow(root);
   SetFocus(edits[0]);
   pump(200);
-  HRESULT hr=profiles->ActivateProfile(TF_PROFILETYPE_INPUTPROCESSOR,0x804,cls,profile,
-      nullptr,TF_IPPMF_FORPROCESS|TF_IPPMF_DONTCARECURRENTINPUTLANGUAGE|TF_IPPMF_ENABLEPROFILE);
-  pump(500);
-  TF_INPUTPROCESSORPROFILE active{};
-  if (FAILED(hr) || profiles->GetActiveProfile(GUID_TFCAT_TIP_KEYBOARD,&active)!=S_OK ||
-      active.clsid!=cls || active.guidProfile!=profile) {
-    std::printf("UNAVAILABLE profile activation hr=0x%08lx\n",hr);
-    return 2;
+  ComPtr<ITfCompartmentMgr> modes;
+  check(SUCCEEDED(manager.As(&modes)),"compartment manager");
+  for (auto id : {GUID_COMPARTMENT_KEYBOARD_OPENCLOSE, GUID_COMPARTMENT_KEYBOARD_INPUTMODE_CONVERSION}) {
+    ComPtr<ITfCompartment> mode;
+    check(SUCCEEDED(modes->GetCompartment(id,&mode)),"input mode");
+    VARIANT value{};
+    value.vt=VT_I4;
+    value.lVal=1;
+    hr=mode->SetValue(client,&value);
+    std::printf("mode hr=%08lx\n",hr);
   }
-  std::printf("active=%s\n",microsoft?"Microsoft Pinyin":"Cree");
+  pump(200);
+  CLSID current{};
+  hr=keys->GetForeground(&current);
+  std::printf("foreground hr=%08lx match=%d thread=%d layout=%04x\n",hr,current==cls,
+      GetForegroundWindow()==root,LOWORD(GetKeyboardLayout(0)));
   std::wstring expected[2];
   std::vector<long long> latency,commit;
   auto text=[&](int n){
@@ -124,8 +140,14 @@ static int host(bool microsoft) {
       LPARAM up=down|0xc0000000u;
       BOOL eat=FALSE;
       last=Clock::now();
-      check(keys->TestKeyDown(vk,down,&eat)==S_OK && eat &&
-            keys->KeyDown(vk,down,&eat)==S_OK && eat,"TSF key down");
+      HRESULT tested=keys->TestKeyDown(vk,down,&eat);
+      BOOL testedEat=eat;
+      HRESULT handled=(SUCCEEDED(tested) && eat)?keys->KeyDown(vk,down,&eat):S_FALSE;
+      if (tested!=S_OK || !testedEat || handled!=S_OK || !eat) {
+        std::printf("iteration=%d pair=%zu test=%08lx/%d key=%08lx/%d\n",
+                    i,latency.size(),tested,testedEat,handled,eat);
+        check(false,"TSF key down");
+      }
       if (keys->TestKeyUp(vk,up,&eat)==S_OK && eat)
         check(keys->KeyUp(vk,up,&eat)==S_OK,"TSF key up");
       if (i>=4) latency.push_back(std::chrono::duration_cast<std::chrono::microseconds>(Clock::now()-last).count());
