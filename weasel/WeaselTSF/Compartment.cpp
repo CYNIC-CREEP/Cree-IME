@@ -44,7 +44,8 @@ STDAPI_(ULONG) CCompartmentEventSink::Release() {
 }
 
 STDAPI CCompartmentEventSink::OnChange(_In_ REFGUID guidCompartment) {
-  return _callback(guidCompartment);
+  auto callback = _callback;
+  return callback ? callback(guidCompartment) : S_OK;
 }
 
 HRESULT CCompartmentEventSink::_Advise(_In_ com_ptr<IUnknown> punk,
@@ -75,6 +76,7 @@ HRESULT CCompartmentEventSink::_Unadvise() {
   HRESULT hr = S_OK;
   ITfSource* pSource = nullptr;
 
+  _callback = {};
   if (!_compartment) return S_OK;
   hr = _compartment->QueryInterface(IID_ITfSource, (void**)&pSource);
   if (SUCCEEDED(hr)) {
@@ -201,13 +203,13 @@ BOOL WeaselTSF::_InitCompartment() {
   using namespace std::placeholders;
 
   auto callback = std::bind(&WeaselTSF::_HandleCompartment, this, _1);
-  _pKeyboardCompartmentSink = new CCompartmentEventSink(callback);
+  _pKeyboardCompartmentSink.Attach(new CCompartmentEventSink(callback));
   if (!_pKeyboardCompartmentSink)
     return FALSE;
   DWORD hr = _pKeyboardCompartmentSink->_Advise(
       (IUnknown*)_pThreadMgr, GUID_COMPARTMENT_KEYBOARD_OPENCLOSE);
 
-  _pConvertionCompartmentSink = new CCompartmentEventSink(callback);
+  _pConvertionCompartmentSink.Attach(new CCompartmentEventSink(callback));
   if (!_pConvertionCompartmentSink)
     return FALSE;
   hr = _pConvertionCompartmentSink->_Advise(

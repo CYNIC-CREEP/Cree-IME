@@ -32,8 +32,6 @@ WeaselTSF::WeaselTSF() {
 
   _fCUASWorkaroundTested = _fCUASWorkaroundEnabled = FALSE;
 
-  _cand = new CCandidateList(this);
-
   DllAddRef();
 }
 
@@ -97,6 +95,9 @@ STDAPI WeaselTSF::Activate(ITfThreadMgr* pThreadMgr, TfClientId tfClientId) {
 
 STDAPI WeaselTSF::Deactivate() {
   CreePerfScope trace(L"tsf.deactivate",0);
+  if (!_pThreadMgr || _deactivating) return S_OK;
+  com_ptr<WeaselTSF> keepAlive(this);
+  _deactivating=true;
   ++_editEpoch;
   _pendingResponse.reset();
   _lastInlinePreeditValid=false;
@@ -128,6 +129,8 @@ STDAPI WeaselTSF::Deactivate() {
   _tfClientId = TF_CLIENTID_NULL;
 
   _cand->DestroyAll();
+  _cand->DisconnectService();
+  _deactivating=false;
 
   return S_OK;
 }
@@ -140,6 +143,11 @@ STDAPI WeaselTSF::ActivateEx(ITfThreadMgr* pThreadMgr,
   _nextServiceLaunch=0;
   _fTestKeyDownPending = _fTestKeyUpPending = FALSE;
   com_ptr<ITfDocumentMgr> pDocMgrFocus;
+  if (!pThreadMgr) return E_INVALIDARG;
+  if (_pThreadMgr || _deactivating) return E_UNEXPECTED;
+  // A factory-only instance must not own an object holding it alive.
+  // Host-held UI elements from a previous activation stay disconnected.
+  _cand.Attach(new CCandidateList(this));
   _activateFlags = dwFlags;
 
   _pThreadMgr = pThreadMgr;

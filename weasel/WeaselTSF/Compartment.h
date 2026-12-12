@@ -1,4 +1,5 @@
 #pragma once
+#include "Globals.h"
 #include <functional>
 #include <msctf.h>
 
@@ -6,8 +7,8 @@ class CCompartmentEventSink : public ITfCompartmentEventSink {
  public:
   using Callback = std::function<HRESULT(REFGUID guidCompartment)>;
   CCompartmentEventSink(Callback callback)
-      : _callback(callback), _refCount(1) {};
-  ~CCompartmentEventSink() = default;
+      : _callback(callback), _refCount(1) { DllAddRef(); }
+  ~CCompartmentEventSink() { DllRelease(); }
 
   // IUnknown
   STDMETHODIMP QueryInterface(REFIID riid, _Outptr_ void** ppvObj);
@@ -23,7 +24,7 @@ class CCompartmentEventSink : public ITfCompartmentEventSink {
 
  private:
   com_ptr<ITfCompartment> _compartment;
-  DWORD _cookie;
+  DWORD _cookie=TF_INVALID_COOKIE;
   Callback _callback;
 
   LONG _refCount;

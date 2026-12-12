@@ -254,6 +254,7 @@ class WeaselTSF : public ITfTextInputProcessorEx,
   CreePositionReads _positionReads;
   ULONGLONG _nextServiceLaunch = 0;
   ULONGLONG _nextReconnect = 0;
+  bool _deactivating=false;
   bool _updatingLanguageBar = false;
   bool _applyingResponse = false;
   bool _RefreshStatus();

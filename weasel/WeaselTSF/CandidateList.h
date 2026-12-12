@@ -10,6 +10,7 @@ class CCandidateList : public ITfIntegratableCandidateListUIElement,
  public:
   CCandidateList(com_ptr<WeaselTSF> pTextService);
   ~CCandidateList();
+  void DisconnectService();
 
   // IUnknown
   STDMETHODIMP QueryInterface(REFIID riid, _Outptr_ void** ppvObj);

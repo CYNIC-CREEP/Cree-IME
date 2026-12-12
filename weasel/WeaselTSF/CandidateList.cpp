@@ -13,9 +13,14 @@ using namespace weasel;
 CCandidateList::CCandidateList(com_ptr<WeaselTSF> pTextService)
     : _ui(make_unique<UI>()), _tsf(pTextService), _pbShow(TRUE) {
   _cRef = 1;
+  DllAddRef();
 }
 
-CCandidateList::~CCandidateList() {}
+CCandidateList::~CCandidateList() { DllRelease(); }
+
+void CCandidateList::DisconnectService() {
+  _tsf.Release();
+}
 
 STDMETHODIMP CCandidateList::QueryInterface(REFIID riid, void** ppvObj) {
   if (ppvObj == nullptr) {
@@ -99,6 +104,7 @@ STDMETHODIMP CCandidateList::GetUpdatedFlags(DWORD* pdwFlags) {
 
 STDMETHODIMP CCandidateList::GetDocumentMgr(ITfDocumentMgr** ppdim) {
   *ppdim = nullptr;
+  if (!_tsf) return TF_E_DISCONNECTED;
   auto pThreadMgr = _tsf->_GetThreadMgr();
   if (pThreadMgr == nullptr) {
     return E_FAIL;
@@ -168,6 +174,7 @@ STDMETHODIMP CCandidateList::Finalize(void) {
 }
 
 STDMETHODIMP CCandidateList::Abort(void) {
+  if (!_tsf) return TF_E_DISCONNECTED;
   _tsf->_AbortComposition(true);
   Destroy();
   return S_OK;
@@ -196,6 +203,7 @@ STDMETHODIMP CCandidateList::ShowCandidateNumbers(BOOL* pIsShow) {
 }
 
 STDMETHODIMP CCandidateList::FinalizeExactCompositionString() {
+  if (!_tsf) return TF_E_DISCONNECTED;
   _tsf->_AbortComposition(false);
   return E_NOTIMPL;
 }
@@ -372,7 +380,8 @@ HRESULT CCandidateList::_UpdateUIElement() {
 }
 
 void CCandidateList::StartUI() {
-  if (_uiElementBegun) return;
+  if (_uiElementBegun || !_tsf) return;
+  com_ptr<CCandidateList> keepAlive(this);
   _visibility.reset();
   _caretLease.reset();
   _ui->InvalidateInputPosition();
@@ -393,9 +402,13 @@ void CCandidateList::StartUI() {
   if (!_ui->uiCallback())
     _ui->SetUICallBack([this](size_t* const sel, size_t* const hov,
                               bool* const next, bool* const scroll_next) {
-      _tsf->HandleUICallback(sel, hov, next, scroll_next);
+      if (_tsf) _tsf->HandleUICallback(sel, hov, next, scroll_next);
     });
   if (FAILED(pUIElementMgr->BeginUIElement(this, &_pbShow, &uiid))) return;
+  if (!_tsf) {
+    pUIElementMgr->EndUIElement(uiid);
+    return;
+  }
   _uiElementBegun=true;
   cree_window_trace::record(cree_window_trace::HostUI,0,0,0,0,_pbShow?1:0);
   // pUIElementMgr->UpdateUIElement(uiid);
@@ -406,6 +419,8 @@ void CCandidateList::StartUI() {
 }
 
 void CCandidateList::EndUI() {
+  if (!_tsf) return;
+  com_ptr<CCandidateList> keepAlive(this);
   _visibility.reset();
   _caretLease.reset();
   _ui->InvalidateInputPosition();
