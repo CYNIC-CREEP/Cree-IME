@@ -1,4 +1,4 @@
-name: Compare isolated Rime engines
+name: Time sustained Rime input with deployed Cree data
 on:
   push:
     branches: [draft/v0.35-engine]
@@ -10,7 +10,7 @@ permissions:
 jobs:
   engine:
     runs-on: windows-2022
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
         with:
@@ -23,7 +23,7 @@ jobs:
           if ($LASTEXITCODE) { throw 'pip failed' }
           python scripts/stage_data.py
           if ($LASTEXITCODE) { throw 'stage failed' }
-          foreach ($release in '1.13.1','1.18.0') {
+          foreach ($release in @('1.18.0')) {
             $sdk = if ($release -eq '1.13.1') {'1c23358'} else {$release}
             $file = "rime-$sdk-Windows-msvc-x64.7z"
             Invoke-WebRequest "https://github.com/rime/librime/releases/download/$release/$file" -OutFile $file
@@ -42,10 +42,14 @@ jobs:
             if ($LASTEXITCODE) { throw 'deployment failed' }
             & "./$release/engine.exe" $release --measure | Tee-Object -Append -FilePath engines.txt
             if ($LASTEXITCODE) { throw 'measurement failed' }
+            & "./$release/engine.exe" $release --continuous | Tee-Object -FilePath continuous.csv
+            if ($LASTEXITCODE) { throw 'continuous input failed' }
           }
       - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: isolated-engine-measurements
-          path: engines.txt
+          path: |
+            engines.txt
+            continuous.csv
           if-no-files-found: error

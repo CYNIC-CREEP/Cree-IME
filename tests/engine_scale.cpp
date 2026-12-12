@@ -1,5 +1,7 @@
 // Synthetic private SDK probe: full deployed Cree data, no server, TSF or IPC.
 #include <windows.h>
+#include <psapi.h>
+#pragma comment(lib, "psapi")
 #include <rime_api.h>
 #include <algorithm>
 #include <chrono>
@@ -42,6 +44,59 @@ int wmain(int argc,wchar_t** argv){
     return id;
   };
   const auto id=create();
+  if (std::wstring(argv[2])==L"--continuous") {
+    api->set_property(id,"client_type","tsf");
+    api->set_property(id,"client_app","cree-perf.exe");
+    api->set_option(id,"inline_preedit",True);
+    auto begin=Clock::now();
+    int total=0;
+    std::puts("elapsed_s,commits,step,n,p50_us,p95_us,p99_us,max_us,over50,over100,over200,private_bytes,handles");
+    do {
+      std::vector<long long> timings[7];
+      for (int i=0;i<250;++i) {
+        int pos=0;
+        for (unsigned char key:std::string("nihao ")) {
+          auto start=Clock::now();
+          require(api->process_key(id,key,0),"unhandled key");
+          RIME_STRUCT(RimeCommit,commit);
+          bool got=!!api->get_commit(id,&commit);
+          require(got==(key==' '),"commit boundary");
+          if (got) {
+            require(commit.text && std::string(commit.text)==u8"你好","unexpected commit");
+            api->free_commit(&commit);
+          }
+          RIME_STRUCT(RimeContext,ctx);
+          require(api->get_context(id,&ctx),"context");
+          api->free_context(&ctx);
+          const auto us=std::chrono::duration_cast<std::chrono::microseconds>(Clock::now()-start).count();
+          timings[pos++].push_back(us);
+          timings[6].push_back(us);
+          api->process_key(id,key,1<<30);
+          RIME_STRUCT(RimeCommit,release);
+          require(!api->get_commit(id,&release),"duplicate release commit");
+        }
+        ++total;
+      }
+      PROCESS_MEMORY_COUNTERS_EX mem{};
+      DWORD handles=0;
+      require(GetProcessMemoryInfo(GetCurrentProcess(),reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&mem),sizeof(mem)) &&
+              GetProcessHandleCount(GetCurrentProcess(),&handles),"process resources");
+      for (int step=0;step<=6;++step) {
+        auto& v=timings[step];
+        std::sort(v.begin(),v.end());
+        auto pct=[&](int p){return v[(v.size()*p+99)/100-1];};
+        auto over=[&](int ms){return int(v.end()-std::upper_bound(v.begin(),v.end(),ms*1000));};
+        std::printf("%.3f,%d,%d,%zu,%lld,%lld,%lld,%lld,%d,%d,%d,%llu,%lu\n",
+          std::chrono::duration<double>(Clock::now()-begin).count(),total,step,v.size(),
+          pct(50),pct(95),pct(99),v.back(),over(50),over(100),over(200),
+          static_cast<unsigned long long>(mem.PrivateUsage),handles);
+      }
+      std::fflush(stdout);
+    } while (Clock::now()-begin<std::chrono::minutes(30));
+    require(api->destroy_session(id),"final");
+    api->finalize();
+    return 0;
+  }
   auto measure=[&](const char* label){
     std::vector<long long> times;
     for(int i=0;i<110;++i){
