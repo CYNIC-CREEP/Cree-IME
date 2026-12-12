@@ -110,7 +110,7 @@ def counters(proc):
     return dict(connections=values[1], workers=values[3], sessions=values[5],
                 created=values[7], removed=values[8], recovered=values[10],
                 destroyed=values[37], missing=values[38],
-                lock_wait=values[304:324], lock_hold=values[324:344],
+                lock_wait=values[324:344], lock_hold=values[344:364],
                 engine=values[264:284], respond=values[284:304])
 
 
@@ -155,18 +155,22 @@ def endurance(proc):
         sid = live.start()
         for batch in range(20):
             down, up = [], []
+            steps = [[] for _ in range(6)]
             for _ in range(500):
-                for k in b"nihao ":
+                for index, k in enumerate(b"nihao "):
                     for release in (False, True):
                         before = time.perf_counter_ns()
                         live.request(KEY, sid, k | (0x40000000 if release else 0))
                         (up if release else down).append((time.perf_counter_ns()-before)//1000)
+                        if not release:
+                            steps[index].append(down[-1])
                         commits = [line for line in live.body.splitlines() if line.startswith("commit=")]
                         require(commits == (["commit=你好"] if k == 32 and not release else []),
                                 "unexpected, missing or repeated commit")
             row = dict(batch=batch+1, sha=os.environ["GITHUB_SHA"], system=platform.platform(),
                        model="clean-default", host="synthetic IPC", keys=(batch+1)*6000,
                        elapsed=round(time.monotonic()-start, 3), down_us=distribution(down),
+                       stage_us=[distribution(a) for a in steps],
                        up_us=distribution(up), handles=proc.num_handles(), threads=proc.num_threads(),
                        private=proc.memory_info().private, native=counters(proc))
             print(json.dumps(row), flush=True)

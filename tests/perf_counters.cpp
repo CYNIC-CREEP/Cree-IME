@@ -3,10 +3,19 @@
 #include <cstdio>
 #include <thread>
 #include <vector>
-int main(){
+#include <string>
+int main(int argc,char** argv){
   using namespace cree_perf;
   auto p=page();
   assert(p && p[Revision]==35 && Count==32);
+  if (argc==2 && std::string(argv[1])=="--fixture") {
+    for (int k=0;k<100;++k) {
+      observe(Key,50000);
+      observe(Key,200001);
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    return 0;
+  }
   assert(p[Pending]==0);
   auto offset=words+Key*stride;
   std::vector<std::thread> group;

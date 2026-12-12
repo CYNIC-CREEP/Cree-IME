@@ -10,3 +10,29 @@
 |WeaselPanel、DirectWriteResources|真实文字绘制或设备重建导致资源累积|分离位置、可见帧和图标，核对事务和图形资源。总句柄不代表 Section|
 
 服务端与 TSF 数据、合成 IPC、编辑提交及物理屏显分别报告。保留原始词库、启用项、界面、定位和所有上屏边界。
+
+## 可复现实验
+
+[同服务对照](https://github.com/CYNIC-CREEP/Cree-IME/actions/runs/48931957969) 在 Windows Server 2022 的干净默认配置下使用固定 V0.34 发行包。预热后保留一个 IPC 客户端，每组测 400 个合成按键。每组另启动两个 RichEdit 控件，交替输入及删除后提交 40 次，丢弃前四次预热样本，计 252 组按下加抬起、36 次空格到观察文字。全程验证前台 TIP 和窗口文本。无上传用户输入。
+
+|V0.34 场景|可查残留|IPC P95 ms|Cree TSF 回调 P95 ms|微软拼音回调 P95 ms|私有 MB|
+|---|---:|---:|---:|---:|---:|
+|预热|0|12.65|19.89|2.93|42.29|
+|正常结束 32 次|0|12.79|20.45|2.48|42.02|
+|异常断开 32 次|32|78.25|134.33|2.22|75.51|
+|只销毁上述 32 个合成会话|0|13.19|21.08|2.03|49.00|
+
+同一服务没有重启。第四组通过旧协议对本次生成的 ID 发送 END，验证回收可逆。旧版不能限制其他连接删除会话，新版已禁止该操作。[旧版放大实验](https://github.com/CYNIC-CREEP/Cree-IME/actions/runs/48929519545) 在累计 500 次断开时 P95 为 2146.92 ms，25 分钟超时，不能算作完成 1000 次。另有 [COM 实测](https://github.com/CYNIC-CREEP/Cree-IME/actions/runs/48931678499)，1000 次工厂创建和释放后仍有 1000 个对象未归零，DLL 不可卸载。
+
+[第一轮修复](https://github.com/CYNIC-CREEP/Cree-IME/actions/runs/48931335994) 在旧引擎下保留单条连接，1000 次正常、1000 次异常退出后残留 0。销毁 2000 次，额外 1 次来自启动就绪检查。预热和末批合成按键 P95 为 16.89 和 17.65 ms。COM 工厂残留 0，DLL 可卸载。独立 12 万次连续事件第 1 到 20 批的按下 P95 从 17.30 到 42.53 ms，未达到 20% 目标。6000 个事件中 process_key 累计从 37.01 到 65.63 秒，响应生成从 1.00 到 0.97 秒。初版 Python 的锁等待、持锁导出索引偏一，不能用来归因，已修正。安装器完成页只截到边框，旧构建未交付。改为等待客户区画出后仍执行原像素断言，保留未完成帧。
+
+[隔离 SDK 比较](https://github.com/CYNIC-CREEP/Cree-IME/actions/runs/48932289719) 在相同 runner 和全量发行数据下，未安装可选语法模型。分别部署并运行 process_key 加 get_context/free_context，预热十轮，每组 400 样本。1.13.1 单会话、九会话、销毁八个后 P95 为 13.23、22.14、13.25 ms。1.18.0 对应 10.41、11.63、9.96 ms。新版减少多活跃会话的成本。该对照覆盖整个 SDK，不能把收益完全归因到单个 Lua 改动。
+
+## 修改边界
+
+- 连接由一条专用工作线程处理。不可复用的进程内所有者序号随会话登记，正常 END、断开、回包失败、维护和停机路径共用销毁逻辑。只允许所有者修改会话。保留旧版普通 ECHO 的存活探测。正常失焦不回收，不重放按键。连接永久中断后未提交的组合不能可靠恢复。
+- 监听线程和工作线程在释放请求处理器前退出。关停只取消管道等待并确认线程结束，等待时不持有引擎锁。保留同步请求和锁外写回。移除会捕获失效托盘对象的延迟线程，保留会话初始化及方案变化后的统一刷新。
+- 候选列表改在激活时建立，释放时解开反向引用。语言栏不再借用已销毁候选对象的样式，状态通知解除回调。真实编辑仍由原线程使用宿主 edit cookie。未更改合并边界、DPI、候选样式、排序、输入策略或任何词库。使用 [只读采集工具](../tools/perf/README.md) 分开比较响应排队、渲染、IPC 和引擎。
+- [Weasel 4aea197](https://github.com/rime/weasel/commit/4aea1978a351e2ce41af20c8fb88a01ce9802de8) 在失焦时调用过期清理。[librime 1.13.1](https://github.com/rime/librime/blob/1.13.1/src/rime/service.cc) 查找会刷新活跃时间，且清理引擎不能同步清空 Cree 映射。这里按连接精确回收。[librime-lua 431](https://github.com/hchunhui/librime-lua/pull/431) 把逐次全量 GC 改为增量为主的回收。Windows 使用发布的 SDK，不把仓库内 vendored 源码等同于实际 DLL。
+- [#1940](https://github.com/rime/weasel/issues/1940) 的图形资源线索、[#1413](https://github.com/rime/weasel/issues/1413) 和 [#1869](https://github.com/rime/weasel/pull/1869) 的宿主窗口问题、[#1417](https://github.com/rime/weasel/issues/1417) 与 [#1652](https://github.com/rime/weasel/issues/1652) 的焦点和语言切换、[#1878](https://github.com/rime/weasel/issues/1878) 的阻塞栈需分别验证。f96ed24 是安装测试提交，其前已有 DirectComposition 重构和多项修复，不能视作唯一修复。未移植整套上游 UI。
+- 原生计时来自 steady_clock。入队和最新快照年龄分开统计，真实写入与 UpdateLayeredWindow 发布不等于显示器扫描输出。仍需物理多屏、微信、Typora、浏览器、记事本和 ChatGPT 及 2/8/24 小时同负载对照。模型、词库、机器和负载不相同时不能直接横比绝对毫秒数。
