@@ -1,0 +1,71 @@
+// Synthetic private SDK probe: full deployed Cree data, no server, TSF or IPC.
+#include <windows.h>
+#include <rime_api.h>
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <vector>
+namespace fs=std::filesystem;
+using Clock=std::chrono::steady_clock;
+static void require(bool ok,const char* phase){
+  if(!ok){std::fprintf(stderr,"FAIL %s\n",phase);std::exit(1);}
+}
+int wmain(int argc,wchar_t** argv){
+  if(argc!=3 || !std::getenv("GITHUB_ACTIONS"))return 3;
+  const fs::path root=fs::absolute(argv[1]);
+  const auto shared=(root/L"data").u8string(), user=(root/L"user").u8string(), logs=(root/L"logs").u8string();
+  fs::create_directories(root/L"user");
+  fs::create_directories(root/L"logs");
+  RIME_STRUCT(RimeTraits,traits);
+  traits.shared_data_dir=shared.c_str();
+  traits.user_data_dir=user.c_str();
+  traits.prebuilt_data_dir=traits.shared_data_dir;
+  traits.distribution_name="Cree performance probe";
+  traits.distribution_code_name="cree-performance";
+  traits.distribution_version="0.0.35";
+  traits.app_name="rime.cree-compare";
+  traits.log_dir=logs.c_str();
+  auto* api=rime_get_api();
+  api->setup(&traits);
+  if(std::wstring(argv[2])==L"--deploy"){
+    api->deployer_initialize(nullptr);
+    require(api->deploy() && api->deploy_config_file("weasel.yaml","config_version"),"deploy");
+    return 0;
+  }
+  api->initialize(nullptr);
+  auto create=[&]{
+    auto id=api->create_session();
+    require(id && api->select_schema(id,"wanxiang"),"session");
+    api->set_option(id,"ascii_mode",False);
+    return id;
+  };
+  const auto id=create();
+  auto measure=[&](const char* label){
+    std::vector<long long> times;
+    for(int i=0;i<110;++i){
+      for(int key:{110,105,0xff08,0xff1b}){
+        auto t=Clock::now();
+        api->process_key(id,key,0);
+        RIME_STRUCT(RimeContext,ctx);
+        require(api->get_context(id,&ctx),"context");
+        if(key==110 || key==105)require(ctx.menu.num_candidates>0,"Chinese candidates");
+        api->free_context(&ctx);
+        if(i>=10)times.push_back(std::chrono::duration_cast<std::chrono::microseconds>(Clock::now()-t).count());
+      }
+    }
+    std::sort(times.begin(),times.end());
+    std::printf("%s %s n=400 us p50=%lld p95=%lld p99=%lld max=%lld\n",api->get_version(),label,
+      times[199],times[379],times[395],times[399]);
+    std::fflush(stdout);
+  };
+  measure("one");
+  std::vector<RimeSessionId> other;
+  for(int i=0;i<8;++i)other.push_back(create());
+  measure("nine");
+  for(auto session:other)require(api->destroy_session(session),"close");
+  measure("one-after");
+  require(api->destroy_session(id),"final");
+  api->finalize();
+}
