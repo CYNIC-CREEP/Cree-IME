@@ -118,6 +118,12 @@ static int host(bool microsoft) {
     ComPtr<ITfCompartment> mode;
     check(SUCCEEDED(modes->GetCompartment(id,&mode)),"input mode");
     VARIANT value{};
+    mode->GetValue(&value);
+    // Cree treats an OPEN notification as a language toggle, even on a
+    // redundant SetValue. Only request conversion if it is actually off.
+    bool ready=value.vt==VT_I4 && (value.lVal & 1);
+    VariantClear(&value);
+    if (ready) continue;
     value.vt=VT_I4;
     value.lVal=1;
     hr=mode->SetValue(client,&value);
@@ -169,7 +175,9 @@ static int host(bool microsoft) {
     }
     const std::wstring sequence=i%4<2 ? L"NIHAO " : L"NIHX\bAO ";
     Clock::time_point last;
+    unsigned index=0;
     for (WPARAM vk : sequence) {
+      ++index;
       check(GetFocus()==box,"unexpected focus change");
       LPARAM down=1|(MapVirtualKeyW(static_cast<UINT>(vk),MAPVK_VK_TO_VSC)<<16);
       LPARAM up=down|0xc0000000u;
@@ -179,8 +187,8 @@ static int host(bool microsoft) {
       BOOL testedEat=eat;
       HRESULT handled=(SUCCEEDED(tested) && eat)?keys->KeyDown(vk,down,&eat):S_FALSE;
       if (tested!=S_OK || !testedEat || handled!=S_OK || !eat) {
-        std::printf("iteration=%d pair=%zu test=%08lx/%d key=%08lx/%d\n",
-                    i,latency.size(),tested,testedEat,handled,eat);
+        std::printf("iteration=%d step=%u test=%08lx/%d key=%08lx/%d\n",
+                    i,index,tested,testedEat,handled,eat);
         check(false,"TSF key down");
       }
       if (keys->TestKeyUp(vk,up,&eat)==S_OK && eat)
