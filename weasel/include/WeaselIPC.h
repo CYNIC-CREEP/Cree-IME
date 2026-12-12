@@ -64,6 +64,8 @@ struct RequestHandler {
   virtual bool ResetLearning() { return false; }
   virtual DWORD AddSession(LPWSTR buffer, EatLine eat = 0) { return 0; }
   virtual DWORD RemoveSession(DWORD session_id) { return 0; }
+  virtual bool OwnsSession(DWORD session_id) const { return false; }
+  virtual void ReleaseConnectionSessions() {}
   virtual BOOL ProcessKeyEvent(KeyEvent keyEvent,
                                DWORD session_id,
                                EatLine eat) {

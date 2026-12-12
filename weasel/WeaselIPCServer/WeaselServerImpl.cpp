@@ -6,6 +6,9 @@
 #include <sstream>
 #include <climits>
 #include <mutex>
+#include <thread>
+#include <list>
+#include <atomic>
 #include <vector>
 #include <cstring>
 #include <Windows.h>
@@ -15,19 +18,28 @@
 namespace weasel {
 class PipeServer : public PipeChannel<DWORD, PipeMessage> {
  public:
-  using ServerRunner = std::function<void()>;
   using Respond = std::function<void(Msg)>;
   using ServerHandler = std::function<void(PipeMessage, Respond)>;
 
   PipeServer(std::wstring&& pn_cmd, SECURITY_ATTRIBUTES* s);
 
- public:
-  void Listen(ServerHandler const& handler);
-  /* Get a server runner */
-  ServerRunner GetServerRunner(ServerHandler const& handler);
+  void Start(ServerHandler dispatch, RequestHandler* requestHandler);
+  void Drain();
 
  private:
-  void _ProcessPipeThread(HANDLE pipe, ServerHandler const& handler);
+  struct Worker {
+    std::thread thread;
+    std::mutex handleLock;
+    HANDLE pipe=INVALID_HANDLE_VALUE;
+  };
+  // Only the listener mutates this list. Drain takes over after joining it.
+  std::list<Worker> workers;
+  std::atomic<bool> stopping{false};
+  std::thread listener;
+  ServerHandler handler;
+  RequestHandler* requests=nullptr;
+  void Listen();
+  void _ProcessPipeThread(Worker& worker);
 };
 }  // namespace weasel
 
@@ -36,9 +48,9 @@ using namespace weasel;
 extern CAppModule _Module;
 
 ServerImpl::ServerImpl()
-    : m_pRequestHandler(NULL),
-      m_darkMode(IsUserDarkMode()),
-      channel(std::make_unique<PipeServer>(GetPipeName(), sa.get_attr())) {
+    : channel(std::make_unique<PipeServer>(GetPipeName(), sa.get_attr())),
+      m_pRequestHandler(NULL),
+      m_darkMode(IsUserDarkMode()) {
   m_hUser32Module = GetModuleHandle(_T("user32.dll"));
 }
 
@@ -47,14 +59,7 @@ ServerImpl::~ServerImpl() {
 }
 
 void ServerImpl::_Finailize() {
-  if (pipeThread != nullptr) {
-    pipeThread->interrupt();
-    pipeThread = nullptr;
-  } else {
-    // avoid finalize again
-    return;
-  }
-
+  channel->Drain();
   if (IsWindow()) {
     DestroyWindow();
   }
@@ -107,10 +112,8 @@ LRESULT ServerImpl::OnEndSystemSession(UINT uMsg,
                                        WPARAM wParam,
                                        LPARAM lParam,
                                        BOOL& bHandled) {
-  if (m_pRequestHandler) {
-    m_pRequestHandler->Finalize();
-    m_pRequestHandler = nullptr;
-  }
+  // WeaselServerApp finalizes Rime after Run drains all pipe workers.
+  if (wParam) Stop();
   return 0;
 }
 
@@ -172,21 +175,14 @@ int ServerImpl::Stop() {
 static std::mutex g_api_mutex;
 
 int ServerImpl::Run() {
-  // This workaround causes a VC internal error:
-  // void PipeServer::Listen(ServerHandler handler);
-  //
-  // auto handler = boost::bind(&ServerImpl::HandlePipeMessage, this);
-  // auto listener = boost::bind(&PipeServer::Listen, channel.get(), handler);
-  //
-  auto listener = [this](PipeMessage msg, PipeServer::Respond resp) -> void {
+  channel->Start([this](PipeMessage msg, PipeServer::Respond resp) {
     HandlePipeMessage(msg, resp);
-  };
-  pipeThread = std::make_unique<boost::thread>(
-      [this, &listener]() { channel->Listen(listener); });
+  }, m_pRequestHandler);
 
   CMessageLoop theLoop;
   _Module.AddMessageLoop(&theLoop);
   int nRet = theLoop.Run();
+  channel->Drain();
   _Module.RemoveMessageLoop();
   return nRet;
 }
@@ -423,6 +419,33 @@ template <typename _Resp>
 void ServerImpl::HandlePipeMessage(PipeMessage pipe_msg, _Resp resp) {
   DWORD result;
 
+  // Retain plain ECHO for compatibility and independent liveness probes.
+  // Mutating session commands and status bodies require the originating pipe.
+  switch (pipe_msg.Msg) {
+    case WEASEL_IPC_ECHO:
+      if (pipe_msg.wParam==0) break;
+      [[fallthrough]];
+    case WEASEL_IPC_END_SESSION:
+    case WEASEL_IPC_PROCESS_KEY_EVENT:
+    case WEASEL_IPC_FOCUS_IN:
+    case WEASEL_IPC_FOCUS_OUT:
+    case WEASEL_IPC_UPDATE_INPUT_POS:
+    case WEASEL_IPC_UPDATE_INPUT_POS_FULL:
+    case WEASEL_IPC_COMMIT_COMPOSITION:
+    case WEASEL_IPC_CLEAR_COMPOSITION:
+    case WEASEL_IPC_SELECT_CANDIDATE_ON_CURRENT_PAGE:
+    case WEASEL_IPC_HIGHLIGHT_CANDIDATE_ON_CURRENT_PAGE:
+    case WEASEL_IPC_CHANGE_PAGE:
+    case WEASEL_IPC_TRAY_COMMAND:
+      if (pipe_msg.Msg==WEASEL_IPC_TRAY_COMMAND && !pipe_msg.lParam) break;
+      if (!m_pRequestHandler || !m_pRequestHandler->OwnsSession(pipe_msg.lParam)) {
+        cree_perf::add(cree_perf::OwnerMismatch);
+        resp(0);
+        return;
+      }
+      break;
+    default: break;
+  }
   MAP_PIPE_MSG_HANDLE(pipe_msg.Msg, pipe_msg.wParam, pipe_msg.lParam)
   PIPE_MSG_HANDLE(WEASEL_IPC_ECHO, OnEcho)
   PIPE_MSG_HANDLE(WEASEL_IPC_START_SESSION, OnStartSession)
@@ -453,39 +476,99 @@ void ServerImpl::HandlePipeMessage(PipeMessage pipe_msg, _Resp resp) {
 PipeServer::PipeServer(std::wstring&& pn_cmd, SECURITY_ATTRIBUTES* s)
     : PipeChannel(std::move(pn_cmd), s) {}
 
-void PipeServer::Listen(ServerHandler const& handler) {
-  for (;;) {
-    HANDLE pipe = INVALID_HANDLE_VALUE;
+void PipeServer::Start(ServerHandler dispatch, RequestHandler* requestHandler) {
+  handler=std::move(dispatch);
+  requests=requestHandler;
+  listener=std::thread([this]{Listen();});
+}
+
+void PipeServer::Listen() {
+  while (!stopping.load()) {
+    HANDLE pipe=INVALID_HANDLE_VALUE;
     try {
-      boost::this_thread::interruption_point();
-      pipe = _ConnectServerPipe(pname);
-      boost::thread th(
-          [&handler, pipe, this] { _ProcessPipeThread(pipe, handler); });
-    } catch (DWORD ex) {
+      pipe=_ConnectServerPipe(pname);
+      if (stopping.load()) {
+        _FinalizePipe(pipe);
+        break;
+      }
+      for (auto it=workers.begin(); it!=workers.end();) {
+        if (WaitForSingleObject(it->thread.native_handle(),0)==WAIT_OBJECT_0) {
+          it->thread.join();
+          it=workers.erase(it);
+        } else ++it;
+      }
+      workers.emplace_back();
+      auto* worker=&workers.back();
+      worker->pipe=pipe;
+      try {
+        worker->thread=std::thread([this,worker]{_ProcessPipeThread(*worker);});
+      } catch (...) {
+        workers.pop_back();
+        throw;
+      }
+    } catch (...) {
       _FinalizePipe(pipe);
+      if (!stopping.load()) std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }
-    boost::this_thread::interruption_point();
   }
 }
 
-PipeServer::ServerRunner PipeServer::GetServerRunner(
-    ServerHandler const& handler) {
-  return [&handler, this]() { Listen(handler); };
+// Only called on the window owner. Service pending synchronous HWND calls
+// during shutdown, never join while holding the engine or pipe handle lock.
+static void PumpSentMessages() {
+  MSG msg{};
+  PeekMessageW(&msg,nullptr,0,0,PM_NOREMOVE|PM_QS_SENDMESSAGE);
 }
 
-void PipeServer::_ProcessPipeThread(HANDLE pipe, ServerHandler const& handler) {
+void PipeServer::Drain() {
+  if (!listener.joinable() || stopping.exchange(true)) return;
+  // A cancel may race the next ConnectNamedPipe. Recheck until the thread
+  // actually exits. This listener never runs Rime or storage operations.
+  while (WaitForSingleObject(listener.native_handle(),5)==WAIT_TIMEOUT) {
+    CancelSynchronousIo(listener.native_handle());
+    PumpSentMessages();
+  }
+  listener.join();
+  while (!workers.empty()) {
+    for (auto& w:workers) {
+      std::lock_guard guard(w.handleLock);
+      if (w.pipe!=INVALID_HANDLE_VALUE) CancelIoEx(w.pipe,nullptr);
+    }
+    auto& thread=workers.front().thread;
+    if (WaitForSingleObject(thread.native_handle(),5)==WAIT_OBJECT_0) {
+      thread.join();
+      workers.pop_front();
+    } else {
+      PumpSentMessages();
+    }
+  }
+  handler={};
+  requests=nullptr;
+}
+
+void PipeServer::_ProcessPipeThread(Worker& worker) {
+  const HANDLE pipe=worker.pipe;
+  cree_perf::enter(cree_perf::Connections);
+  cree_perf::enter(cree_perf::Workers);
+  cree_perf::add(cree_perf::Accepted);
   try {
     // Reuse per-connection response storage; the engine lock only covers
     // shared Rime request/response construction, never the client pipe write.
     std::vector<char> reply;
-    for (;;) {
+    while (!stopping.load()) {
       Res msg{};
       // Blocking receive uses per-connection storage. Previously every client
       // overwrote the shared channel buffer before acquiring the API lock.
       DWORD count = 0;
+      // Includes idle time between requests, never charged to engine work.
+      const auto readStart=cree_perf::Clock::now();
       BOOL ok = ReadFile(pipe, &msg, sizeof(msg), &count, NULL);
       DWORD error = GetLastError();
-      if (count != sizeof(msg)) break;
+      if (count != sizeof(msg)) {
+        if (ok || (error!=ERROR_BROKEN_PIPE && error!=ERROR_NO_DATA))
+          cree_perf::add(cree_perf::TransportErrors);
+        break;
+      }
       std::vector<char> request_body;
       if (!ok) {
         if (error != ERROR_MORE_DATA) break;
@@ -494,13 +577,18 @@ void PipeServer::_ProcessPipeThread(HANDLE pipe, ServerHandler const& handler) {
                       &count, NULL)) break;
       }
       {
+        cree_perf::elapsed(cree_perf::PipeRead,readStart);
+        const auto waiting=cree_perf::Clock::now();
         std::lock_guard guard(g_api_mutex);
+        cree_perf::elapsed(cree_perf::LockWait,waiting);
+        cree_perf::Scope holding(cree_perf::LockHold);
         ClearBufferStream();
         memset(buffer.get(), 0, buff_size);
         if (!request_body.empty())
           memcpy(buffer.get(), request_body.data(), count);
         reply.clear();
         handler(msg, [this, &reply](Msg resp) {
+          cree_perf::Scope building(cree_perf::BuildReply);
           static_assert(sizeof(Msg)==sizeof(std::uint32_t), "wire reply header");
           CreeBuildPipeReply(reply, static_cast<std::uint32_t>(resp),
                              buffer.get(), buff_size, has_body);
@@ -510,13 +598,27 @@ void PipeServer::_ProcessPipeThread(HANDLE pipe, ServerHandler const& handler) {
       if(reply.empty())break;
       // One message, same header/body layout as _Send. A non-reading client
       // can no longer block every other client while holding g_api_mutex.
+      cree_perf::Scope writing(cree_perf::ServerWrite);
       _WritePipe(pipe,reply.size(),reply.data());
     }
   } catch (...) {
+    cree_perf::add(cree_perf::TransportErrors);
     // Transport errors close this connection; no key/commit replay.
   }
-  // Normal EOF and malformed messages must release the handle too.
-  _FinalizePipe(pipe);
+  // Covers EOF, malformed input, and START succeeding before write failure.
+  try {
+    std::lock_guard guard(g_api_mutex);
+    if (requests) requests->ReleaseConnectionSessions();
+  } catch (...) {
+    cree_perf::add(cree_perf::TransportErrors);
+  }
+  {
+    std::lock_guard guard(worker.handleLock);
+    _FinalizePipe(worker.pipe);
+  }
+  cree_perf::add(cree_perf::Closed);
+  cree_perf::add(cree_perf::Connections,-1);
+  cree_perf::add(cree_perf::Workers,-1);
 }
 
 // weasel::Server

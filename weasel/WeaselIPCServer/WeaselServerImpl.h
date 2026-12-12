@@ -94,12 +94,11 @@ class ServerImpl : public CWindowImpl<ServerImpl, CWindow, ServerWinTraits>
   template <typename _Resp>
   void HandlePipeMessage(PipeMessage pipe_msg, _Resp resp);
 
+  SecurityAttribute sa;
   std::unique_ptr<PipeServer> channel;
-  std::unique_ptr<boost::thread> pipeThread;
   RequestHandler* m_pRequestHandler;  // reference
   std::map<UINT, CommandHandler> m_MenuHandlers;
   HMODULE m_hUser32Module;
-  SecurityAttribute sa;
   BOOL m_darkMode;
 };
 

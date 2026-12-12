@@ -3,6 +3,7 @@
 #include <WeaselUI.h>
 #include <CreeInputPolicy.h>
 #include <map>
+#include <cstdint>
 #include <string>
 
 #include <rime_api.h>
@@ -39,6 +40,7 @@ struct SessionStatus {
   CreeTemporaryLanguage temporary;
   std::string loaded_schema_id;
   RimeSessionId session_id;
+  std::uint64_t owner=0;
 };
 typedef std::map<DWORD, SessionStatus> SessionStatusMap;
 typedef DWORD WeaselSessionId;
@@ -54,6 +56,8 @@ class RimeWithWeaselHandler : public weasel::RequestHandler {
   virtual bool ResetLearning();
   virtual DWORD AddSession(LPWSTR buffer, EatLine eat = 0);
   virtual DWORD RemoveSession(WeaselSessionId ipc_id);
+  bool OwnsSession(DWORD ipc_id) const override;
+  void ReleaseConnectionSessions() override;
   virtual BOOL ProcessKeyEvent(weasel::KeyEvent keyEvent,
                                WeaselSessionId ipc_id,
                                EatLine eat);
@@ -140,5 +144,5 @@ class RimeWithWeaselHandler : public weasel::RequestHandler {
   std::string m_shift_left = "commit_code";
   std::string m_shift_right = "temporary";
   int m_show_notifications_time;
-  DWORD m_pid;
+  DWORD m_next_session;
 };

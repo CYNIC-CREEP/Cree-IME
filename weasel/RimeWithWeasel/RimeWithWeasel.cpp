@@ -8,6 +8,7 @@
 #include <WeaselUtility.h>
 #include <boost/algorithm/string.hpp>
 #include <vector>
+#include <atomic>
 
 #include <filesystem>
 #include <map>
@@ -90,10 +91,12 @@ static void CreeReconcileLanguage(SessionStatus& state) {
     CreeRequestLanguage(state,true);
   }
 }
-WeaselSessionId _GenerateNewWeaselSessionId(const SessionStatusMap& sm, DWORD pid) {
-  if (sm.empty())
-    return (WeaselSessionId)(pid + 1);
-  return (WeaselSessionId)(sm.rbegin()->first + 1);
+// Each accepted pipe runs on one dedicated worker through EOF. OS thread
+// IDs can be reused, so give the worker a process-local, non-wire identity.
+static std::uint64_t ConnectionOwner() {
+  static std::atomic<std::uint64_t> next{0};
+  static thread_local const std::uint64_t owner=++next;
+  return owner;
 }
 
 int expand_ibus_modifier(int m) {
@@ -144,15 +147,15 @@ RimeWithWeaselHandler::RimeWithWeaselHandler(UI* ui)
       _UpdateUICallback(NULL) {
   rime_api = rime_get_api();
   assert(rime_api);
-  m_pid = GetCurrentProcessId();
+  const DWORD pid = GetCurrentProcessId();
   uint16_t msbit = 0;
   for (auto i = 31; i >= 0; i--) {
-    if (m_pid & (1 << i)) {
+    if (pid & (1u << i)) {
       msbit = i;
       break;
     }
   }
-  m_pid = (m_pid << (31 - msbit));
+  m_next_session = (pid << (31 - msbit));
   _Setup();
 }
 
@@ -168,22 +171,6 @@ bool _UpdateUIStyleColor(RimeConfig* config,
                          UIStyle& style,
                          std::string color = "");
 void _LoadAppOptions(RimeConfig* config, AppOptionsByAppName& app_options);
-
-void _RefreshTrayIcon(const RimeSessionId session_id,
-                      const std::function<void()> _UpdateUICallback) {
-  // Session property buffer must not be shared across calls.
-  char app_name[256] = {0};
-  auto ret = rime_api->get_property(session_id, "client_app", app_name,
-                                    sizeof(app_name) - 1);
-  if (!ret || u8tow(app_name) == std::wstring(L"explorer.exe"))
-    boost::thread th([=]() {
-      ::Sleep(100);
-      if (_UpdateUICallback)
-        _UpdateUICallback();
-    });
-  else if (_UpdateUICallback)
-    _UpdateUICallback();
-}
 
 void RimeWithWeaselHandler::_Setup() {
   RIME_STRUCT(RimeTraits, weasel_traits);
@@ -287,6 +274,12 @@ void RimeWithWeaselHandler::Initialize() {
 void RimeWithWeaselHandler::Finalize() {
   m_active_session = 0;
   m_disabled = true;
+  for (const auto& entry : m_session_status_map) {
+    if (entry.second.session_id) {
+      cree_perf::add(cree_perf::Sessions,-1);
+      cree_perf::add(cree_perf::Removed);
+    }
+  }
   m_session_status_map.clear();
   LOG(INFO) << "Finalizing la rime.";
   rime_api->finalize();
@@ -310,6 +303,10 @@ DWORD RimeWithWeaselHandler::AddSession(LPWSTR buffer, EatLine eat) {
   }
   RimeSessionId session_id = (RimeSessionId)rime_api->create_session();
   if (!session_id) return 0;
+  struct UnregisteredSession {
+    RimeSessionId id;
+    ~UnregisteredSession(){ if (id) rime_api->destroy_session(id); }
+  } pending{session_id};
   // Explicit English mode must not leak into newly opened applications.
   char current_schema[128] = {};
   if (rime_api->get_current_schema(session_id, current_schema, sizeof(current_schema)) &&
@@ -320,13 +317,19 @@ DWORD RimeWithWeaselHandler::AddSession(LPWSTR buffer, EatLine eat) {
   const bool inherit=m_global_ascii_mode && previous!=m_session_status_map.end() && previous->second.session_id;
   const bool inherited_ascii=inherit && previous->second.stable_ascii;
 
-  WeaselSessionId ipc_id =
-      _GenerateNewWeaselSessionId(m_session_status_map, m_pid);
+  // Do not immediately recycle the last ID after END or maintenance.
+  do { ++m_next_session; }
+  while (!m_next_session || m_session_status_map.count(m_next_session));
+  const WeaselSessionId ipc_id=m_next_session;
   DLOG(INFO) << "Add session: created session_id = " << session_id
              << ", ipc_id = " << ipc_id;
   SessionStatus& session_status = new_session_status(ipc_id);
-  session_status.style = m_base_style;
+  session_status.owner=ConnectionOwner();
   session_status.session_id = session_id;
+  pending.id=0;
+  cree_perf::enter(cree_perf::Sessions);
+  cree_perf::add(cree_perf::Created);
+  session_status.style = m_base_style;
   session_status.english_completion=cree_english_enabled;
   _ReadClientInfo(ipc_id, buffer);
   // An explicitly enabled global mode follows the active session, not map order.
@@ -347,7 +350,6 @@ DWORD RimeWithWeaselHandler::AddSession(LPWSTR buffer, EatLine eat) {
     _LoadSchemaSpecificSettings(ipc_id, schema_id);
     _LoadAppInlinePreeditSet(ipc_id, true);
     _UpdateInlinePreeditStatus(ipc_id);
-    _RefreshTrayIcon(session_id, _UpdateUICallback);
     session_status.status = status;
     session_status.status.is_ascii_mode = CreeLogicalAscii(session_id);
     session_status.__synced = false;
@@ -365,14 +367,34 @@ DWORD RimeWithWeaselHandler::AddSession(LPWSTR buffer, EatLine eat) {
   return ipc_id;
 }
 
+bool RimeWithWeaselHandler::OwnsSession(DWORD ipc_id) const {
+  auto it=m_session_status_map.find(ipc_id);
+  return it!=m_session_status_map.end() && it->second.session_id &&
+         it->second.owner==ConnectionOwner();
+}
+
+void RimeWithWeaselHandler::ReleaseConnectionSessions() {
+  const auto owner=ConnectionOwner();
+  for (auto it=m_session_status_map.begin(); it!=m_session_status_map.end();) {
+    auto current=it++;
+    if (current->second.owner!=owner || !current->second.session_id) continue;
+    cree_perf::add(cree_perf::Orphans);
+    RemoveSession(current->first);
+  }
+}
+
 DWORD RimeWithWeaselHandler::RemoveSession(WeaselSessionId ipc_id) {
+  if (!OwnsSession(ipc_id)) return 0;
   if (m_ui && m_active_session == ipc_id)
     m_ui->Hide();
   if (m_disabled)
     return 0;
   DLOG(INFO) << "Remove session: session_id = " << to_session_id(ipc_id);
   // TODO: force committing? otherwise current composition would be lost
-  rime_api->destroy_session(to_session_id(ipc_id));
+  const bool removed=rime_api->destroy_session(to_session_id(ipc_id))!=0;
+  cree_perf::add(removed ? cree_perf::EngineDestroyed : cree_perf::EngineMissing);
+  cree_perf::add(cree_perf::Sessions,-1);
+  cree_perf::add(cree_perf::Removed);
   m_session_status_map.erase(ipc_id);
   if (m_active_session == ipc_id) m_active_session = 0;
   return 0;
@@ -798,7 +820,7 @@ void RimeWithWeaselHandler::_GetCandidateInfo(CandidateInfo& cinfo,
 
 void RimeWithWeaselHandler::StartMaintenance() {
   if (m_ui) { m_ui->Hide(); m_ui->InvalidateInputPosition(); }
-  m_session_status_map.clear();
+  cree_perf::add(cree_perf::Maintenance);
   Finalize();
   _UpdateUI(0);
 }
@@ -809,7 +831,8 @@ void RimeWithWeaselHandler::EndMaintenance(DWORD result) {
     Initialize();
     _UpdateUI(0);
   }
-  m_session_status_map.clear();
+  // A duplicate END must not detach sessions created after recovery.
+  m_session_status_map.erase(0);
   if (m_ui) { m_ui->Hide(); m_ui->InvalidateInputPosition(); }
   // Notify the service lifecycle after recovery, even for unspecified
   // maintenance completion (close instead of claiming deployment success).
@@ -880,6 +903,7 @@ bool RimeWithWeaselHandler::_IsDeployerRunning() {
 }
 
 void RimeWithWeaselHandler::_UpdateUI(WeaselSessionId ipc_id) {
+  cree_perf::Scope timing(cree_perf::ServerUI);
   CreePerfScope trace(L"server.candidate_ui");
   // if m_ui nullptr, _UpdateUI meaningless
   if (!m_ui)
@@ -915,9 +939,12 @@ void RimeWithWeaselHandler::_UpdateUI(WeaselSessionId ipc_id) {
     m_ui->Update(weasel_context, weasel_status);
   }
 
-  // Tray identity changes only on mode, style or maintenance changes. Avoid
-  // the legacy delayed explorer thread on every composing keystroke.
-  if (_UpdateUICallback) _UpdateUICallback();
+  // Both AddSession and _GetStatus reach this refresh. A second delayed
+  // thread could outlive WeaselServerApp and dereference its tray callback.
+  if (_UpdateUICallback) {
+    cree_perf::Scope trayTime(cree_perf::Tray);
+    _UpdateUICallback();
+  }
 
   m_message_type.clear();
   m_message_value.clear();
@@ -1877,8 +1904,7 @@ void RimeWithWeaselHandler::_GetStatus(Status& stat,
         if (session_status.style.inline_preedit != inline_preedit)
           // in case of inline_preedit set in schema
           _UpdateInlinePreeditStatus(ipc_id);
-        // refresh icon after schema changed
-        _RefreshTrayIcon(session_id, _UpdateUICallback);
+        // _UpdateUI refreshes the tray after committing the style.
         m_ui->style() = session_status.style;
         if (!stat.composing && !_IsSessionTSF(session_id) &&
             m_show_notifications.find("schema") != m_show_notifications.end() &&
@@ -1895,6 +1921,7 @@ void RimeWithWeaselHandler::_GetStatus(Status& stat,
 
 void RimeWithWeaselHandler::_GetContext(Context& weasel_context,
                                         RimeSessionId session_id) {
+  cree_perf::Scope contextTime(cree_perf::Context);
   RIME_STRUCT(RimeContext, ctx);
   if (rime_api->get_context(session_id, &ctx)) {
     if (ctx.composition.length > 0) {
