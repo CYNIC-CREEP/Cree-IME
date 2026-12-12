@@ -75,8 +75,14 @@ static int host(bool microsoft) {
         SUCCEEDED(manager.As(&keys)),"TSF manager");
   check(SUCCEEDED(CoCreateInstance(CLSID_TF_InputProcessorProfiles,nullptr,
         CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&profiles))),"profiles");
+  ComPtr<ITfInputProcessorProfiles> languages;
+  check(SUCCEEDED(profiles.As(&languages)),"TSF language profiles");
+  HRESULT enable=languages->EnableLanguageProfile(cls,0x804,profile,TRUE);
+  HRESULT change=languages->ChangeCurrentLanguage(0x804);
+  std::printf("enable=%08lx language=%08lx\n",enable,change);
+  pump(200);
   HRESULT hr=profiles->ActivateProfile(TF_PROFILETYPE_INPUTPROCESSOR,0x804,cls,profile,
-      nullptr,TF_IPPMF_DONTCARECURRENTINPUTLANGUAGE|TF_IPPMF_ENABLEPROFILE|TF_IPPMF_FORPROCESS);
+      nullptr,TF_IPPMF_ENABLEPROFILE|TF_IPPMF_FORPROCESS);
   pump(500);
   TF_INPUTPROCESSORPROFILE active{};
   if (FAILED(hr) || profiles->GetActiveProfile(GUID_TFCAT_TIP_KEYBOARD,&active)!=S_OK ||
@@ -166,6 +172,8 @@ static int host(bool microsoft) {
 }
 int wmain(int argc,wchar_t** argv) {
   if (argc!=2) return 3;
+  // Changes language on the disposable account only.
+  if (!GetEnvironmentVariableW(L"CREE_DISPOSABLE_TSF_TEST",nullptr,0)) return 3;
   std::wstring mode=argv[1];
   check(SUCCEEDED(CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED)),"STA");
   int result=0;

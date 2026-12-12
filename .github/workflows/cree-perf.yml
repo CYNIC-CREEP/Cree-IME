@@ -9,6 +9,8 @@ jobs:
   baseline:
     runs-on: windows-2022
     timeout-minutes: 25
+    env:
+      CREE_DISPOSABLE_TSF_TEST: '1'
     steps:
       - uses: actions/checkout@v5
         with:
@@ -26,6 +28,14 @@ jobs:
           if ((Get-FileHash $exe).Hash -ne '97714DDDB333017DAAC519B92C3E5D06D5C2665889F3FC3666155B952E16471A') { throw 'Invalid baseline' }
           $p = Start-Process $exe -ArgumentList /S -WindowStyle Hidden -PassThru
           if (!$p.WaitForExit(420000) -or $p.ExitCode) { throw 'Baseline install failed' }
+      - name: Provide Chinese input language in the disposable account
+        shell: powershell
+        run: |
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Requires disposable runner' }
+          $languages = New-WinUserLanguageList zh-CN
+          $languages.Add('en-US')
+          Set-WinUserLanguageList $languages -Force
+          Get-WinUserLanguageList
       - uses: ilammy/msvc-dev-cmd@v1
       - name: Compile independent RichEdit and COM probe
         run: cl.exe /nologo /utf-8 /EHsc /std:c++17 /MT /Fetsf_host.exe tests\tsf_host.cpp
@@ -36,3 +46,14 @@ jobs:
       - name: Compare Microsoft Pinyin on the same desktop
         if: always()
         run: .\tsf_host.exe --pinyin
+      - name: Short session comparison
+        if: always()
+        run: |
+          python -m pip install psutil
+          python tests/pipe_soak.py --baseline --quick
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: installed-v034-quick
+          path: soak.jsonl
+          if-no-files-found: error

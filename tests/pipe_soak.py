@@ -101,7 +101,8 @@ def run(baseline):
     with Pipe() as live:
         sid = live.start()
         sample(live, sid, 10)
-        for mode, count in [("warm", 0), ("end", 1000)] + [("eof", 250)]*4:
+        n = 8 if "--quick" in sys.argv else 250
+        for mode, count in [("warm", 0), ("end", n*4)] + [("eof", n)]*4:
             ids = set()
             for i in range(count):
                 with Pipe() as client:
