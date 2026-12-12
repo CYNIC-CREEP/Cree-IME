@@ -412,7 +412,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [sessions, endurance]
+        scenario: [sessions, endurance, rich-edit]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -430,7 +430,7 @@ jobs:
           python -m pip install psutil
           if ($LASTEXITCODE) { throw 'psutil unavailable' }
       - name: Check counters and installed TSF factory balance
-        if: matrix.scenario == 'sessions'
+        if: matrix.scenario != 'endurance'
         shell: pwsh
         env:
           CREE_DISPOSABLE_TSF_TEST: '1'
@@ -446,7 +446,22 @@ jobs:
           if ($LASTEXITCODE) { throw 'Host compilation failed' }
           .\tsf_host.exe --factory
           if ($LASTEXITCODE) { throw 'TSF lifetime failed' }
+      - name: Set Chinese input on the disposable RichEdit test account
+        if: matrix.scenario == 'rich-edit'
+        shell: powershell
+        run: |
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Disposable runner required' }
+          $languages = New-WinUserLanguageList zh-CN
+          $languages.Add('en-US')
+          Set-WinUserLanguageList $languages -Force
+      - name: Exercise both registered TIPs with actual RichEdit documents
+        if: matrix.scenario == 'rich-edit'
+        env:
+          TEST_BUILD: ${{ github.sha }}
+          CREE_DISPOSABLE_TSF_TEST: '1'
+        run: python tests/tsf_comparison.py
       - name: Run installed service workload
+        if: matrix.scenario != 'rich-edit'
         run: python tests/pipe_soak.py --${{ matrix.scenario }}
       - uses: actions/upload-artifact@v6
         if: always()
@@ -455,6 +470,8 @@ jobs:
           path: |
             soak.jsonl
             tsf_host.exe
+            host.txt
+            comparison.jsonl
           if-no-files-found: error
   delivery:
     needs: [install, upgrade, coexistence, installer-ui, performance]
@@ -475,6 +492,7 @@ jobs:
           New-Item -ItemType Directory -Force delivery | Out-Null
           Copy-Item smoke-input/Cree-IME-V0.35-Setup.exe delivery/
           Copy-Item docs/INSTALL_BETA.md delivery/README.md
+          Copy-Item tools/perf delivery/Perf-Audit -Recurse
           $required = '${{ inputs.sign }}' -eq 'true'
           ./scripts/verify-signatures.ps1 -Paths @('delivery/Cree-IME-V0.35-Setup.exe') -RequireTrusted:$required -Report 'delivery/SIGNATURE.json'
           $hash = (Get-FileHash delivery/Cree-IME-V0.35-Setup.exe -Algorithm SHA256).Hash

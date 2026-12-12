@@ -1,6 +1,6 @@
 ## V0.35 Beta
 
-本版专修长时间使用后输入延迟。基线为 v0.34-beta 的 c2f01fc，保留界面、定位、词库和学习机制。见[调查记录](docs/V035_PERFORMANCE_INVESTIGATION.md)和[安装说明](docs/INSTALL_BETA.md)。
+本版专修长时间使用后输入延迟。基线为 v0.34-beta 的 c2f01fc，保留界面、定位、词库和学习机制。双击 [Run-Cree-Perf-Audit.cmd](tools/perf/Run-Cree-Perf-Audit.cmd) 可按需只读采样，详见[采集说明](tools/perf/README.md)。见[调查记录](docs/V035_PERFORMANCE_INVESTIGATION.md)和[安装说明](docs/INSTALL_BETA.md)。
 
 ## V0.27 Beta（开发候选）
 - 基线 V0.26 4695a9a / run 47673158011（11 项验收通过）。用户确认微信切换独立候选窗后连续输入和删除不再抖动，首、次字母之间仍有小位移。
