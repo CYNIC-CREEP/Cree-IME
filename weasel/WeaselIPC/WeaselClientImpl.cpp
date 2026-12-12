@@ -236,7 +236,7 @@ bool ClientImpl::_WriteClientInfo() {
   channel << L"action=session\n";
   channel << L"session.client_app=" << app_name.c_str() << L"\n";
   channel << L"session.client_type=" << (is_ime ? L"ime" : L"tsf") << L"\n";
-  channel << L"session.client_revision=34\n"; // additive; legacy servers ignore it
+  channel << L"session.client_revision=35\n"; // additive; legacy servers ignore it
   channel << L".\n";
   return true;
 }
