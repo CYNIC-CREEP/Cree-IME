@@ -1,7 +1,7 @@
-name: Cree installed TSF baseline
+name: Cree installed TSF boundary tests
 on:
   push:
-    branches: [draft/v0.35-perf]
+    branches: [ci/v036-check]
     paths:
       - .github/workflows/cree-perf.yml
       - tests/tsf_comparison.py
@@ -10,11 +10,11 @@ permissions:
   contents: read
   actions: read
 jobs:
-  baseline:
+  host:
     runs-on: windows-2022
     timeout-minutes: 25
     env:
-      TEST_BUILD: c2f01fcc15a5539a45839630a59a0191d03c0267
+      TEST_BUILD: 12bfb152820f1075ca46348ecc8999baa7ab99bc
       CREE_DISPOSABLE_TSF_TEST: '1'
     steps:
       - uses: actions/checkout@v5
@@ -22,40 +22,36 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v7
         with:
-          name: Cree IME V0.34
+          name: cree-v036-beta-staging-12bfb152820f1075ca46348ecc8999baa7ab99bc
           github-token: ${{ github.token }}
-          run-id: 48688909971
+          run-id: 51338942404
           path: pinned
       - shell: pwsh
         run: |
           if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or (Test-Path "$env:APPDATA/CreeIME")) { throw 'Requires disposable runner' }
-          $exe = 'pinned/Cree-IME-V0.34-Setup.exe'
-          if ((Get-FileHash $exe).Hash -ne '97714DDDB333017DAAC519B92C3E5D06D5C2665889F3FC3666155B952E16471A') { throw 'Invalid baseline' }
+          $exe = 'pinned/Cree-IME-V0.36-Setup.exe'
+          if ((Get-FileHash $exe).Hash -ne '0C2CD525DA767556987A9B195D9D581FC2FBB054DE33C6F7420D9E9F7051496F') { throw 'Wrong candidate' }
           $p = Start-Process $exe -ArgumentList /S -WindowStyle Hidden -PassThru
-          if (!$p.WaitForExit(420000) -or $p.ExitCode) { throw 'Baseline install failed' }
-      - name: Provide Chinese input language in the disposable account
-        shell: powershell
-        run: |
-          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Requires disposable runner' }
-          $languages = New-WinUserLanguageList zh-CN
-          $languages.Add('en-US')
-          Set-WinUserLanguageList $languages -Force
-          Get-WinUserLanguageList
-      - uses: ilammy/msvc-dev-cmd@v1
-      - name: Compile independent RichEdit and COM probe
-        run: cl.exe /nologo /utf-8 /EHsc /std:c++17 /MT /Fetsf_host.exe tests\tsf_host.cpp
-      - name: Check class factory lifetime
-        run: .\tsf_host.exe --baseline
-      - name: Measure normal, abrupt and explicit cleanup using both installed TIPs
-        run: |
-          python -m pip install psutil
-          if ($LASTEXITCODE) { throw 'psutil unavailable' }
-          python tests/tsf_comparison.py --baseline
-      - uses: actions/upload-artifact@v6
-        if: always()
+          if (!$p.WaitForExit(420000) -or $p.ExitCode) { throw 'Test install failed' }
+      - uses: actions/download-artifact@v7
         with:
-          name: rich-edit-comparison
-          path: |
-            host.txt
-            comparison.jsonl
-          if-no-files-found: error
+          name: cree-ipc-benchmark-12bfb152820f1075ca46348ecc8999baa7ab99bc
+          github-token: ${{ github.token }}
+          run-id: 51338942404
+          path: pinned
+      - name: Check new commands on the isolated service
+        shell: pwsh
+        run: |
+          $root=Join-Path $env:ProgramFiles 'Cree IME'
+          $p=Start-Process -FilePath (Join-Path $root 'CreeIMESettings.exe') -WindowStyle Hidden -ArgumentList '--ci-diagnostics-and-rules' -PassThru
+          if (!$p.WaitForExit(90000) -or $p.ExitCode) {
+            Get-Content "$env:RUNNER_TEMP/cree-management-error.txt" -ErrorAction Continue
+            throw 'Report or preference bridge failed'
+          }
+          Write-Host "PASS: installed report file clipboard and settings edits"
+      - name: Exercise the context menu IPC and explicit commits
+        if: always()
+        shell: pwsh
+        run: |
+          & .\pinned\cree-native-regression.exe --candidate-edits
+          if ($LASTEXITCODE) {throw 'IPC edits failed'}
