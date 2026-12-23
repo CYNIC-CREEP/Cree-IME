@@ -415,7 +415,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [sessions, endurance, rich-edit]
+        scenario: [sessions, endurance, rich-edit, boundary]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -450,7 +450,7 @@ jobs:
           .\tsf_host.exe --factory
           if ($LASTEXITCODE) { throw 'TSF lifetime failed' }
       - name: Set Chinese input on the disposable RichEdit test account
-        if: matrix.scenario == 'rich-edit'
+        if: matrix.scenario == 'rich-edit' || matrix.scenario == 'boundary'
         shell: powershell
         run: |
           if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Disposable runner required' }
@@ -463,8 +463,51 @@ jobs:
           TEST_BUILD: ${{ github.sha }}
           CREE_DISPOSABLE_TSF_TEST: '1'
         run: python tests/tsf_comparison.py
+      - name: Exercise delayed edit locks, host UI, reconnect and the actual right-click menu
+        if: matrix.scenario == 'boundary'
+        shell: pwsh
+        env:
+          CREE_DISPOSABLE_TSF_TEST: '1'
+        run: |
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Disposable runner only' }
+          foreach ($mode in 'lock','host-ui','menu'){
+            & .\tsf_host.exe "--$mode" | Tee-Object -FilePath "$mode.txt"
+            if ($LASTEXITCODE) { throw "TSF failed in $mode" }
+          }
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Disposable runner only' }
+          $path = Join-Path $env:ProgramFiles 'Cree IME\CreeIMEServer.exe'
+          $server=Get-Process -Name CreeIMEServer
+          if ($server.Count -ne 1 -or $server.Path -ne $path) { throw 'Wrong service instance' }
+          $p=Start-Process -FilePath $path -ArgumentList /quit -PassThru -WindowStyle Hidden
+          if (!$p.WaitForExit(15000) -or !$server.WaitForExit(15000)) { throw 'Service shutdown' }
+          $next=Start-Process -FilePath $path -ArgumentList /ensure -WindowStyle Hidden -PassThru
+          $ready=Start-Process -FilePath $path -ArgumentList /ready -WindowStyle Hidden -PassThru
+          if (!$ready.WaitForExit(60000) -or $ready.ExitCode -or $next.HasExited) { throw 'Readiness' }
+          $q=Start-Process -FilePath $path -ArgumentList '/query-candidates tijiao candidates.txt' -PassThru -WindowStyle Hidden
+          if (!$q.WaitForExit(10000) -or $q.ExitCode) { throw 'Query' }
+          $words=Get-Content candidates.txt
+          if ($words[0] -ne 'creeq1' -or $words.Count -lt 2 -or $words -contains 'e68f90e4baa4') { throw 'Hidden candidate reappeared' }
+          Write-Host 'PASS: persisted rule applied to new service session'
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Disposable runner only' }
+          $app = Start-Process -FilePath .\tsf_host.exe -ArgumentList '--reconnect' -PassThru -RedirectStandardOutput reconnect.txt
+          $limit = [DateTime]::UtcNow.AddSeconds(90)
+          while (!(Test-Path paused.flag)) {
+            if ($app.HasExited -or [DateTime]::UtcNow -ge $limit) { throw 'No idle checkpoint' }
+            Start-Sleep -Milliseconds 100
+          }
+          $server = Get-Process -Name CreeIMEServer
+          $path = Join-Path $env:ProgramFiles 'Cree IME\CreeIMEServer.exe'
+          if ($server.Count -ne 1 -or $server.Path -ne $path) { throw 'Wrong service instance' }
+          $stop = Start-Process -FilePath $path -ArgumentList /quit -PassThru -WindowStyle Hidden
+          if (!$stop.WaitForExit(15000) -or !$server.WaitForExit(15000) -or $server.ExitCode) { throw 'Orderly stop failed' }
+          $new = Start-Process -FilePath $path -ArgumentList /ensure -PassThru -WindowStyle Hidden
+          $ready = Start-Process -FilePath $path -ArgumentList /ready -PassThru -WindowStyle Hidden
+          if (!$ready.WaitForExit(50000) -or $ready.ExitCode -or $new.HasExited) { throw 'Restart failed' }
+          Set-Content -LiteralPath ready.flag -Value 'ready'
+          if (!$app.WaitForExit(90000) -or $app.ExitCode) { throw 'RichEdit reconnect failed' }
+          Get-Content reconnect.txt
       - name: Run installed service workload
-        if: matrix.scenario != 'rich-edit'
+        if: matrix.scenario == 'sessions' || matrix.scenario == 'endurance'
         run: python tests/pipe_soak.py --${{ matrix.scenario }}
       - uses: actions/upload-artifact@v6
         if: always()
@@ -475,6 +518,10 @@ jobs:
             tsf_host.exe
             host.txt
             comparison.jsonl
+            lock.txt
+            host-ui.txt
+            menu.txt
+            reconnect.txt
           if-no-files-found: error
   delivery:
     needs: [install, upgrade, coexistence, installer-ui, performance]
