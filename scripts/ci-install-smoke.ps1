@@ -8,7 +8,7 @@ $log = Join-Path $root 'smoke-diagnostics'
 New-Item -ItemType Directory -Force $log | Out-Null
 $dir = Join-Path $env:ProgramFiles $(if($Location -eq 'custom'){'Cree IME 自定义测试'}else{'Cree IME'})
 $data = Join-Path $env:APPDATA 'CreeIME'
-$installer = Join-Path $root 'smoke-input/Cree-IME-V0.35-Setup.exe'
+$installer = Join-Path $root 'smoke-input/Cree-IME-V0.36-Setup.exe'
 $clsid = '{E2390AC5-899F-4F8C-9D15-B3F780B6A127}'
 $profile = '{A9F405E1-6325-4B2D-87AF-BA2981D4E730}'
 $originalClsid = '{A3F4CDED-B1E9-41EE-9CA6-7B4D0DE6CB0A}'
@@ -86,7 +86,7 @@ try {
   $installArgs=if($Location -eq 'custom'){@('/S',"/D=$dir")}else{@('/S')}
   try { Invoke-Checked $installer $installArgs 420 } catch { Write-InstallFailure; throw }
   Assert-True ((Get-ItemProperty -LiteralPath $uninstallKey).InstallLocation -eq $dir) 'Actual registered install location'
-  Assert-True ((Get-ItemProperty -LiteralPath $uninstallKey).DisplayVersion -eq 'V0.35') 'Actual installed version'
+  Assert-True ((Get-ItemProperty -LiteralPath $uninstallKey).DisplayVersion -eq 'V0.36') 'Actual installed version'
   Invoke-Checked (Join-Path $dir 'CreeIMEServer.exe') @('/ready') 60
   Assert-True (@(Get-Process -Name CreeIMEServer -ErrorAction SilentlyContinue).Count -eq 1) 'Installer leaves exactly one ready service'
   Assert-True (Test-Path -LiteralPath $uninstallKey) 'Cree uninstall entry'
@@ -117,6 +117,14 @@ try {
   Invoke-Checked (Join-Path $env:RUNNER_TEMP 'cree-native-regression.exe') @('--abbreviation-quality') 120
   Invoke-Checked (Join-Path $env:RUNNER_TEMP 'cree-native-regression.exe') @('--mixed-quality') 120
   Invoke-Checked (Join-Path $env:RUNNER_TEMP 'cree-native-regression.exe') @('--isolation') 120
+  try {
+    Invoke-Checked (Join-Path $dir 'CreeIMESettings.exe') @('--ci-diagnostics-and-rules') 90
+  } catch {
+    $detail=Join-Path $env:RUNNER_TEMP 'cree-management-error.txt'
+    if(Test-Path -LiteralPath $detail){Get-Content -LiteralPath $detail | Out-Host}
+    throw
+  }
+  Invoke-Checked (Join-Path $env:RUNNER_TEMP 'cree-native-regression.exe') @('--candidate-edits') 90
   # Check supported Windows default override API and restore the original user preference.
   try {
     Invoke-Checked (Join-Path $dir 'CreeIMESettings.exe') @('--ci-system-input') 120

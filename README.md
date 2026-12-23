@@ -1,3 +1,7 @@
+## V0.36 Beta
+
+合并拼音纠错、候选管理、诊断和输入体验优化。使用时右键点击候选可在当前拼音下隐藏、置顶、降权或清除学习记录。可在输入页恢复个人规则。关于页提供一次诊断、自动保存和复制文件。[版本说明](docs/V036.md)
+
 ## V0.35 Beta
 
 本版专修长时间使用后输入延迟。基线为 v0.34-beta 的 c2f01fc，保留界面、定位、词库和学习机制。双击 [Run-Cree-Perf-Audit.cmd](tools/perf/Run-Cree-Perf-Audit.cmd) 可按需只读采样，详见[采集说明](tools/perf/README.md)。见[调查记录](docs/V035_PERFORMANCE_INVESTIGATION.md)和[安装说明](docs/INSTALL_BETA.md)。
