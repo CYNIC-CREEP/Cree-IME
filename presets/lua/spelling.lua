@@ -4,6 +4,7 @@ local index=require("cree.spell_index")
 local wx=require("wanxiang/wanxiang")
 local english=require("cree.english_common")
 local abbr=require("cree.chinese_abbreviations")
+local extras=require("cree.pinyin_extras")
 local mixed=require("cree.chinese_mixed_v024")
 local words,syllables=index.words,index.syllables
 local M={}
@@ -140,6 +141,13 @@ local function suggest(s)
   return best,false
 end
 M.suggest=suggest
+local function only_han(s)
+  if not utf8.len(s) then return false end
+  for _,cp in utf8.codes(s) do
+    if not ((cp>=0x3400 and cp<=0x9fff) or (cp>=0x20000 and cp<=0x323af)) then return false end
+  end
+  return true
+end
 local function protected(c)
   return c.type=="custom_phrase" or c.type=="user_phrase" or c.type=="user_table" or
     c.type=="table" or c.type=="completion" or c.type=="punct"
@@ -149,7 +157,7 @@ function M.func(input,env)
   if not env.enabled or env.engine.schema.schema_id~="wanxiang" then pass();return end
   local ctx=env.engine.context
   local s=ctx.input or ""
-  if #s<4 or #s>40 or ctx.caret_pos~=#s or ctx:get_option("ascii_mode") or not s:match("^[a-z]+$")
+  if extras[s] or #s<4 or #s>40 or ctx.caret_pos~=#s or ctx:get_option("ascii_mode") or not s:match("^[a-z]+$")
      or not ctx.composition or ctx.composition:empty() then pass();return end
   local seg=ctx.composition:back()
   if seg.start~=0 or seg._end~=#s or (seg.has_tag and not seg:has_tag("abc")) then pass();return end
@@ -193,7 +201,7 @@ function M.func(input,env)
     local late={}
     for i,c in ipairs(pool) do
       if i>1 and c.start==0 and c._end==#s and not protected(c) and
-          utf8.len(c.text)>utf8.len(word) and not c.text:find("[%w%s]") then
+          c.type~="cree_symbol" and only_han(c.text) and utf8.len(c.text)>utf8.len(word) then
         late[#late+1]=c
       else yield(c) end
     end

@@ -119,6 +119,9 @@ int wmain(int argc,wchar_t** argv){
       corrected+=std::find(result.begin(),end,row.second)!=end;
     }
     std::printf("exact=%d/8 corrected=%d/14\n",exact,corrected);
+    const auto symbols=page("weiqu");
+    require(std::find(symbols.begin(),symbols.end(),u8"(╥﹏╥)")!=symbols.end(),"kaomoji preserved");
+    require(std::find(symbols.begin(),symbols.end(),u8"🥹")!=symbols.end(),"emoji preserved");
     auto sample=page("tijaiao");
     require(exact==8 && corrected==14 && !sample.empty() && sample.front()==u8"提交","spelling gate");
     require(api->destroy_session(id),"end");

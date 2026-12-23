@@ -36,4 +36,19 @@ assert(page("tijaiao","sentence","提价奥",true)=="提交")
 assert(page("tijaiao","sentence","提价奥",false)=="提价奥")
 assert(page("tijaiao","custom_phrase","个人短语",true)=="个人短语")
 assert(page("tijaiao","user_phrase","个人学习",true)=="个人学习")
+local function order(raw,first,longer)
+ local arr={Candidate("phrase",0,#raw,first),Candidate("sentence",0,#raw,longer),Candidate("phrase",0,#raw,"体教")}
+ local ctx={input=raw,caret_pos=#raw,get_option=function()return false end,
+   composition={empty=function()return false end,back=function()return {start=0,_end=#raw}end}}
+ local out={}
+ yield=function(c) out[#out+1]=c.text end
+ f.func({iter=function()local i=0;return function()i=i+1;return arr[i]end end},
+        {enabled=true,engine={context=ctx,schema={schema_id="wanxiang"}}})
+ return out[2]
+end
+assert(order("weiqu","委屈","(╥﹏╥)")=="(╥﹏╥)")
+for _,s in ipairs({"(╥﹏╥)","❤️❤️","《》《》","A/B","提交✅"}) do
+ assert(order("tijiao","提交",s)==s)
+end
+assert(order("tijiao","提交","提价哦")=="体教")
 print("PASS: exact readings protected",count,"typo and context cases passed")
