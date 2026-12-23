@@ -1,4 +1,5 @@
 // Synthetic private SDK probe: full deployed Cree data, no server, TSF or IPC.
+#define NOMINMAX
 #include <windows.h>
 #include <rime_api.h>
 #include <algorithm>
@@ -42,6 +43,48 @@ int wmain(int argc,wchar_t** argv){
     return id;
   };
   const auto id=create();
+  if(std::wstring(argv[2])==L"--spelling"){
+    api->set_property(id,"client_type","tsf");
+    auto page=[&](const std::string& s) {
+      api->clear_composition(id);
+      for(char key:s) api->process_key(id,key,0);
+      RIME_STRUCT(RimeContext,ctx);
+      require(api->get_context(id,&ctx),"test context");
+      std::vector<std::string> list;
+      std::printf("%s",s.c_str());
+      for(int j=0;j<ctx.menu.num_candidates;++j){
+        list.push_back(ctx.menu.candidates[j].text);
+        std::printf(" [%s]",list.back().c_str());
+      }
+      std::puts("");
+      api->free_context(&ctx);
+      return list;
+    };
+    int exact=0,corrected=0;
+    const std::vector<std::pair<std::string,std::string>> reference={
+      {"tijiao",u8"提交"},{"nihao",u8"你好"},{"gongzuo",u8"工作"},{"jintian",u8"今天"},
+      {"weixin",u8"微信"},{"shurufa",u8"输入法"},{"xitong",u8"系统"},{"xiexie",u8"谢谢"}};
+    const std::vector<std::pair<std::string,std::string>> mistakes={
+      {"tijaiao",u8"提交"},{"tijao",u8"提交"},{"tijaio",u8"提交"},{"tijiaoo",u8"提交"},
+      {"tijiap",u8"提交"},{"tijioa",u8"提交"},{"gognzuo",u8"工作"},{"jintain",u8"今天"},
+      {"weixni",u8"微信"},{"xitnog",u8"系统"},{"kaiifa",u8"开发"},{"womeb",u8"我们"},
+      {"csehi",u8"测试"},{"wojintianyaotijaiaoshenqing",u8"我今天要提交申请"}};
+    for(const auto& row:reference){
+      auto result=page(row.first);
+      exact+=!result.empty() && result[0]==row.second;
+    }
+    for(const auto& row:mistakes){
+      auto result=page(row.first);
+      const auto end=result.begin()+std::min<size_t>(result.size(),3);
+      corrected+=std::find(result.begin(),end,row.second)!=end;
+    }
+    std::printf("exact=%d/8 corrected=%d/14\n",exact,corrected);
+    auto sample=page("tijaiao");
+    require(exact==8 && corrected==14 && !sample.empty() && sample.front()==u8"提交","spelling gate");
+    require(api->destroy_session(id),"end");
+    api->finalize();
+    return 0;
+  }
   auto measure=[&](const char* label){
     std::vector<long long> times;
     for(int i=0;i<110;++i){

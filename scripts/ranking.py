@@ -95,6 +95,15 @@ def build(data,presets):
     corpus=defaultdict(dict)
     mixed_corpus=defaultdict(dict)
     mixed_full=set(full_codes)
+    # Keep one frequent, verified reading per full code for the correction
+    # search. The original dictionaries and the translators remain intact.
+    correction={}
+    single={}
+    for char, entries in zi.items():
+        for reading,weight in entries:
+            key=plain(reading)
+            if key in syllables and weight>=20000 and weight>single.get(key,(0,''))[0]:
+                single[key]=(weight,char)
     def mixed_keys(spelling):
         n=len(spelling)
         if not 2<=n<=5:return set()
@@ -111,6 +120,10 @@ def build(data,presets):
         if len(full)<=5: full_codes.add(full)
         mixed_full.add(full)
         weight=int(row[2])
+        if weight>=1500 and 4<=len(full)<=20:
+            best=correction.get(full)
+            if best is None or weight>best[0]:
+                correction[full]=(weight,row[0])
         if weight<30000: continue
         key=''.join(s[0] for s in spelling)
         corpus[key][row[0]]=max(weight,corpus[key].get(row[0],0))
@@ -165,6 +178,17 @@ def build(data,presets):
     assert len(extras)>=200
     for k,v in {'jia':['+'],'jiajia':['+'],'jiahao':['+'],'jian':['−','-'],'jianhao':['−','-'],'jianqu':['−','-'],'cheng':['×'],'chengyi':['×'],'chenghao':['×'],'chu':['÷'],'chuyi':['÷'],'chuhao':['÷'],'jiajianchengchu':['+','−','×','÷','+ − × ÷']}.items(): extras[k]=v
     lua=data/'lua'/'cree';lua.mkdir(exist_ok=True)
+    # A short flat string value avoids per-word nested Lua tables and is
+    # shared across sessions via require. Weight is the original corpus weight.
+    with (lua/'spell_index.lua').open('w',encoding='utf-8',newline='\n') as stream:
+        stream.write('return {words={\n')
+        for key,(weight,word) in sorted(correction.items()):
+            stream.write(f'["{key}"]="{word}:{weight}",\n')
+        stream.write('},syllables={\n')
+        for key in sorted(syllables):
+            char=single.get(key,(0,''))[1]
+            stream.write(f'["{key}"]="{char}",\n')
+        stream.write('}}\n')
     (lua/'english_prefix.lua').write_text(lua_table(prefix),encoding='utf-8')
     # Exact common words are protected in mixed Chinese mode; retain all rare
     # entries in the extension, but do not treat every rare Latin token as a word.
@@ -176,6 +200,7 @@ def build(data,presets):
     for f in (presets/'lua').glob('*.lua'):
         (lua/f.name).write_bytes(f.read_bytes())
     summary={'english_core_rows':len(first),'english_extension_rows':len(rest),'english_core_words':len(core),'chinese_codes':len(cn),'chinese_patch_rows':len(patch),'abbreviation_codes':len(abbr),'abbreviation_words':sum(map(len,abbr.values())),'mixed_codes':len(mixed),'mixed_words':sum(map(len,mixed.values())),'extras_codes':len(extras)}
+    summary['correction_codes']=len(correction)
     (data/'cree-ranking.json').write_text(json.dumps(summary,ensure_ascii=False),encoding='utf-8')
     assert cn['t'][:3]==['他','她','它']
     assert prefix['det'][:3]==['detail','detect','determine']

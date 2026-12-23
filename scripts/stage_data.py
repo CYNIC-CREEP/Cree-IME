@@ -94,6 +94,8 @@ def stage():
         filters.insert(filters.index('lua_filter@*wanxiang.super_sequence*F'),'lua_filter@*cree.adaptive_v024')
         filters.insert(filters.index('lua_filter@*wanxiang.super_sequence*F'),'lua_filter@*cree.latin_names_v025')
         filters.insert(filters.index('lua_filter@*wanxiang.super_sequence*F'),'lua_filter@*cree.punctuation_v022')
+        # Explicit user ordering still runs after spelling suggestions.
+        filters.insert(filters.index('lua_filter@*wanxiang.super_sequence*F'),'lua_filter@*cree.spelling')
         # Keep upstream Lua assets byte-identical; use a separate paired P/F module.
         install_sequence_overlay(data,obj)
         # Explicit display rules run after manual upstream sequencing, before deduplication.

@@ -1,0 +1,204 @@
+-- One-edit suggestions for the shipped full-pinyin profiles. All text
+-- comes from indexed, verified readings. Never change ctx.input or commit.
+local index=require("cree.spell_index")
+local wx=require("wanxiang/wanxiang")
+local english=require("cree.english_common")
+local abbr=require("cree.chinese_abbreviations")
+local mixed=require("cree.chinese_mixed_v024")
+local words,syllables=index.words,index.syllables
+local M={}
+local neighbours={}
+local rows={"qwertyuiop","asdfghjkl","zxcvbnm"}
+for i,row in ipairs(rows) do
+  for j=1,#row do
+    local a=row:sub(j,j)
+    neighbours[a]={}
+    for k=math.max(1,i-1),math.min(3,i+1) do
+      for l=math.max(1,j-1),math.min(#rows[k],j+1) do
+        neighbours[a][rows[k]:sub(l,l)]=true
+      end
+    end
+  end
+end
+local function decode(s)
+  if s then
+    local word,n=s:match("^(.+):(%d+)$")
+    if word then return word,tonumber(n) end
+  end
+end
+local function profile(config)
+  -- Inspect the compiled profile once. Off, double pinyin, a custom
+  -- algebra or a separate native corrector must not acquire new behaviour.
+  if config:get_bool("translator/enable_correction") then return false end
+  local list=config:get_list("speller/algebra")
+  if not list then return false end
+  for i=0,list.size-1 do
+    local item=list:get_value_at(i)
+    if item and item:get_string()=="fuzz/^tian$/tain/" then return true end
+  end
+  return false
+end
+function M.init(env)
+  env.enabled=wx.get_input_method_type(env)=="pinyin" and profile(env.engine.schema.config)
+end
+
+-- Best exact segmentation from either end. A single frequent syllable
+-- can provide context, but it cannot itself be the proposed correction.
+local function segments(s,reverse)
+  local n=#s
+  local dp={[0]={cost=0,text=""}}
+  for i=1,n do
+    for j=math.max(0,i-20),i-1 do
+      local base=dp[j]
+      if base then
+        local key=reverse and s:sub(n-i+1,n-j) or s:sub(j+1,i)
+        local word,freq=decode(words[key])
+        local cost=word and 4-math.min(math.log(freq/1500),6)*0.35 or 5
+        word=word or syllables[key]
+        if word and word~="" and (not dp[i] or base.cost+cost<dp[i].cost) then
+          dp[i]={cost=base.cost+cost,text=reverse and word..base.text or base.text..word}
+        end
+      end
+    end
+  end
+  return dp
+end
+local function spellable(s)
+  local ok={[0]=true}
+  for i=1,#s do
+    for k=math.max(0,i-6),i-1 do
+      if ok[k] and syllables[s:sub(k+1,i)] then ok[i]=true;break end
+    end
+  end
+  return ok[#s]
+end
+local letters="abcdefghijklmnopqrstuvwxyz"
+local function one_edit(raw)
+  local best,score=nil,-100
+  local n=#raw
+  local function test(key,bonus)
+    local entry=words[key]
+    if not entry then return end
+    local word,weight=decode(entry)
+    local rank=math.log(weight)+bonus
+    if rank>score then score=rank;best=word end
+  end
+  for i=1,n+1 do
+    local a,b=raw:sub(1,i-1),raw:sub(i+1)
+    local c=raw:sub(i,i)
+    if i<=n then
+      test(a..b,(a:sub(-1)==c or b:sub(1,1)==c) and 4.5 or 2.1)
+      if i<n and c~=b:sub(1,1) then test(a..b:sub(1,1)..c..b:sub(2),4) end
+    end
+    for j=1,26 do
+      local d=letters:sub(j,j)
+      test(a..d..c..b,d==c and 2.3 or 1.5)
+      if i<=n and c~=d then test(a..d..b,neighbours[c][d] and 2.8 or -0.8) end
+    end
+  end
+  return best,score
+end
+local function suggest(s)
+  if #s<4 or #s>40 or words[s] or syllables[s] or english[s] or abbr[s]
+      or not s:match("^[a-z]+$") then return end
+  local valid=spellable(s)
+  local word,score
+  if #s<=21 then word,score=one_edit(s) end
+  if word and (not valid or score>=11) then return word,not valid and not mixed[s] and score>=9 end
+  if valid or #s<9 then return end
+  local left,right=segments(s,false),segments(s,true)
+  local spans={}
+  for i=0,#s-4 do
+    if left[i] then
+      for j=math.max(0,#s-i-21),#s-i-4 do
+        if right[j] and i+j>0 then
+          local cost=left[i].cost+right[j].cost
+          spans[#spans+1]={i=i,j=j,cost=cost,priority=cost+1.8*math.abs(#s-i-j-6)}
+        end
+      end
+    end
+  end
+  table.sort(spans,function(a,b)
+    if a.priority~=b.priority then return a.priority<b.priority end
+    if a.i~=b.i then return a.i<b.i end
+    return a.j<b.j
+  end)
+  -- Bound both substitutions and temporary strings for long compositions.
+  local best,bestScore=nil,-math.huge
+  for k=1,math.min(6,#spans) do
+    local p=spans[k]
+    local middle=s:sub(p.i+1,#s-p.j)
+    if not words[middle] and not spellable(middle) then
+      local fixed,rank=one_edit(middle)
+      if fixed and rank-p.cost>bestScore then
+        bestScore=rank-p.cost
+        best=left[p.i].text..fixed..right[p.j].text
+      end
+    end
+  end
+  -- Context assembled from several readings is always an alternative.
+  return best,false
+end
+M.suggest=suggest
+local function protected(c)
+  return c.type=="custom_phrase" or c.type=="user_phrase" or c.type=="user_table" or
+    c.type=="table" or c.type=="completion" or c.type=="punct"
+end
+function M.func(input,env)
+  local function pass() for c in input:iter() do yield(c) end end
+  if not env.enabled or env.engine.schema.schema_id~="wanxiang" then pass();return end
+  local ctx=env.engine.context
+  local s=ctx.input or ""
+  if #s<4 or #s>40 or ctx.caret_pos~=#s or ctx:get_option("ascii_mode") or not s:match("^[a-z]+$")
+     or not ctx.composition or ctx.composition:empty() then pass();return end
+  local seg=ctx.composition:back()
+  if seg.start~=0 or seg._end~=#s or (seg.has_tag and not seg:has_tag("abc")) then pass();return end
+  local word,freq=decode(words[s])
+  local fix,strong
+  if not word then
+    if env.last~=s then
+      env.last=s
+      env.fix,env.strong=suggest(s)
+    end
+    fix,strong=env.fix,env.strong
+  end
+  if not fix and (not word or freq<10000) then pass();return end
+  local it,state,var=input:iter()
+  local pool={}
+  local real
+  for i=1,(fix and 6 or 8) do
+    local c=it(state,var)
+    if not c then break end
+    var=c;pool[i]=c
+    if c.start==0 and c._end==#s and c.text==fix then real=c end
+    if i==1 and word and c.text~=word then break end
+  end
+  local first=pool[1]
+  if fix then
+    local keep=first and (not strong or protected(first) or first.text==fix)
+    if keep then yield(first) end
+    if not first or first.text~=fix then
+      if not real then
+        real=Candidate("cree_correction",0,#s,fix,"")
+        real.preedit=s
+      end
+      yield(real)
+    end
+    for i,c in ipairs(pool) do
+      if not (i==1 and keep) and c~=real then yield(c) end
+    end
+  else
+    -- Only demote over-segmented alternatives under a strong exact winner.
+    -- Keep genuine same-length homophones, personal phrases and the winner.
+    local late={}
+    for i,c in ipairs(pool) do
+      if i>1 and c.start==0 and c._end==#s and not protected(c) and
+          utf8.len(c.text)>utf8.len(word) and not c.text:find("[%w%s]") then
+        late[#late+1]=c
+      else yield(c) end
+    end
+    for _,c in ipairs(late) do yield(c) end
+  end
+  for c in it,state,var do yield(c) end
+end
+return M
