@@ -1,0 +1,253 @@
+name: Rebuild pinned Windows upgrade fixtures
+on:
+  push:
+    branches: [ci/v036-upgrade-inputs]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  preflight:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: V0.34
+            source: c2f01fcc15a5539a45839630a59a0191d03c0267
+          - version: V0.35
+            source: 5424d3d1f1163667057c0a8f57b3508d658337aa
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ matrix.source }}
+          persist-credentials: false
+      - name: Check installer staging and rollback structure
+        run: python3 tests/test_installer_upgrade.py
+      - name: Test metadata authentication and bounded retry contracts
+        run: python3 tests/test_model_source.py
+      - name: Check official model metadata before expensive build
+        env:
+          CREE_MODEL_API_TOKEN: ${{ github.token }}
+        run: python3 scripts/check_model_source.py
+      - name: Compile and run portable template caret tests
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -Iweasel/include tests/template_caret_regression.cpp -o /tmp/cree-template-test
+          /tmp/cree-template-test
+      - name: Input state machine and English learning preflight
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -Iweasel/include tests/input_policy_regression.cpp -o /tmp/cree-input-test
+          /tmp/cree-input-test
+          # Model legacy Windows SDK macros even on Linux; catches near/far identifiers.
+          g++ -std=c++17 -Dnear= -Dfar= -Wall -Wextra -Werror -Iweasel/include tests/input_policy_regression.cpp -o /tmp/cree-input-sdk-macro-test
+          /tmp/cree-input-sdk-macro-test
+          sudo apt-get update -qq
+          sudo apt-get install -y lua5.4 fonts-dejavu-core
+          luac5.4 -p presets/lua/rank.lua
+          lua5.4 tests/english_learning_regression.lua
+          lua5.4 tests/rank_regression.lua
+          lua5.4 tests/candidate_rules_regression.lua
+          lua5.4 tests/punctuation_regression.lua
+          lua5.4 tests/abbreviation_regression.lua
+          lua5.4 tests/adaptive_regression.lua
+          lua5.4 tests/latin_names_regression.lua
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - name: Full integrated data and immutable upstream assets preflight
+        run: |
+          python -m pip install -r requirements-build.txt
+          python tests/test_sequence_overlay.py
+          python tests/test_pinyin_correction.py
+          python scripts/make_brand_icon.py
+          python scripts/make_installer_art.py
+          python scripts/stage_data.py
+          python tests/test_stage.py
+          python tests/test_v020_contracts.py
+          python tests/test_atomic_panel.py
+          luac5.4 -p weasel/output/cree-data/lua/cree/sequence_v020.lua
+      - name: TSF key callback identity regression
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -Iweasel/include tests/pending_key_regression.cpp -o /tmp/cree-pending-key-test
+          /tmp/cree-pending-key-test
+          g++ -std=c++17 -Wall -Wextra -Werror -Iweasel/include tests/pipe_reply_regression.cpp -o /tmp/cree-pipe-reply-test
+          /tmp/cree-pipe-reply-test
+      - name: Registry path validation regression
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -Iweasel/include tests/registry_value_regression.cpp -o /tmp/cree-registry-test
+          /tmp/cree-registry-test
+      - name: Startup readiness status regression
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -Iweasel/include tests/startup_policy_regression.cpp -o /tmp/cree-startup-test
+          /tmp/cree-startup-test
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Guide formatting and Vue preflight
+        run: |
+          npm install --prefix settings --no-audit --no-fund
+          settings/node_modules/.bin/tsc --target ES2022 --module commonjs --strict --outDir /tmp/cree-guide-test tests/guide_format_regression.ts
+          node /tmp/cree-guide-test/tests/guide_format_regression.js
+          npm run build --prefix settings
+      - name: Test standalone SCEL parser
+        run: |
+          rustc --edition=2021 --test settings/src-tauri/src/scel.rs -o /tmp/cree-scel-test
+          /tmp/cree-scel-test
+  installer-path-preflight:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: V0.34
+            source: c2f01fcc15a5539a45839630a59a0191d03c0267
+          - version: V0.35
+            source: 5424d3d1f1163667057c0a8f57b3508d658337aa
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ matrix.source }}
+          persist-credentials: false
+      - name: Execute production NSIS path guard in actual silent processes
+        shell: pwsh
+        run: ./scripts/ci-path-guard.ps1
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - name: Generate actual installer artwork for early visual gate
+        shell: pwsh
+        run: |
+          python -m pip install -r requirements-build.txt
+          if ($LASTEXITCODE -ne 0) { throw 'Artwork dependencies failed' }
+          python scripts/make_installer_art.py
+          if ($LASTEXITCODE -ne 0) { throw 'Artwork generation failed' }
+      - name: Real MUI2 header screenshot before native build
+        shell: powershell
+        run: ./scripts/ci-installer-ui.ps1 -Scenario header-probe
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: old-guard-${{ matrix.version }}
+          path: |
+            path-guard-diagnostics/
+            installer-ui-evidence/
+          if-no-files-found: warn
+          retention-days: 7
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: V0.34
+            source: c2f01fcc15a5539a45839630a59a0191d03c0267
+          - version: V0.35
+            source: 5424d3d1f1163667057c0a8f57b3508d658337aa
+    needs: [preflight, installer-path-preflight]
+    runs-on: windows-2022
+    timeout-minutes: 90
+    env:
+      BOOST_ROOT: ${{ github.workspace }}\weasel\deps\boost_1_84_0
+      RELEASE_BUILD: '1'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: false
+          fetch-depth: 2
+          ref: ${{ matrix.source }}
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - name: Verify integrated data
+        shell: pwsh
+        run: |
+          python -m pip install -r requirements-build.txt
+          if ($LASTEXITCODE -ne 0) { throw 'pip failed' }
+          python scripts/make_brand_icon.py
+          if ($LASTEXITCODE -ne 0) { throw 'Brand icon generation failed' }
+          python scripts/make_installer_art.py
+          if ($LASTEXITCODE -ne 0) { throw 'Installer art generation failed' }
+          python tests/test_sequence_overlay.py
+          if ($LASTEXITCODE -ne 0) { throw 'sequence overlay tests failed' }
+          python tests/test_pinyin_correction.py
+          if ($LASTEXITCODE -ne 0) { throw 'pinyin correction fixtures failed' }
+          python scripts/stage_data.py
+          if ($LASTEXITCODE -ne 0) { throw 'stage failed' }
+          python tests/test_stage.py
+          if ($LASTEXITCODE -ne 0) { throw 'stage tests failed' }
+          python tests/test_v020_contracts.py
+          if ($LASTEXITCODE -ne 0) { throw 'Historical contracts failed' }
+          python tests/test_atomic_panel.py
+          if ($LASTEXITCODE -ne 0) { throw 'atomic panel contracts failed' }
+      - uses: microsoft/setup-msbuild@v2
+      - name: Check C++ environment and prepare SDKs
+        shell: pwsh
+        run: ./scripts/ci-prepare-windows.ps1
+      - name: Execute real librime SDK with Unicode program and data paths before costly build
+        shell: pwsh
+        run: ./scripts/ci-rime-unicode.ps1
+      - name: MSVC Win32 installer and TSF/IPC source precheck (no linking or installation)
+        shell: pwsh
+        run: ./scripts/ci-setup-precheck.ps1
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Build Vue settings frontend
+        shell: pwsh
+        working-directory: settings
+        run: |
+          npm install --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { throw 'npm install failed' }
+          npm run build
+          if ($LASTEXITCODE -ne 0) { throw 'Vue typecheck/build failed' }
+      - name: Build and test Tauri settings
+        shell: pwsh
+        working-directory: settings/src-tauri
+        run: |
+          rustup default stable-x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { throw 'Rust toolchain setup failed' }
+          cargo test --release --features custom-protocol
+          if ($LASTEXITCODE -ne 0) { throw 'Rust tests failed' }
+          cargo build --release --features custom-protocol
+          if ($LASTEXITCODE -ne 0) { throw 'Tauri build failed' }
+          Copy-Item target/release/cree-ime-settings.exe ../../weasel/output/CreeIMESettings.exe
+      - name: Compile Boost and native input method (no installation)
+        shell: pwsh
+        run: |
+          Push-Location weasel
+          try {
+            cmd.exe /d /c 'build.bat boost'
+            if ($LASTEXITCODE -ne 0) { throw 'Boost build failed' }
+            cmd.exe /d /c 'build.bat weasel'
+            if ($LASTEXITCODE -ne 0) { throw 'Native build failed' }
+            $required = @('output/weasel.dll','output/weaselx64.dll','output/weasel.ime','output/weaselx64.ime','output/WeaselSetup.exe','output/WeaselServer.exe','output/WeaselDeployer.exe','output/Win32/WeaselServer.exe','output/Win32/WeaselDeployer.exe','output/rime.dll','output/Win32/rime.dll')
+            foreach ($path in $required) {
+              if (!(Test-Path -LiteralPath $path -PathType Leaf) -or (Get-Item -LiteralPath $path).Length -eq 0) { throw "Missing native product: $path" }
+            }
+          } finally { Pop-Location }
+      - name: Verify embedded UTF-8 manifests in actual native products
+        shell: pwsh
+        run: ./scripts/ci-rime-unicode.ps1 -VerifyBuilt
+      - name: Compile and run native text transport regression
+        shell: pwsh
+        run: ./scripts/ci-native-regression.ps1
+      - name: Build ordinary Beta installer
+        shell: pwsh
+        run: |
+          $nsis = Join-Path ${env:ProgramFiles(x86)} 'NSIS/Bin/makensis.exe'
+          if (!(Test-Path $nsis)) { throw 'NSIS not found' }
+          New-Item -ItemType Directory -Force weasel/output/archives | Out-Null
+          & $nsis weasel/output/install-cree.nsi
+          if ($LASTEXITCODE -ne 0) { throw 'NSIS build failed' }
+          $installer = 'weasel/output/archives/Cree-IME-${{ matrix.version }}-Setup.exe'
+          if (!(Test-Path $installer -PathType Leaf)) { throw 'Installer missing' }
+          Get-FileHash $installer -Algorithm SHA256
+          ./scripts/verify-signatures.ps1 -Paths @($installer)
+          if ((git rev-parse HEAD) -ne '${{ matrix.source }}') { throw 'Source mismatch' }
+      - uses: actions/upload-artifact@v6
+        with:
+          name: upgrade-input-${{ matrix.version }}
+          path: weasel/output/archives/Cree-IME-${{ matrix.version }}-Setup.exe
+          if-no-files-found: error
+          retention-days: 60
