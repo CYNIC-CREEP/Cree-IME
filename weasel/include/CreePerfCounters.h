@@ -14,7 +14,8 @@ enum Counter {
   Maintenance, Reconnect, Pending, PendingPeak, Merged, Abandoned, Rejected,
   Commits, Frames, PublishFailed, DrawBegin, DrawEnd, DrawText, Targets,
   TargetLost, Shown, Hidden, OwnerMismatch, NoReply, Callback, TargetReleased,
-  Software, DefaultRenderer, Position, Accepted, EngineDestroyed, EngineMissing
+  Software, DefaultRenderer, Position, Accepted, EngineDestroyed, EngineMissing,
+  SpareEngines, SpareSwitches
 };
 enum Phase {
   Echo=1, Key, PositionIpc, Queue, Apply, Extent, InlineWrite, Refresh, Paint,
@@ -35,7 +36,7 @@ struct Page {
     mapping=CreateFileMappingW(INVALID_HANDLE_VALUE,nullptr,PAGE_READWRITE,0,bytes,name);
     if (!mapping || GetLastError()==ERROR_ALREADY_EXISTS) return;
     data=static_cast<volatile LONG64*>(MapViewOfFile(mapping,FILE_MAP_WRITE,0,0,bytes));
-    if (data) InterlockedExchange64(data+Revision,35);
+    if (data) InterlockedExchange64(data+Revision,36);
   }
   ~Page() {
     if (data) UnmapViewOfFile(const_cast<LONG64*>(data));

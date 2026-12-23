@@ -204,6 +204,8 @@ void RimeWithWeaselHandler::Initialize() {
   }
 #endif
   CleanOldLogs();
+  m_rules.load(WeaselUserDataPath().wstring());
+  ++m_ruleVersion;
   cree_english_enabled = false;
   m_global_ascii_mode = false;
   m_remember_app_language=false;
@@ -271,7 +273,65 @@ void RimeWithWeaselHandler::Initialize() {
   m_last_schema_id.clear();
 }
 
+void RimeWithWeaselHandler::DropSpare() {
+  if (!m_spare) return;
+  rime_api->destroy_session(m_spare);
+  m_spare=0;
+  m_spare_owner=0;
+  cree_perf::add(cree_perf::SpareEngines,-1);
+}
+
+// V0.35 rebuilt the entire Lua/schema chain on each Shift tap. Only swap
+// after _Respond has consumed the commit. No other application can borrow
+// the retained engine or inherit its transient language or predictions.
+void RimeWithWeaselHandler::PrepareSwitch(DWORD ipc,SessionStatus& state) {
+  if (!state.english_completion || state.pending_ascii<0 || !ipc ||
+      ipc!=m_active_session || !CreeIdle(state.session_id)) return;
+  const bool english=state.pending_ascii!=0;
+  const auto current=state.session_id;
+  char schema[128]{};
+  if (!rime_api->get_current_schema(current,schema,sizeof(schema)) ||
+      strcmp(schema,english?"wanxiang":"wanxiang_english")!=0) return;
+  if (m_spare && (m_spare_owner!=ipc || !rime_api->find_session(m_spare) ||
+      !CreeIdle(m_spare) || CreeIsEnglishSchema(m_spare)!=english))
+    DropSpare();
+  if (!m_spare) {
+    // Avoid rebuilding a fresh Chinese engine to enter Chinese mode: the
+    // next Chinese -> English transition can initialize the spare instead.
+    if (!english) return;
+    auto created=rime_api->create_session();
+    if (!created) return;
+    if (!rime_api->select_schema(created,"wanxiang_english")) {
+      rime_api->destroy_session(created);
+      return;
+    }
+    m_spare=created;
+    m_spare_owner=ipc;
+    cree_perf::add(cree_perf::SpareEngines);
+    for (const char* name:{"client_app","client_type"}) {
+      char value[1024]{};
+      if (rime_api->get_property(current,name,value,sizeof(value)))
+        rime_api->set_property(created,name,value);
+    }
+    auto options=m_app_options.find(state.client_app);
+    if (options!=m_app_options.end()) {
+      for (const auto& option:options->second)
+        if (option.first!="cree_english_completion" && option.first!="ascii_mode")
+          rime_api->set_option(created,option.first.c_str(),option.second);
+    }
+    ApplyCandidateRules(created);
+  }
+  for (const char* name:{"ascii_punct","full_shape","inline_preedit","soft_cursor","vim_mode"}) {
+    const Bool value=rime_api->get_option(current,name);
+    if (rime_api->get_option(m_spare,name)!=value) rime_api->set_option(m_spare,name,value);
+  }
+  std::swap(state.session_id,m_spare);
+  state.__synced=false;
+  cree_perf::add(cree_perf::SpareSwitches);
+}
+
 void RimeWithWeaselHandler::Finalize() {
+  DropSpare();
   m_active_session = 0;
   m_disabled = true;
   for (const auto& entry : m_session_status_map) {
@@ -332,6 +392,7 @@ DWORD RimeWithWeaselHandler::AddSession(LPWSTR buffer, EatLine eat) {
   session_status.style = m_base_style;
   session_status.english_completion=cree_english_enabled;
   _ReadClientInfo(ipc_id, buffer);
+  ApplyCandidateRules(session_id);
   // An explicitly enabled global mode follows the active session, not map order.
   const auto remembered=m_app_language.find(session_status.client_app);
   if (inherit) CreeRequestLanguage(session_status,inherited_ascii);
@@ -385,6 +446,7 @@ void RimeWithWeaselHandler::ReleaseConnectionSessions() {
 
 DWORD RimeWithWeaselHandler::RemoveSession(WeaselSessionId ipc_id) {
   if (!OwnsSession(ipc_id)) return 0;
+  if (m_spare_owner==ipc_id) DropSpare();
   if (m_ui && m_active_session == ipc_id)
     m_ui->Hide();
   if (m_disabled)
@@ -432,7 +494,8 @@ void RimeWithWeaselHandler::UpdateColorTheme(BOOL darkMode) {
       rime_api->free_status(&status);
     }
   }
-  m_ui->style() = get_session_status(m_active_session).style;
+  const auto active=m_session_status_map.find(m_active_session);
+  if (m_ui) m_ui->style()=active==m_session_status_map.end()?m_base_style:active->second.style;
 }
 
 BOOL RimeWithWeaselHandler::ProcessKeyEvent(KeyEvent keyEvent,
@@ -447,7 +510,7 @@ BOOL RimeWithWeaselHandler::ProcessKeyEvent(KeyEvent keyEvent,
   RimeSessionId session_id = to_session_id(ipc_id);
   if (!session_id) return FALSE;
   auto& state = get_session_status(ipc_id);
-  cree_window_trace::record(cree_window_trace::ServerKeyPath,static_cast<LONG>(state.client_revision),35);
+  cree_window_trace::record(cree_window_trace::ServerKeyPath,static_cast<LONG>(state.client_revision),36);
   if (state.pending_ascii >= 0 && CreeIdle(session_id)) {
     CreeReconcileLanguage(state);
     // Do not consume a new Chinese key in the wrong schema if switching failed.
@@ -664,6 +727,7 @@ void RimeWithWeaselHandler::FocusIn(DWORD client_caps, WeaselSessionId ipc_id) {
 
 void RimeWithWeaselHandler::FocusOut(DWORD param, WeaselSessionId ipc_id) {
   DLOG(INFO) << "Focus out: ipc_id = " << ipc_id;
+  if (m_spare_owner==ipc_id) DropSpare();
   if (m_active_session != ipc_id) return;
   auto it=m_session_status_map.find(ipc_id);
   if (it!=m_session_status_map.end()) {
@@ -711,6 +775,7 @@ void RimeWithWeaselHandler::OnNotify(void* context_object,
       reinterpret_cast<RimeWithWeaselHandler*>(context_object);
   if (!self || !message_type || !message_value || (cree_candidate_query && session_id!=0))
     return;
+  if (!strcmp(message_type,"property") && !strncmp(message_value,"cree_rules_",11)) return;
   m_message_type = message_type;
   m_message_value = message_value;
   if (RIME_API_AVAILABLE(rime_api, get_state_label) &&
@@ -1185,6 +1250,65 @@ bool RimeWithWeaselHandler::ResetLearning() {
   return ok&&!m_disabled;
 }
 
+void RimeWithWeaselHandler::ApplyCandidateRules(RimeSessionId id) {
+  if (!id || !rime_api->find_session(id)) return;
+  rime_api->set_property(id,"cree_rules_data",m_rules.data().c_str());
+  rime_api->set_property(id,"cree_rules_version",std::to_string(m_ruleVersion).c_str());
+}
+
+bool RimeWithWeaselHandler::CandidateRule(DWORD ipc,DWORD action,
+                                          const std::wstring& body,EatLine eat) {
+  if (m_disabled || body.size()>1024) return false;
+  std::string code,word,op;
+  auto id=to_session_id(ipc);
+  if (!ipc) {
+    if (action) return false;
+    cree_rules::Table change;
+    if (!cree_rules::decode(wtou8(body)+"\n",change) || change.size()!=1) return false;
+    code=change.begin()->first.first;
+    word=change.begin()->first.second;
+    op=change.begin()->second;
+  } else {
+    if (m_active_session!=ipc || !OwnsSession(ipc) || !id || CreeLogicalAscii(id)) return false;
+    char schema[64]{};
+    if (!rime_api->get_current_schema(id,schema,sizeof(schema)) || strcmp(schema,"wanxiang")) return false;
+    const auto raw=rime_api->get_input(id);
+    if (!raw || !*raw) return false;
+    code=raw;
+    const auto index=HIWORD(action);
+    const auto command=LOWORD(action);
+    RIME_STRUCT(RimeContext,ctx);
+    if (!rime_api->get_context(id,&ctx)) return false;
+    const auto& menu=ctx.menu;
+    if (index<menu.num_candidates && menu.candidates[index].text &&
+        body==std::to_wstring(menu.page_no)+L"\t"+u8tow(menu.candidates[index].text))
+      word=menu.candidates[index].text;
+    rime_api->free_context(&ctx);
+    if (word.empty()) return false;
+    if (command==4) {
+      if (!RIME_API_AVAILABLE(rime_api,delete_candidate_on_current_page) ||
+          !rime_api->delete_candidate_on_current_page(id,index)) return false;
+      rime_api->set_property(id,"cree_recent_reset",std::to_string(GetTickCount64()).c_str());
+      _Respond(ipc,eat);
+      _UpdateUI(ipc);
+      return true;
+    }
+    op=command==1?"top":command==2?"down":command==3?"hide":"";
+    while (!word.empty() && word.back()==' ') word.pop_back();
+  }
+  if (!m_rules.edit(code,word,op)) return false;
+  ++m_ruleVersion;
+  for (const auto& it:m_session_status_map) ApplyCandidateRules(it.second.session_id);
+  if(m_spare) ApplyCandidateRules(m_spare);
+  if (ipc) {
+    // Rebuild the active menu without a synthetic key, commit or schema switch.
+    rime_api->set_option(id,"_cree_reorder",!rime_api->get_option(id,"_cree_reorder"));
+    _Respond(ipc,eat);
+    _UpdateUI(ipc);
+  }
+  return true;
+}
+
 bool RimeWithWeaselHandler::QueryCandidates(const std::wstring& code, EatLine eat) {
   if (m_disabled || !eat || code.empty() || code.size()>64 ||
       !RIME_API_AVAILABLE(rime_api,set_input) ||
@@ -1203,6 +1327,7 @@ bool RimeWithWeaselHandler::QueryCandidates(const std::wstring& code, EatLine ea
   rime_api->set_option(id,"ascii_mode",False);
   rime_api->set_property(id,"client_app","cree-candidate-preview");
   rime_api->set_property(id,"client_type","preview");
+  ApplyCandidateRules(id);
   const std::string input=wtou8(code);
   if (!rime_api->set_input(id,input.c_str())) return false;
   std::wstring result=L"creeq1\n";
@@ -1261,7 +1386,9 @@ bool RimeWithWeaselHandler::_Respond(WeaselSessionId ipc_id, EatLine eat, bool t
   }
   // Consume committed text before selecting another schema (which may reset composition).
   if (takeCommit) {
+    PrepareSwitch(ipc_id,session_status);
     CreeReconcileLanguage(session_status);
+    session_id=session_status.session_id;
     _SyncStableLanguage(ipc_id);
   }
   bool is_composing = false;

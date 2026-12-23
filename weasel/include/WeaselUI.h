@@ -68,6 +68,8 @@ class UI {
   UIStyle& ostyle() { return ostyle_; }
   PDWR pdwr() { return pDWR; }
   bool GetIsReposition();
+  using CandidateMenu=std::function<void(HWND,size_t,POINT)>;
+  CandidateMenu candidateMenu;
 
   std::function<void(size_t* const, size_t* const, bool* const, bool* const)>&
   uiCallback() {

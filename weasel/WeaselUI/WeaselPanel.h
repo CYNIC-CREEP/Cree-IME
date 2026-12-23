@@ -32,6 +32,7 @@ class WeaselPanel
   MESSAGE_HANDLER(WM_SHOWWINDOW, OnShowWindow)
   MESSAGE_HANDLER(WM_DPICHANGED, OnDpiChanged)
   MESSAGE_HANDLER(WM_MOUSEACTIVATE, OnMouseActivate)
+  MESSAGE_HANDLER(WM_RBUTTONUP, OnCandidateMenu)
   MESSAGE_HANDLER(WM_LBUTTONUP, OnLeftClickedUp)
   MESSAGE_HANDLER(WM_LBUTTONDOWN, OnLeftClickedDown)
   MESSAGE_HANDLER(WM_MOUSEWHEEL, OnMouseWheel)
@@ -48,6 +49,7 @@ class WeaselPanel
                           WPARAM wParam,
                           LPARAM lParam,
                           BOOL& bHandled);
+  LRESULT OnCandidateMenu(UINT,WPARAM,LPARAM,BOOL&);
   LRESULT OnLeftClickedUp(UINT uMsg,
                           WPARAM wParam,
                           LPARAM lParam,
@@ -159,6 +161,7 @@ class WeaselPanel
   PDWR pDWR;
   std::function<void(size_t* const, size_t* const, bool* const, bool* const)>&
       _UICallback;
+  weasel::UI::CandidateMenu& m_candidateMenu;
   float bar_scale_ = 1.0;
   float dpiScaleLayout = 1.0f;
   int m_hoverIndex = -1;

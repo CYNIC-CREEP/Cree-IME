@@ -159,6 +159,7 @@ class WeaselTSF : public ITfTextInputProcessorEx,
   BOOL _InitDisplayAttributeGuidAtom();
 
   com_ptr<ITfThreadMgr> _GetThreadMgr() { return _pThreadMgr; }
+  bool ApplyCandidateRule(DWORD action,const std::wstring& body);
   void HandleUICallback(size_t* const sel,
                         size_t* const hov,
                         bool* const next,

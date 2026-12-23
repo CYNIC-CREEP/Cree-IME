@@ -106,10 +106,10 @@ def counters(proc):
             kernel.UnmapViewOfFile(view)
     finally:
         kernel.CloseHandle(handle)
-    require(values[0] == 35, "wrong service revision")
+    require(values[0] == 36, "wrong service revision")
     return dict(connections=values[1], workers=values[3], sessions=values[5],
                 created=values[7], removed=values[8], recovered=values[10],
-                destroyed=values[37], missing=values[38],
+                destroyed=values[37], missing=values[38], spare_engines=values[39], spare_switches=values[40],
                 lock_wait=values[324:344], lock_hold=values[344:364],
                 engine=values[264:284], respond=values[284:304])
 

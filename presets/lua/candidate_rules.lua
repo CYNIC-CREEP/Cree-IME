@@ -36,7 +36,29 @@ end
 function M.func(input,env)
   local ctx=env.engine.context
   local code=ctx.input or ""
+  -- The service sets the property on explicit edits, activation or recovery.
+  -- Only the short revision token is checked in the ordinary key path.
+  if ctx.get_property then
+    local version=ctx:get_property("cree_rules_version") or ""
+    if version~=env.version then
+      env.version=version
+      env.overlay={}
+      for key,text,op in (ctx:get_property("cree_rules_data") or ""):gmatch("([a-z]+)\t([^\t\r\n]+)\t([a-z]+)\n") do
+        env.overlay[key]=env.overlay[key] or {}
+        env.overlay[key][text]=op
+      end
+    end
+  end
   local rules=env.rules[code]
+  local overlay=env.overlay and env.overlay[code]
+  if overlay then
+    local merged={}
+    for k,v in pairs(rules or {}) do merged[k]=v end
+    for k,v in pairs(overlay) do
+      if v=="reset" then merged[k]=nil else merged[k]=v end
+    end
+    rules=merged
+  end
   local auto=env.suppress and #code>=2 and #code<=8 and not common[code] and code:match("^[a-z]+$")
   if (not rules and not auto) or ctx:get_option("ascii_mode") or
      env.engine.schema.schema_id~="wanxiang" or not env.pinyin or
@@ -47,7 +69,7 @@ function M.func(input,env)
   if seg.start~=0 or seg._end~=#code then passthrough(input);return end
   local function full(c) return c.start==0 and c._end==#code end
   local function action(c)
-    if not rules or not full(c) then return nil end
+    if not rules or c.start~=0 then return nil end
     return rules[trim(c.text)]
   end
   local function raw(c)

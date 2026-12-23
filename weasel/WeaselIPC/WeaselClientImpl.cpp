@@ -214,6 +214,11 @@ bool ClientImpl::QueryStatus() {
   return _SendMessage(WEASEL_IPC_ECHO,1,expected)==expected;
 }
 
+bool ClientImpl::CandidateRule(DWORD action, const std::wstring& body) {
+  if (!_Active() || !action || body.empty() || body.size()>1024) return false;
+  channel << body.c_str();
+  return _SendMessage(WEASEL_IPC_CANDIDATE_RULE,action,session_id)==1 && channel.HasResponseBody();
+}
 bool ClientImpl::ResetLearning() {
   return _Connected() && !_Active() && _SendMessage(WEASEL_IPC_RESET_LEARNING,0,0)==1;
 }
@@ -236,7 +241,7 @@ bool ClientImpl::_WriteClientInfo() {
   channel << L"action=session\n";
   channel << L"session.client_app=" << app_name.c_str() << L"\n";
   channel << L"session.client_type=" << (is_ime ? L"ime" : L"tsf") << L"\n";
-  channel << L"session.client_revision=35\n"; // additive; legacy servers ignore it
+  channel << L"session.client_revision=36\n"; // additive; legacy servers ignore it
   channel << L".\n";
   return true;
 }
@@ -339,6 +344,9 @@ bool Client::EchoForKey() { return m_pImpl->EchoForKey(); }
 
 bool Client::QueryStatus() { return m_pImpl->QueryStatus(); }
 bool Client::QueryCandidates(const std::wstring& code) { return m_pImpl->QueryCandidates(code); }
+bool Client::CandidateRule(DWORD action, const std::wstring& body) {
+  return m_pImpl->CandidateRule(action,body);
+}
 bool Client::ResetLearning() { return m_pImpl->ResetLearning(); }
 
 bool Client::GetResponseData(ResponseHandler handler) {

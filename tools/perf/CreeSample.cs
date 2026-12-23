@@ -50,7 +50,7 @@ public static class CreeSample {
         using(var m=MemoryMappedFile.OpenExisting(@"Local\CreeIME.Perf.v035."+pid,MemoryMappedFileRights.Read))
         using(var v=m.CreateViewAccessor(0,704*8,MemoryMappedFileAccess.Read)) {
             var a=new long[704];
-            if(v.ReadArray(0,a,0,a.Length)!=704 || a[0]!=35) throw new InvalidDataException();
+            if(v.ReadArray(0,a,0,a.Length)!=704 || (a[0]!=35 && a[0]!=36)) throw new InvalidDataException();
             return a;
         }
     }

@@ -66,6 +66,7 @@ void WeaselTSF::_UpdateComposition(com_ptr<ITfContext> ctx) {
     if (!m_client.GetResponseData(std::ref(parser))) return;
   }
   if (_pEditSessionContext != ctx) {
+    _positionReads.cancel();
     _pendingResponse.reset();
     ++_editEpoch;
     if (_IsComposing() && _compositionContext)

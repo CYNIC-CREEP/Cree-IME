@@ -22,8 +22,6 @@ STDAPI WeaselTSF::OnEndEdit(ITfContext* pContext,
                             ITfEditRecord* pEditRecord) {
   if (_applyingResponse) return S_OK;
   BOOL fSelectionChanged;
-  IEnumTfRanges* pEnumTextChanges;
-  ITfRange* pRange;
 
   /* did the selection change? */
   if (pEditRecord->GetSelectionStatus(&fSelectionChanged) == S_OK &&
@@ -47,14 +45,6 @@ STDAPI WeaselTSF::OnEndEdit(ITfContext* pContext,
     }
   }
 
-  /* text modification? */
-  if (pEditRecord->GetTextAndPropertyUpdates(TF_GTP_INCL_TEXT, NULL, 0,
-                                             &pEnumTextChanges) == S_OK) {
-    if (pEnumTextChanges->Next(1, &pRange, NULL) == S_OK) {
-      pRange->Release();
-    }
-    pEnumTextChanges->Release();
-  }
   return S_OK;
 }
 

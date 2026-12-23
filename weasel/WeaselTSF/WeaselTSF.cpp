@@ -99,6 +99,7 @@ STDAPI WeaselTSF::Deactivate() {
   if (!_pThreadMgr || _deactivating) return S_OK;
   com_ptr<WeaselTSF> keepAlive(this);
   _deactivating=true;
+  _positionReads.cancel();
   ++_editEpoch;
   _pendingResponse.reset();
   _lastInlinePreeditValid=false;

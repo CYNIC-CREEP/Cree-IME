@@ -214,6 +214,15 @@ DWORD ServerImpl::OnUpdateInputPositionFull(WEASEL_IPC_COMMAND, DWORD wParam, DW
   m_pRequestHandler->UpdateInputPosition(rc,lParam);
   return 1;
 }
+DWORD ServerImpl::OnCandidateRule(WEASEL_IPC_COMMAND, DWORD action, DWORD session) {
+  if (!m_pRequestHandler || (session && !m_pRequestHandler->OwnsSession(session))) return 0;
+  auto body=reinterpret_cast<const wchar_t*>(channel->ReceiveBuffer()-sizeof(PipeMessage));
+  auto n=wcsnlen_s(body,1025);
+  if (!n || n>1024) return 0;
+  auto eat=[this](std::wstring& msg)->bool{*channel << msg;return true;};
+  return m_pRequestHandler->CandidateRule(session,action,std::wstring(body,n),eat)?1:0;
+}
+
 DWORD ServerImpl::OnResetLearning(WEASEL_IPC_COMMAND, DWORD wParam, DWORD lParam) {
   if (!m_pRequestHandler || wParam!=0 || lParam!=0) return 0;
   return m_pRequestHandler->ResetLearning()?1:0;
@@ -466,6 +475,7 @@ void ServerImpl::HandlePipeMessage(PipeMessage pipe_msg, _Resp resp) {
   PIPE_MSG_HANDLE(WEASEL_IPC_CHANGE_PAGE, OnChangePage);
   PIPE_MSG_HANDLE(WEASEL_IPC_QUERY_CANDIDATES, OnQueryCandidates);
   PIPE_MSG_HANDLE(WEASEL_IPC_UPDATE_INPUT_POS_FULL, OnUpdateInputPositionFull);
+  PIPE_MSG_HANDLE(WEASEL_IPC_CANDIDATE_RULE, OnCandidateRule);
   PIPE_MSG_HANDLE(WEASEL_IPC_RESET_LEARNING, OnResetLearning);
   PIPE_MSG_HANDLE(WEASEL_IPC_TRAY_COMMAND, OnCommand);
   END_MAP_PIPE_MSG_HANDLE(result);
@@ -546,6 +556,25 @@ void PipeServer::Drain() {
   requests=nullptr;
 }
 
+// A sessionless edit comes only from the settings executable installed
+// alongside this service. TSF edits additionally verify the live candidate.
+static bool IsSettingsPipe(HANDLE pipe) {
+  ULONG pid=0;
+  if (!GetNamedPipeClientProcessId(pipe,&pid)) return false;
+  HANDLE client=OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION,FALSE,pid);
+  if (!client) return false;
+  wchar_t target[32768]{},self[32768]{};
+  DWORD n=_countof(target);
+  BOOL ok=QueryFullProcessImageNameW(client,0,target,&n);
+  CloseHandle(client);
+  DWORD size=GetModuleFileNameW(nullptr,self,_countof(self));
+  if (!ok || !size || size>=_countof(self)) return false;
+  const auto dir=std::wstring(self,size);
+  const auto slash=dir.rfind(L'\\');
+  return slash!=std::wstring::npos &&
+      _wcsicmp((dir.substr(0,slash+1)+L"CreeIMESettings.exe").c_str(),target)==0;
+}
+
 void PipeServer::_ProcessPipeThread(Worker& worker) {
   const HANDLE pipe=worker.pipe;
   cree_perf::enter(cree_perf::Connections);
@@ -576,6 +605,8 @@ void PipeServer::_ProcessPipeThread(Worker& worker) {
         if (!ReadFile(pipe, request_body.data(), static_cast<DWORD>(buff_size),
                       &count, NULL)) break;
       }
+      if (msg.Msg==WEASEL_IPC_CANDIDATE_RULE && !msg.lParam &&
+          (msg.wParam || !IsSettingsPipe(pipe))) break;
       {
         cree_perf::elapsed(cree_perf::PipeRead,readStart);
         const auto waiting=cree_perf::Clock::now();

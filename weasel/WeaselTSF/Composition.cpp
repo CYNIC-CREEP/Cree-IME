@@ -3,6 +3,7 @@
 #include "EditSession.h"
 #include "ResponseParser.h"
 #include "CandidateList.h"
+#include "../WeaselUI/CreeDpiScope.h"
 #include <CreeTemplateCaret.h>
 #include <CreeInputPolicy.h>
 #include <CreeNativeWindowTrace.h>
@@ -203,6 +204,9 @@ STDAPI CGetTextExtentEditSession::DoEditSession(TfEditCookie ec) {
     pRange=selected;
   }
 
+  // Obtain and interpret both the TSF extent and any Win32 fallback in
+  // the same coordinate space, including on a secondary scaled monitor.
+  CreeDpiScope extentDpi;
   const auto extentStart=cree_window_trace::TraceClock::now();
   const HRESULT extentResult=_pContextView->GetTextExt(ec, pRange, &rc, &fClipped);
   cree_window_trace::duration(cree_window_trace::HostTextExtent,extentStart);
@@ -255,7 +259,9 @@ STDAPI CGetTextExtentEditSession::DoEditSession(TfEditCookie ec) {
 /* Composition Window Handling */
 BOOL WeaselTSF::_UpdateCompositionWindow(com_ptr<ITfContext> pContext) {
   com_ptr<ITfContextView> pContextView;
-  if (pContext->GetActiveView(&pContextView) != S_OK)
+  if (!pContext || !_IsCurrentEditContext(pContext) || !_IsComposing()) return FALSE;
+  if (_positionReads.pending) return TRUE;
+  if (pContext->GetActiveView(&pContextView) != S_OK || !pContextView)
     return FALSE;
   const auto ticket=_positionReads.begin();
   if (!ticket) return TRUE;
@@ -579,7 +585,7 @@ HRESULT WeaselTSF::_ApplyEditResponse(TfEditCookie ec, com_ptr<ITfContext> ctx,
     if (!positioned && (clipped || !_cand->HoldInputPosition(currentView))) _cand->InvalidateInputPosition(true);
   }
   _UpdateUI(*response, _status);
-  if (!positioned) {
+  if (!positioned && _status.composing && _IsComposing()) {
     const bool queued=_UpdateCompositionWindow(ctx)!=FALSE;
     // If the host rejects the asynchronous read entirely, preserve the
     // existing synchronous fallback rather than losing single-letter input.

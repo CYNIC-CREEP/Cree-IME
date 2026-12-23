@@ -21,6 +21,7 @@ class ClientImpl {
   bool EchoForKey();
   bool QueryStatus(); // read-only ECHO extension, no synthetic key
   bool QueryCandidates(const std::wstring& code);
+  bool CandidateRule(DWORD action, const std::wstring& body);
   bool ResetLearning();
   bool ProcessKeyEvent(KeyEvent const& keyEvent);
   bool CommitComposition();

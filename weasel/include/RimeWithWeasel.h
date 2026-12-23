@@ -2,6 +2,7 @@
 #include <WeaselIPC.h>
 #include <WeaselUI.h>
 #include <CreeInputPolicy.h>
+#include <CreeCandidateRules.h>
 #include <map>
 #include <cstdint>
 #include <string>
@@ -53,6 +54,7 @@ class RimeWithWeaselHandler : public weasel::RequestHandler {
   virtual DWORD FindSession(WeaselSessionId ipc_id);
   virtual bool QueryStatus(DWORD ipc_id, EatLine eat);
   virtual bool QueryCandidates(const std::wstring& code, EatLine eat);
+  bool CandidateRule(DWORD ipc, DWORD action, const std::wstring& body, EatLine eat) override;
   virtual bool ResetLearning();
   virtual DWORD AddSession(LPWSTR buffer, EatLine eat = 0);
   virtual DWORD RemoveSession(WeaselSessionId ipc_id);
@@ -136,6 +138,15 @@ class RimeWithWeaselHandler : public weasel::RequestHandler {
   static std::string m_message_value;
   static std::string m_message_label;
   static std::string m_option_name;
+  // At most one dormant, empty engine in the entire service. It belongs
+  // to one live IPC session and is released on focus loss, EOF or teardown.
+  DWORD m_spare_owner=0;
+  RimeSessionId m_spare=0;
+  void DropSpare();
+  void PrepareSwitch(DWORD ipc,SessionStatus& state);
+  cree_rules::Store m_rules;
+  uint64_t m_ruleVersion=1;
+  void ApplyCandidateRules(RimeSessionId id);
   SessionStatusMap m_session_status_map;
   bool m_current_dark_mode;
   bool m_global_ascii_mode;

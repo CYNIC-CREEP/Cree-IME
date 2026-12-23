@@ -128,6 +128,15 @@ inline bool CreeSameCompositionLine(const CreeRect& accepted,const CreeRect& sam
   return dx>=-tolerance&&dx<=tolerance&&dy>=-tolerance&&dy<=tolerance
       &&db>=-2*tolerance&&db<=2*tolerance;
 }
+// An external preedit may report alternating full-width and collapsed
+// rectangles for its first glyph. Only accept that shift on one stable line.
+inline bool CreeExternalCaretJitter(const CreeRect& anchor,const CreeRect& sample) {
+  const auto height=static_cast<std::int64_t>(anchor.b)-anchor.t;
+  const auto dx=static_cast<std::int64_t>(sample.l)-anchor.l;
+  if (height<8 || height>200 || dx < -height/2 || dx > height/2) return false;
+  const auto shifted=CreeRect{anchor.l,sample.t,anchor.r,sample.b};
+  return CreeSameCompositionLine(anchor,shifted);
+}
 inline long CreeClampPopupAxis(long desired,long lo,long hi) {
   if(hi<lo)return lo;
   return desired<lo?lo:(desired>hi?hi:desired);

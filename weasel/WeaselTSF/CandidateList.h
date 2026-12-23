@@ -11,6 +11,8 @@ class CCandidateList : public ITfIntegratableCandidateListUIElement,
   CCandidateList(com_ptr<WeaselTSF> pTextService);
   ~CCandidateList();
   void DisconnectService();
+  void OpenMenu(HWND owner,size_t index,POINT point);
+  unsigned long menuGeneration=0;
 
   // IUnknown
   STDMETHODIMP QueryInterface(REFIID riid, _Outptr_ void** ppvObj);

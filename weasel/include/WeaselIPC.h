@@ -35,6 +35,7 @@ enum WEASEL_IPC_COMMAND {
   WEASEL_IPC_QUERY_CANDIDATES, // append only: older command numbers stay stable
   WEASEL_IPC_UPDATE_INPUT_POS_FULL,
   WEASEL_IPC_RESET_LEARNING,
+  WEASEL_IPC_CANDIDATE_RULE, // WM_APP+20, append-only
   WEASEL_IPC_LAST_COMMAND
 };
 
@@ -61,6 +62,7 @@ struct RequestHandler {
   virtual DWORD FindSession(DWORD session_id) { return 0; }
   virtual bool QueryStatus(DWORD session_id, EatLine eat) { return false; }
   virtual bool QueryCandidates(const std::wstring& code, EatLine eat) { return false; }
+  virtual bool CandidateRule(DWORD session, DWORD action, const std::wstring& body, EatLine eat) { return false; }
   virtual bool ResetLearning() { return false; }
   virtual DWORD AddSession(LPWSTR buffer, EatLine eat = 0) { return 0; }
   virtual DWORD RemoveSession(DWORD session_id) { return 0; }
@@ -131,6 +133,7 @@ class Client {
   bool EchoForKey(); // bounded lease, invalidated by absent key response
   bool QueryStatus(); // read-only ECHO extension, no synthetic key
   bool QueryCandidates(const std::wstring& code); // independent, no active session
+  bool CandidateRule(DWORD action, const std::wstring& body);
   bool ResetLearning();
   // 请求服务处理按键消息
   bool ProcessKeyEvent(KeyEvent const& keyEvent);

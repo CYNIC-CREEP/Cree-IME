@@ -47,6 +47,11 @@ int main(){
  assert(!CreeSameCompositionLine(line,CreeRect{100,224,100,248}));
  assert(!CreeSameCompositionLine(line,CreeRect{111,200,111,224}));
  assert(!CreeSameCompositionLine(line,CreeRect{100,200,100,200}));
+ assert(CreeExternalCaretJitter(line,CreeRect{110,200,110,224}));
+ assert(!CreeExternalCaretJitter(line,CreeRect{113,200,113,224}));
+ assert(!CreeExternalCaretJitter(line,CreeRect{104,224,104,248}));
+ assert(!CreeExternalCaretJitter(line,CreeRect{104,200,104,200}));
+ assert(CreeExternalCaretJitter(CreeRect{-3440,6,-3440,34},CreeRect{-3452,8,-3452,36}));
  CreePopupPlacement placement;CreeRect work{0,0,1000,800};
  for(int i=0;i<5000;++i){
    const long width=i%2?200:400;

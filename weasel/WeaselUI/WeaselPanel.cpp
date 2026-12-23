@@ -67,6 +67,7 @@ WeaselPanel::WeaselPanel(weasel::UI& ui)
       hide_candidates(false),
       pDWR(ui.pdwr()),
       _UICallback(ui.uiCallback()),
+      m_candidateMenu(ui.candidateMenu),
       _m_gdiplusToken(0) {
   m_iconDisabled.LoadIconW(IDI_RELOAD, STATUS_ICON_SIZE, STATUS_ICON_SIZE,
                            LR_DEFAULTCOLOR);
@@ -293,6 +294,23 @@ LRESULT WeaselPanel::OnMouseWheel(UINT uMsg,
     _UICallback(NULL, NULL, NULL, &nextpage);
   }
   bHandled = true;
+  return 0;
+}
+
+LRESULT WeaselPanel::OnCandidateMenu(UINT,WPARAM,LPARAM lp,BOOL& handled) {
+  handled=TRUE;
+  if (!m_layout || !m_candidateMenu || hide_candidates || !m_status.composing) return 0;
+  POINT pt{GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};
+  for (size_t i=0;i<m_candidateCount && i<MAX_CANDIDATES_COUNT && i<m_ctx.cinfo.candies.size();++i) {
+    CRect rect=m_layout->GetCandidateRect(static_cast<int>(i));
+    if (m_istorepos) rect.OffsetRect(0,m_offsetys[i]);
+    rect.InflateRect(DPI_SCALE(m_style.hilite_padding_x),DPI_SCALE(m_style.hilite_padding_y));
+    if (!rect.PtInRect(pt)) continue;
+    if (!::ClientToScreen(m_hWnd,&pt)) return 0;
+    auto callback=m_candidateMenu;
+    callback(m_hWnd,i,pt);
+    return 0;
+  }
   return 0;
 }
 

@@ -107,6 +107,45 @@ static std::vector<std::wstring> candidate_page(TestPipe& p,DWORD id,const char*
   if(!keep) p.request(WEASEL_IPC_CLEAR_COMPOSITION,0,id);
   return list;
 }
+static void candidate_edits(){
+  const std::wstring hello=L"action=session\nsession.client_app=cree-rules.exe\nsession.client_type=tsf\nsession.client_revision=36\n.\n";
+  TestPipe p,other;
+  std::wstring r;
+  DWORD id=p.request(WEASEL_IPC_START_SESSION,0,0,&r,hello);
+  require(id!=0,"candidate editing session");
+  auto words=candidate_page(p,id,"tijiao",true);
+  require(!words.empty() && words.front()==L"提交","normal full pinyin");
+  auto pos=std::find(words.begin(),words.end(),L"体教");
+  require(pos!=words.end(),"full homophone retained");
+  auto index=static_cast<WORD>(pos-words.begin());
+  const std::wstring body=L"0\t体教";
+  require(!other.request(WEASEL_IPC_CANDIDATE_RULE,MAKELONG(3,index),id,&r,body),"foreign edit rejected");
+  require(!p.request(WEASEL_IPC_CANDIDATE_RULE,MAKELONG(3,index),id,&r,L"0\t过期候选"),"stale menu rejected");
+  require(p.request(WEASEL_IPC_CANDIDATE_RULE,MAKELONG(1,index),id,&r,body)==1,"pin in place");
+  require(r.find(L"commit=")==std::wstring::npos && r.find(L"status.composing=1")!=std::wstring::npos,"menu preserves composition");
+  require(!p.request(WEASEL_IPC_CANDIDATE_RULE,MAKELONG(3,index),id,&r,body),"old index invalid after pin");
+  require(p.request(WEASEL_IPC_CANDIDATE_RULE,MAKELONG(3,0),id,&r,body)==1,"hide new first candidate");
+  require(r.find(L"体教")==std::wstring::npos && r.find(L"提交")!=std::wstring::npos,"immediate page refresh");
+  p.request(WEASEL_IPC_END_SESSION,0,id);
+  id=p.request(WEASEL_IPC_START_SESSION,0,0,&r,hello);
+  words=candidate_page(p,id,"tijiao");
+  require(!words.empty() && words.front()==L"提交" && std::find(words.begin(),words.end(),L"体教")==words.end(),"new session retains hide");
+  for(const auto& sample:std::vector<std::pair<const char*,const wchar_t*>>{
+       {"tijaiao",L"提交"},{"tijao",L"提交"},{"tijaio",L"提交"},{"tijiaoo",L"提交"},
+       {"tijiap",L"提交"},{"tijioa",L"提交"},{"gognzuo",L"工作"},{"jintain",L"今天"},
+       {"weixni",L"微信"},{"xitnog",L"系统"},{"kaiifa",L"开发"},{"womeb",L"我们"},
+       {"csehi",L"测试"},{"wojintianyaotijaiaoshenqing",L"我今天要提交申请"}}) {
+    words=candidate_page(p,id,sample.first);
+    auto end=words.begin()+std::min<size_t>(words.size(),3);
+    require(std::find(words.begin(),end,sample.second)!=end,"general correction top three");
+  }
+  words=candidate_page(p,id,"tijaiao",true);
+  require(!words.empty() && words[0]==L"提交","extra letter wins against weak split");
+  p.request(WEASEL_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(weasel::KeyEvent(ibus::space,0)),id,&r);
+  require(r.find(L"commit=提交\n")!=std::wstring::npos,"explicit corrected commit");
+  p.request(WEASEL_IPC_END_SESSION,0,id);
+  std::cout<<"PASS: live pin, stale, foreign, hide, reconnect, typo recall and explicit commit\n";
+}
 // Exercise an upgraded real profile, not merely a mocked Lua candidate.
 static void mor_upgrade(bool train){
   TestPipe p;std::wstring r;
@@ -448,7 +487,7 @@ static void window_delete_regression(){
   InterlockedExchange(capture.words+2,static_cast<LONG>(GetTickCount()));
   InterlockedExchange(capture.words+1,1);
   TestPipe p;std::wstring r;
-  DWORD id=p.request(WEASEL_IPC_START_SESSION,0,0,&r,L"action=session\nsession.client_app=cree-window-regression.exe\nsession.client_type=imm\nsession.client_revision=35\n.\n");
+  DWORD id=p.request(WEASEL_IPC_START_SESSION,0,0,&r,L"action=session\nsession.client_app=cree-window-regression.exe\nsession.client_type=imm\nsession.client_revision=36\n.\n");
   require(id!=0,"window test session");
   POINT point{0,0};const auto monitor=MonitorFromPoint(point,MONITOR_DEFAULTTOPRIMARY);
   MONITORINFO mi{};mi.cbSize=sizeof(mi);
@@ -505,7 +544,7 @@ static void window_delete_regression(){
     const LONG type=load(slot+2);
     if(type==Frame&&load(slot+8)==1)++frames;
     if(type==ActualFrame&&load(slot+8)==1)++actual;
-    if(type==ServerKeyPath){++serverKeys;if(load(slot+3)==35&&load(slot+4)==35)++revisionEvents;}
+    if(type==ServerKeyPath){++serverKeys;if(load(slot+3)==36&&load(slot+4)==36)++revisionEvents;}
     if(type==PhaseDuration && load(slot+3)>=1 && load(slot+3)<=12 && load(slot+4)>=0)++phaseEvents;
   }
   require(serverKeys>0,"installed server key-path diagnostic received");
@@ -518,7 +557,7 @@ static void window_delete_regression(){
 // and repeated focus transitions. Real GPU/driver long-run validation is separate.
 static void resource_soak(){
   TestPipe p;std::wstring r;
-  const std::wstring hello=L"action=session\nsession.client_app=cree-resource-soak.exe\nsession.client_type=tsf\nsession.client_revision=35\n.\n";
+  const std::wstring hello=L"action=session\nsession.client_app=cree-resource-soak.exe\nsession.client_type=tsf\nsession.client_revision=36\n.\n";
   const DWORD id=p.request(WEASEL_IPC_START_SESSION,0,0,&r,hello);
   require(id!=0,"resource soak session");
   POINT point{0,0};MONITORINFO mi{};mi.cbSize=sizeof(mi);
@@ -601,6 +640,6 @@ static void stress(bool long_only){
   report(long_only?"synthetic_long_sentence_keys":"synthetic_10000_keydowns",key_samples);
 }
 int wmain(int argc,wchar_t** argv){
-  try {text_tests(); if(argc>1&&std::wstring(argv[1])==L"--ipc")ipc_tests();else if(argc>1&&std::wstring(argv[1])==L"--ipc-off")ipc_tests(false);else if(argc>1&&std::wstring(argv[1])==L"--isolation")isolation_test();else if(argc>1&&std::wstring(argv[1])==L"--learn-mor")mor_upgrade(true);else if(argc>1&&std::wstring(argv[1])==L"--mor-upgrade")mor_upgrade(false);else if(argc>1&&std::wstring(argv[1])==L"--quality")quality();else if(argc>1&&std::wstring(argv[1])==L"--abbreviation-quality")abbreviation_quality();else if(argc>1&&std::wstring(argv[1])==L"--mixed-quality")mixed_quality();else if(argc>1&&std::wstring(argv[1])==L"--wechat-preedit")wechat_preedit();else if(argc>1&&std::wstring(argv[1])==L"--app-memory")app_memory();else if(argc>1&&std::wstring(argv[1])==L"--window-delete")window_delete_regression();else if(argc>1&&std::wstring(argv[1])==L"--resource-soak")resource_soak();else if(argc>1&&std::wstring(argv[1])==L"--benchmark")benchmark();else if(argc>1&&std::wstring(argv[1])==L"--stress")stress(false);else if(argc>1&&std::wstring(argv[1])==L"--long-benchmark")stress(true); return 0;}
+  try {text_tests(); if(argc>1&&std::wstring(argv[1])==L"--candidate-edits")candidate_edits();else if(argc>1&&std::wstring(argv[1])==L"--ipc")ipc_tests();else if(argc>1&&std::wstring(argv[1])==L"--ipc-off")ipc_tests(false);else if(argc>1&&std::wstring(argv[1])==L"--isolation")isolation_test();else if(argc>1&&std::wstring(argv[1])==L"--learn-mor")mor_upgrade(true);else if(argc>1&&std::wstring(argv[1])==L"--mor-upgrade")mor_upgrade(false);else if(argc>1&&std::wstring(argv[1])==L"--quality")quality();else if(argc>1&&std::wstring(argv[1])==L"--abbreviation-quality")abbreviation_quality();else if(argc>1&&std::wstring(argv[1])==L"--mixed-quality")mixed_quality();else if(argc>1&&std::wstring(argv[1])==L"--wechat-preedit")wechat_preedit();else if(argc>1&&std::wstring(argv[1])==L"--app-memory")app_memory();else if(argc>1&&std::wstring(argv[1])==L"--window-delete")window_delete_regression();else if(argc>1&&std::wstring(argv[1])==L"--resource-soak")resource_soak();else if(argc>1&&std::wstring(argv[1])==L"--benchmark")benchmark();else if(argc>1&&std::wstring(argv[1])==L"--stress")stress(false);else if(argc>1&&std::wstring(argv[1])==L"--long-benchmark")stress(true); return 0;}
   catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}
 }

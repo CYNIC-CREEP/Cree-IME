@@ -19,6 +19,8 @@ CCandidateList::CCandidateList(com_ptr<WeaselTSF> pTextService)
 CCandidateList::~CCandidateList() { DllRelease(); }
 
 void CCandidateList::DisconnectService() {
+  ++menuGeneration;
+  _ui->candidateMenu={};
   _tsf.Release();
 }
 
@@ -209,6 +211,7 @@ STDMETHODIMP CCandidateList::FinalizeExactCompositionString() {
 }
 
 void CCandidateList::UpdateUI(const Context& ctx, const Status& status) {
+  ++menuGeneration;
   _ui->style().inline_preedit=_style.inline_preedit;
   if (_ui->style().inline_preedit) {
     _ui->style().client_caps |= weasel::INLINE_PREEDIT_CAPABLE;
@@ -294,7 +297,8 @@ bool CCandidateList::RecordInputPosition(RECT const& rc, HWND view) {
   const bool sameView=_caretLease.valid && v==_caretLease.view && mon==_caretLease.monitor;
   const bool duplicate=sameView && (sample==old ||
     (safe && _style.layout_type!=UIStyle::LAYOUT_VERTICAL_TEXT &&
-     _caretLease.may_hold(v,mon,bounds) && CreeSameCompositionLine(old,sample)));
+     _caretLease.may_hold(v,mon,bounds) && (CreeSameCompositionLine(old,sample) ||
+        (!_style.inline_preedit && CreeExternalCaretJitter(old,sample)))));
   _caretLease.view=v;_caretLease.monitor=mon;_caretLease.viewport=bounds;
   _caretLease.safe_view=safe;_caretLease.valid=true;_caretLease.confirmed();
   if (!duplicate) _caretLease.anchor=CreeRect{rc.left,rc.top,rc.right,rc.bottom};
@@ -399,6 +403,9 @@ void CCandidateList::StartUI() {
     return;
   }
 
+  _ui->candidateMenu=[this](HWND owner,size_t index,POINT point) {
+    OpenMenu(owner,index,point);
+  };
   if (!_ui->uiCallback())
     _ui->SetUICallBack([this](size_t* const sel, size_t* const hov,
                               bool* const next, bool* const scroll_next) {
@@ -419,6 +426,7 @@ void CCandidateList::StartUI() {
 }
 
 void CCandidateList::EndUI() {
+  ++menuGeneration;
   if (!_tsf) return;
   com_ptr<CCandidateList> keepAlive(this);
   _visibility.reset();
@@ -544,6 +552,40 @@ void WeaselTSF::_HandleMouseHoverEvent(const size_t index) {
     m_client.HighlightCandidateOnCurrentPage(index);
     _UpdateComposition(_pEditSessionContext);
   }
+}
+
+void CCandidateList::OpenMenu(HWND owner,size_t index,POINT point) {
+  if (!_tsf || !_uiElementBegun || !_pbShow || !_ui || !IsWindow(owner)) return;
+  com_ptr<CCandidateList> self(this);
+  auto service=_tsf;
+  const auto& candidates=_ui->ctx().cinfo;
+  if (index>=candidates.candies.size() || _ui->status().ascii_mode) return;
+  const auto generation=menuGeneration;
+  const auto body=std::to_wstring(candidates.currentPage)+L"\t"+candidates.candies[index].str;
+  const auto focus=GetFocus();
+  HMENU menu=CreatePopupMenu();
+  if (!menu) return;
+  AppendMenuW(menu,MF_STRING,1,L"置顶");
+  AppendMenuW(menu,MF_STRING,2,L"降低优先级");
+  AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
+  AppendMenuW(menu,MF_STRING,3,L"此拼音下不再显示");
+  AppendMenuW(menu,MF_STRING,4,L"清除此词的学习记录");
+  const UINT command=TrackPopupMenuEx(menu,TPM_RETURNCMD|TPM_NONOTIFY|TPM_RIGHTBUTTON,
+                                     point.x,point.y,owner,nullptr);
+  DestroyMenu(menu);
+  // Menu tracking pumps messages. Never act on a new document or a new page.
+  if (!command || !_tsf || generation!=menuGeneration || !_uiElementBegun ||
+      !IsWindow(owner) || GetFocus()!=focus) return;
+  if (!service->ApplyCandidateRule(MAKELONG(command,index),body))
+    MessageBeep(MB_ICONWARNING);
+}
+
+bool WeaselTSF::ApplyCandidateRule(DWORD action,const std::wstring& body) {
+  auto ctx=_pEditSessionContext;
+  if (!ctx || !_IsComposing() || _compositionContext!=ctx || !_pThreadMgr ||
+      _pendingResponse || !m_client.CandidateRule(action,body)) return false;
+  _UpdateComposition(ctx);
+  return true;
 }
 
 void WeaselTSF::HandleUICallback(size_t* const sel,
