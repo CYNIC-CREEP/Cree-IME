@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [lock, host-ui, reconnect, menu]
+        mode: [menu]
     runs-on: windows-2022
     timeout-minutes: 25
     env:

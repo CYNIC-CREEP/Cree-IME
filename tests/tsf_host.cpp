@@ -188,6 +188,8 @@ static void menuProbe(HWND root,HWND edit,ITfKeystrokeMgr* keys){
   std::ifstream file(path/L"CreeIME"/L"cree-candidates-v036.tsv",std::ios::binary);
   std::string line;
   std::getline(file,line);
+  std::printf("synthetic fixture: opened=%d stored=%d value=%s\n",
+       opened.load()?1:0,file.is_open()?1:0,line.c_str());
   check(line==u8"tijiao\t提交\thide","hide clicked word");
   send(VK_ESCAPE);
   check(GetWindowTextLengthW(edit)==0,"rule change did not commit");
