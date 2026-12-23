@@ -4,7 +4,7 @@ import re
 import sys
 
 def generate(index):
-    items=re.findall(r'^\["([a-z]{5,14})"\]="([^:"]+):(\d+)",$',index,re.M)
+    items=re.findall(r'\\n([a-z]{5,14}):([^:"\\]+):(\d+)',index)
     items.sort(key=lambda row:(-int(row[2]),row[0]))
     adjacent={}
     for row in ('qwertyuiop','asdfghjkl','zxcvbnm'):
