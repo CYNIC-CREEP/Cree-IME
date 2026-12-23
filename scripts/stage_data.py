@@ -73,7 +73,9 @@ def stage():
         obj['translator']['enable_completion']=True
         obj['cree_rank']={'high_frequency':True,'common_only':False}
         filters=obj['engine']['filters']
-        filters.insert(filters.index('lua_filter@*wanxiang.super_english*F'),'lua_filter@*cree.rank')
+        english_filter=filters.index('lua_filter@*wanxiang.super_english*F')
+        filters[english_filter]='lua_filter@*cree.english_boundary'
+        filters.insert(english_filter,'lua_filter@*cree.rank')
         write(english,obj)
         ranking=build_ranking(data,PRESETS)
         eng_dict=data/'wanxiang_english.dict.yaml'

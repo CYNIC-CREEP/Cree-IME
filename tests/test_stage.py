@@ -63,7 +63,12 @@ class Stage(unittest.TestCase):
   insertion=nl+PROBE.replace(b'\n',nl)
   self.assertEqual(generated.count(insertion),1)
   self.assertEqual(generated.replace(insertion,b'',1),original)
-  self.assertIn('lua_filter@*cree.rank',read(OUT/'wanxiang_english.schema.yaml')['engine']['filters'])
+  eng=read(OUT/'wanxiang_english.schema.yaml')['engine']
+  self.assertIn('lua_filter@*cree.rank',eng['filters'])
+  self.assertEqual(eng['filters'].count('lua_filter@*cree.english_boundary'),1)
+  self.assertIn('lua_processor@*wanxiang.super_english*P',eng['processors'])
+  self.assertIn('lua_translator@*wanxiang.super_english*T',eng['translators'])
+  self.assertLess(eng['filters'].index('lua_filter@*cree.rank'),eng['filters'].index('lua_filter@*cree.english_boundary'))
   self.assertIn('lua_translator@*cree.extras',read(OUT/'wanxiang.schema.yaml')['engine']['translators'])
   self.assertIn('["t"]={"他","她","它"',(OUT/'lua/cree/chinese_priority.lua').read_text(encoding='utf-8'))
   self.assertIn('["det"]={"detail","detect","determine"',(OUT/'lua/cree/english_prefix.lua').read_text(encoding='utf-8'))

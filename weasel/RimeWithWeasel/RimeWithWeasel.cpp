@@ -301,6 +301,12 @@ void RimeWithWeaselHandler::PrepareSwitch(DWORD ipc,SessionStatus& state) {
     if (!english) return;
     auto created=rime_api->create_session();
     if (!created) return;
+    // English learning checks the app and client type during filter init.
+    for (const char* name:{"client_app","client_type"}) {
+      char value[1024]{};
+      if (rime_api->get_property(current,name,value,sizeof(value)))
+        rime_api->set_property(created,name,value);
+    }
     if (!rime_api->select_schema(created,"wanxiang_english")) {
       rime_api->destroy_session(created);
       return;
@@ -308,11 +314,6 @@ void RimeWithWeaselHandler::PrepareSwitch(DWORD ipc,SessionStatus& state) {
     m_spare=created;
     m_spare_owner=ipc;
     cree_perf::add(cree_perf::SpareEngines);
-    for (const char* name:{"client_app","client_type"}) {
-      char value[1024]{};
-      if (rime_api->get_property(current,name,value,sizeof(value)))
-        rime_api->set_property(created,name,value);
-    }
     auto options=m_app_options.find(state.client_app);
     if (options!=m_app_options.end()) {
       for (const auto& option:options->second)
@@ -324,6 +325,10 @@ void RimeWithWeaselHandler::PrepareSwitch(DWORD ipc,SessionStatus& state) {
   for (const char* name:{"ascii_punct","full_shape","inline_preedit","soft_cursor","vim_mode"}) {
     const Bool value=rime_api->get_option(current,name);
     if (rime_api->get_option(m_spare,name)!=value) rime_api->set_option(m_spare,name,value);
+  }
+  if (english) {
+    // A fresh logical English run starts even when the engine is reused.
+    rime_api->set_property(m_spare,"cree_rules_english_run",std::to_string(++m_englishRun).c_str());
   }
   std::swap(state.session_id,m_spare);
   state.__synced=false;

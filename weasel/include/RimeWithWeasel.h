@@ -146,6 +146,7 @@ class RimeWithWeaselHandler : public weasel::RequestHandler {
   void PrepareSwitch(DWORD ipc,SessionStatus& state);
   cree_rules::Store m_rules;
   uint64_t m_ruleVersion=1;
+  uint64_t m_englishRun=0;
   void ApplyCandidateRules(RimeSessionId id);
   SessionStatusMap m_session_status_map;
   bool m_current_dark_mode;
