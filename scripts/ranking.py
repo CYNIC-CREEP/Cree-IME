@@ -178,13 +178,40 @@ def build(data,presets):
     assert len(extras)>=200
     for k,v in {'jia':['+'],'jiajia':['+'],'jiahao':['+'],'jian':['−','-'],'jianhao':['−','-'],'jianqu':['−','-'],'cheng':['×'],'chengyi':['×'],'chenghao':['×'],'chu':['÷'],'chuyi':['÷'],'chuhao':['÷'],'jiajianchengchu':['+','−','×','÷','+ − × ÷']}.items(): extras[k]=v
     lua=data/'lua'/'cree';lua.mkdir(exist_ok=True)
-    # A short flat string value avoids per-word nested Lua tables and is
-    # shared across sessions via require. Weight is the original corpus weight.
+    # Split the lookup into bounded buckets. Keeping tens of thousands
+    # of Lua string keys alive makes each full GC walk the entire lexicon.
+    buckets=[[] for _ in range(4093)]
+    for key,(weight,word) in sorted(correction.items()):
+        h=0
+        for byte in key.encode('ascii'):
+            h=(31*h+byte)%len(buckets)
+        buckets[h].append(f'{key}:{word}:{weight}')
+    assert max(map(len,buckets))<48
     with (lua/'spell_index.lua').open('w',encoding='utf-8',newline='\n') as stream:
-        stream.write('return {words={\n')
-        for key,(weight,word) in sorted(correction.items()):
-            stream.write(f'["{key}"]="{word}:{weight}",\n')
-        stream.write('},syllables={\n')
+        stream.write('local buckets={\n')
+        for group in buckets:
+            stream.write(lua_string('\n'+'\n'.join(group)+'\n')+',\n')
+        stream.write(r''' }
+local function lookup(_,key)
+  if #key<4 or #key>20 then return nil end
+  local h=0
+  for i=1,#key do h=(31*h+key:byte(i))%4093 end
+  local block=buckets[h+1]
+  local _,stop=block:find("\n"..key..":",1,true)
+  if stop then return block:sub(stop+1,block:find("\n",stop+1,true)-1) end
+end
+local function entries()
+  local b,p=1,1
+  return function()
+    while buckets[b] do
+      local _,stop,k,v=buckets[b]:find("([a-z]+):([^\n]+)\n",p)
+      if stop then p=stop+1;return k,v end
+      b,p=b+1,1
+    end
+  end
+end
+return {words=setmetatable({},{__index=lookup,__pairs=entries}),syllables={
+''')
         for key in sorted(syllables):
             char=single.get(key,(0,''))[1]
             stream.write(f'["{key}"]="{char}",\n')
