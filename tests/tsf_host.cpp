@@ -165,7 +165,7 @@ static void menuProbe(HWND root,HWND edit,ITfKeystrokeMgr* keys){
       if(GetGUIThreadInfo(tid,&info) && (info.flags&GUI_INMENUMODE) &&
          info.hwndMenuOwner==panel && GetForegroundWindow()==root) {
         opened=true;
-        for (WORD key:{VK_HOME,VK_DOWN,VK_DOWN,VK_RETURN}) {
+        for (WORD key:{VK_DOWN,VK_DOWN,VK_DOWN,VK_RETURN}) {
           INPUT input[2]{};
           input[0].type=input[1].type=INPUT_KEYBOARD;
           input[0].ki.wVk=input[1].ki.wVk=key;
