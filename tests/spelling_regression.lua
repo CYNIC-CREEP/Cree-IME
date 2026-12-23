@@ -4,7 +4,8 @@ package.loaded["wanxiang/wanxiang"]={get_input_method_type=function()return "pin
 local f=dofile("presets/lua/spelling.lua")
 local dictionary=require("cree.spell_index").words
 local count=0
-for s,_ in pairs(dictionary) do
+for s,entry in pairs(dictionary) do
+  assert(dictionary[s]==entry,"packed lookup mismatch "..s)
   count=count+1
   assert(not f.suggest(s),"an exact indexed word acquired a correction")
 end
