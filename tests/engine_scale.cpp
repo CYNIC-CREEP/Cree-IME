@@ -8,6 +8,9 @@
 #include <cstdlib>
 #include <filesystem>
 #include <vector>
+#include <map>
+#include <fstream>
+#include <string>
 namespace fs=std::filesystem;
 using Clock=std::chrono::steady_clock;
 static void require(bool ok,const char* phase){
@@ -43,6 +46,43 @@ int wmain(int argc,wchar_t** argv){
     return id;
   };
   const auto id=create();
+  if(std::wstring(argv[2])==L"--coverage"){
+    api->set_property(id,"client_type","tsf");
+    api->set_option(id,"inline_preedit",True);
+    std::ifstream in("cases.tsv");
+    std::ofstream out(root/"result.tsv");
+    std::string line;
+    struct Counts{int samples=0,top=0,top3=0,page=0;};
+    std::map<std::string,Counts> totals;
+    int n=0;
+    while(std::getline(in,line)){
+      const auto l=line.find('\t'),r=line.rfind('\t');
+      require(l<r && r<line.size(),"fixture");
+      const auto kind=line.substr(0,l),code=line.substr(l+1,r-l-1),target=line.substr(r+1);
+      api->clear_composition(id);
+      for(unsigned char c:code)api->process_key(id,c,0);
+      RIME_STRUCT(RimeContext,ctx);
+      require(api->get_context(id,&ctx),"context");
+      int rank=0;
+      for(int i=0;i<ctx.menu.num_candidates;++i)if(ctx.menu.candidates[i].text && target==ctx.menu.candidates[i].text){rank=i+1;break;}
+      auto& metric=totals[kind];
+      metric.samples++;
+      metric.top+=rank==1;
+      metric.top3+=rank && rank<=3;
+      metric.page+=rank!=0;
+      out<<line<<'\t'<<rank<<'\t'<<(ctx.menu.num_candidates?ctx.menu.candidates[0].text:"")<<'\n';
+      ++n;
+      api->free_context(&ctx);
+    }
+    for(auto& pair:totals){
+      auto& x=pair.second;
+      std::printf("%s samples=%d top1=%d top3=%d page=%d\n",pair.first.c_str(),x.samples,x.top,x.top3,x.page);
+    }
+    require(n==2995 && out.good(),"complete corpus");
+    require(api->destroy_session(id),"end");
+    api->finalize();
+    return 0;
+  }
   if(std::wstring(argv[2])==L"--spelling"){
     api->set_property(id,"client_type","tsf");
     auto page=[&](const std::string& s) {
