@@ -1,8 +1,8 @@
 //! Explicit, bounded diagnostic sampling of actual marked candidate windows.
 use serde::Serialize;
-use std::{collections::BTreeMap,io::Write,sync::Mutex,time::{Duration,Instant}};
+use std::{collections::BTreeMap,sync::Mutex,time::{Duration,Instant}};
 #[derive(Clone,Default,Serialize)]
-pub struct TraceStatus{running:bool,samples:u32,moves:u32,resizes:u32,shows:u32,hides:u32,native_events:u32,tsf_events:u32,server_events:u32}
+pub struct TraceStatus{running:bool,samples:u32,moves:u32,resizes:u32,pub shows:u32,hides:u32,native_events:u32,pub tsf_events:u32,server_events:u32}
 #[derive(Clone,Copy,PartialEq,Eq)]
 struct Geometry{x:i32,y:i32,w:i32,h:i32}
 struct Trace{status:TraceStatus,rows:Vec<String>,native_rows:Vec<String>}
@@ -204,18 +204,12 @@ pub fn stop_window_trace()->Result<TraceStatus,String>{
 }
 #[tauri::command]
 pub fn window_trace_status()->Result<TraceStatus,String>{Ok(TRACE.lock().map_err(|e|e.to_string())?.status.clone())}
-#[tauri::command]
-pub async fn export_window_trace()->Result<bool,String>{
+pub fn report_text()->Result<String,String>{
     let report={
         let trace=TRACE.lock().map_err(|e|e.to_string())?;
         if trace.status.running||trace.status.samples==0{return Err("请先结束诊断".into())}
         let status=serde_json::to_string(&trace.status).map_err(|e|e.to_string())?;
-        format!("Cree IME V0.35 window trace\n{status}\n[external sampling: approx. 16ms, may miss windows]\nms,window,event,x,y,width,height\n{}\n[native events: source timestamps, bounded 8192 records]\n1=raw_sync 2=raw_async 3=accepted 4=suppressed 5=frame_request 6=visible 7=hidden 8=first_deferred 9=miss 10=host_ui 11=actual_frame 12=tsf_key_path 13=server_key_path 14=phase_duration 15=server_hidden_anchor_staged 16=d2d_text_pass 17=d2d_text_skipped\nphase_duration: a=phase b=duration_us; 1=echo_ipc 2=key_ipc 3=position_ipc 4=edit_queue_age 5=edit_apply 6=GetTextExt 7=inline_write 8=panel_refresh 9=panel_paint 10=rime_key 11=server_response 12=edit_request. Durations overlap; do not sum them.\nms,event,a,b,c,d,extra,result\nraw/anchor events: a,b,c,d=left,top,right,bottom; extra=clipped or safe-view; result=HRESULT for raw. Frame events: a,b,c,d=x,y,width,height; extra=DPI; result=Win32 success. Host UI extra=1 if Cree owns UI, 0 if host owns UI. Key-path events record only execution, not keys or text. V0.32+ server key-path a=client revision (0 unknown/older), b=server revision (35 for V0.35); reported revision is diagnostic, not an authentication or compatibility gate. No native events means no native capture, not proof of no jitter; V0.27 DLLs use a different mapping.\n{}\n",trace.rows.join("\n"),trace.native_rows.join("\n"))
+        format!("Cree IME V0.36 window trace\n{status}\n[external sampling: approx. 16ms, may miss windows]\nms,window,event,x,y,width,height\n{}\n[native events: source timestamps, bounded 8192 records]\n1=raw_sync 2=raw_async 3=accepted 4=suppressed 5=frame_request 6=visible 7=hidden 8=first_deferred 9=miss 10=host_ui 11=actual_frame 12=tsf_key_path 13=server_key_path 14=phase_duration 15=server_hidden_anchor_staged 16=d2d_text_pass 17=d2d_text_skipped\nphase_duration: a=phase b=duration_us; 1=echo_ipc 2=key_ipc 3=position_ipc 4=edit_queue_age 5=edit_apply 6=GetTextExt 7=inline_write 8=panel_refresh 9=panel_paint 10=rime_key 11=server_response 12=edit_request. Durations overlap; do not sum them.\nms,event,a,b,c,d,extra,result\nraw/anchor events: a,b,c,d=left,top,right,bottom; extra=clipped or safe-view; result=HRESULT for raw. Frame events: a,b,c,d=x,y,width,height; extra=DPI; result=Win32 success. Host UI extra=1 if Cree owns UI, 0 if host owns UI. Key-path events record only execution, not keys or text. V0.32+ server key-path a=client revision (0 unknown/older), b=server revision (36 for V0.36); reported revision is diagnostic, not an authentication or compatibility gate. No native events means no native capture, not proof of no jitter; V0.27 DLLs use a different mapping.\n{}\n",trace.rows.join("\n"),trace.native_rows.join("\n"))
     };
-    #[cfg(windows)]{
-        let Some(file)=rfd::AsyncFileDialog::new().set_file_name("Cree-IME-window-trace.txt").save_file().await else{return Ok(false)};
-        let mut out=std::fs::OpenOptions::new().create_new(true).write(true).open(file.path()).map_err(|e|e.to_string())?;
-        out.write_all(report.as_bytes()).map_err(|e|e.to_string())?;Ok(true)
-    }
-    #[cfg(not(windows))]{let _=report;Err("仅支持 Windows".into())}
+    Ok(report)
 }

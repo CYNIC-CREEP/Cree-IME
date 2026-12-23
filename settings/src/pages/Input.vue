@@ -9,9 +9,9 @@ import {act,status,isNative,busy} from '../services/native'
 const choices=[{value:'toggle',label:'空闲时切换中英文'},{value:'temporary',label:'临时切换一次'},{value:'commit_text',label:'确认候选后切换'},{value:'commit_code',label:'输出拼音后切换'},{value:'clear',label:'取消输入后切换'},{value:'noop',label:'不切换'}]
 const hints:Record<string,string>={commit_code:'输出原始拼音，然后切换中英文。',commit_text:'确认当前候选，再切换中英文。',toggle:'仅在没有待确认输入时持续切换中英文。',temporary:'有待确认内容时原始编码直接上屏，保持原语言；空闲时临时切换，完成一次输入后恢复。',clear:'清除未上屏内容，再切换。',noop:'不执行中英文切换。'}
 const correction=ref(''),correctionError=ref('')
-const correctionOptions=[{label:'关闭',value:'off'},{label:'基础',value:'basic'},{label:'增强',value:'enhanced'},{label:'自定义方案',value:'custom'}]
+const lastMode=ref('basic')
 async function loadCorrection(){
- if(isNative)try{correction.value=await invoke<string>('read_pinyin_correction');correctionError.value=''}catch(e){correctionError.value=String(e)}
+ if(isNative)try{correction.value=await invoke<string>('read_pinyin_correction');if(correction.value==='basic'||correction.value==='enhanced')lastMode.value=correction.value;correctionError.value=''}catch(e){correctionError.value=String(e)}
 }
 onMounted(loadCorrection)
 async function saveCorrection(mode:string){
@@ -32,7 +32,11 @@ function save(key:string,value:string|boolean|number){void act('set_input_option
 <div class="setting"><span class="field-label">跨应用状态同步<HelpTip text="开启后，各会话共享中英文状态，可能影响应用独立规则。默认关闭。"/></span><CreeSwitch :model-value="status?.global_ascii??false" label="跨应用状态同步" :disabled="!isNative||busy||!status" @update:model-value="save('global_ascii',$event)"/></div>
 <div class="setting"><span class="field-label">记忆各应用中英文状态<HelpTip text="规则决定首次进入时的语言。开启后，服务运行期间记忆该应用最近的持续中英文状态，临时 Shift 不计入；全局同步优先，服务重启或重新部署时清空记忆。默认关闭。"/></span><CreeSwitch :model-value="status?.remember_app_language??false" label="记忆各应用中英文状态" :disabled="!isNative||busy||!status||!!status?.global_ascii" @update:model-value="save('remember_app_language',$event)"/></div></div>
 <h2 class="section-label">英文输入</h2><div class="panel"><div class="setting"><span class="field-label">英文单词补全<HelpTip text="默认关闭，英文直通。主动开启并应用后可联想单词；覆盖升级保留你的选择。"/></span><CreeSwitch label="英文单词补全" :model-value="status?.english_completion??false" :disabled="!isNative||busy||!status" @update:model-value="save('english_completion',$event)"/></div></div>
-<h2 class="section-label">拼音纠错</h2><div class="panel"><div class="setting"><span class="field-label">拼写容错<HelpTip text="关闭保留正常全拼和简拼；基础补充常见颠倒及重复字母；增强增加有限的邻键误触规则。仅作用于中文全拼，保存后应用。不会自动上屏。"/></span><CreeSelect label="拼写容错" :model-value="correction||'basic'" :options="correction==='custom'?correctionOptions:correctionOptions.slice(0,3)" :disabled="!isNative||busy||!correction||correction==='custom'" @update:model-value="saveCorrection(String($event))"/></div><small v-if="correctionError" role="alert">{{correctionError}}</small></div>
+<div class="panel">
+<div class="setting"><span class="field-label">拼音纠错<HelpTip text="在全拼候选中提供漏打、多打、错键和颠倒字母的建议。保留原始拼音，不自动上屏。"/></span>
+<span v-if="correction==='custom'">使用自定义方案</span>
+<CreeSwitch v-else label="拼音纠错" :model-value="!!correction&&correction!=='off'" :disabled="!isNative||busy||!correction" @update:model-value="saveCorrection($event?lastMode:'off')"/></div>
+<div v-if="correctionError" role="alert">{{correctionError}}</div></div>
 <CandidateRules/>
 <h2 class="section-label">表情</h2><div class="panel">
 <div class="setting"><span class="field-label">Emoji 表情<HelpTip text="控制 Cree 新增表情候选；万象原有表情功能独立。"/></span><CreeSwitch label="Emoji 表情" :model-value="status?.cree_emoji??true" :disabled="!isNative||busy||!status" @update:model-value="save('cree_emoji',$event)"/></div>

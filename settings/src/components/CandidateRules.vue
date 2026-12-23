@@ -1,59 +1,105 @@
 <script setup lang="ts">
-import {ref,onMounted} from 'vue'
+import {computed,ref,onMounted,onUnmounted} from 'vue'
+import {ChevronRight,Plus,X} from 'lucide-vue-next'
 import {invoke} from '@tauri-apps/api/core'
 import {act,busy,isNative} from '../services/native'
-import HelpTip from '../components/HelpTip.vue'
-import CreeSelect from '../components/CreeSelect.vue'
+import HelpTip from './HelpTip.vue'
+import CreeSelect from './CreeSelect.vue'
 type Rule={code:string,text:string,action:string}
-const rows=ref<Rule[]>([])
-const code=ref(''),text=ref(''),action=ref('hide')
-const loaded=ref(false),loading=ref(false),message=ref('')
-const candidates=ref<string[]>([]),querying=ref(false),queriedCode=ref('')
-async function query(){
- const k=code.value.trim().toLowerCase()
- if(!/^[a-z]{1,64}$/.test(k)||querying.value||busy.value)return
- querying.value=true;candidates.value=[];queriedCode.value='';message.value=''
- try{const result=await invoke<string[]>('query_candidates',{code:k});if(code.value.trim().toLowerCase()===k){candidates.value=result;queriedCode.value=k}}
- catch(e){message.value=String(e)}finally{querying.value=false}
-}
-const options=[{value:'hide',label:'隐藏'},{value:'top',label:'置顶'},{value:'up',label:'提高优先级'},{value:'down',label:'降低优先级'}]
+const groups=[
+ {value:'hide',label:'已隐藏',verb:'不再显示'},
+ {value:'top',label:'已置顶',verb:'置顶'},
+ {value:'down',label:'已降权',verb:'降低优先级'},
+ {value:'up',label:'已提高优先级',verb:'提高优先级'}
+]
+const options=groups.map(g=>({value:g.value,label:g.verb}))
+const rows=ref<Rule[]>([]),tab=ref(''),filter=ref(''),editing=ref(false)
+const code=ref(''),text=ref(''),action=ref('hide'),loaded=ref(false)
+const message=ref(''),candidates=ref<string[]>([]),querying=ref(false),queriedCode=ref('')
+const normalized=computed(()=>code.value.trim().toLowerCase())
+const visible=computed(()=>rows.value.filter(r=>r.action===tab.value &&
+ (r.code+' '+r.text).includes(filter.value.trim().toLowerCase())))
+const sections=computed(()=>groups.filter(g=>g.value!=='up'||rows.value.some(r=>r.action==='up')))
+let epoch=0
 async function load(){
- if(!isNative||loading.value)return
- loading.value=true
- try{rows.value=await invoke<Rule[]>('read_candidate_rules');loaded.value=true;message.value=''}
- catch(e){loaded.value=false;message.value=String(e)}
- finally{loading.value=false}
+ if(!isNative)return
+ const ticket=++epoch
+ try{
+   const list=await invoke<Rule[]>('read_candidate_rules')
+   if(ticket!==epoch)return
+   rows.value=list;loaded.value=true;message.value=''
+ }catch(e){if(ticket===epoch){loaded.value=false;message.value=String(e)}}
 }
-onMounted(load)
-async function save(next:Rule[]){
+onMounted(()=>{void load();window.addEventListener('focus',load)})
+onUnmounted(()=>{epoch++;window.removeEventListener('focus',load)})
+function toggle(value:string){
+ tab.value=tab.value===value?'':value
+ filter.value='';editing.value=false
+}
+async function query(){
+ const k=normalized.value
+ if(!/^[a-z]{1,64}$/.test(k)){message.value='请输入完整拼音';return}
+ if(busy.value||querying.value)return
+ querying.value=true;queriedCode.value='';message.value=''
+ try{
+   const words=await invoke<string[]>('query_candidates',{code:k})
+   if(normalized.value===k){candidates.value=words;queriedCode.value=k}
+ }catch(e){message.value=String(e)}finally{querying.value=false}
+}
+async function save(row:Rule){
  if(!loaded.value||busy.value)return
- if(await act('save_candidate_rules',{rows:next},'规则已保存，请应用部署'))await load()
+ if(!/^[a-z]{1,64}$/.test(row.code)||!row.text){message.value='请填写拼音并选择候选词';return}
+ if(await act('edit_candidate_rule',{row},row.action==='reset'?'已恢复':'已生效')){
+   editing.value=false;code.value='';text.value='';queriedCode.value=''
+   await load()
+ }
 }
-async function add(){
- const k=code.value.trim().toLowerCase(),w=text.value.trim()
- if(!/^[a-z]{1,64}$/.test(k)||!w){message.value='请输入有效的拼音编码及候选文字';return}
- await save([...rows.value.filter(r=>r.code!==k||r.text!==w),{code:k,text:w,action:action.value}])
-}
-async function remove(r:Rule){await save(rows.value.filter(x=>x.code!==r.code||x.text!==r.text))}
 </script>
 <template>
-<h2 class="section-label">候选调频</h2>
-<div class="panel phrase-edit">
- <div class="field-label">显示规则<HelpTip text="仅调整中文全拼同一编码下的候选显示。隐藏不删除词库或学习记录；恢复默认后仍遵循自动候选治理。置顶、提高及降低在前48个候选内生效。保存后点击应用。"/></div>
- <div class="row-actions"><input v-model="code" placeholder="编码，例如 mor" maxlength="64" :disabled="!loaded||busy||querying"/><button class="primary" :disabled="!loaded||busy||querying||!code.trim()" @click="query">{{querying?'查询中…':'查询候选'}}</button></div>
- <div v-if="queriedCode===code.trim().toLowerCase()&&queriedCode" class="candidate-query"><small v-if="!candidates.length">当前已部署方案没有候选</small><button v-for="(w,i) in candidates" :key="i" class="primary" @click="text=w.trim()">{{w}}</button></div>
- <input v-model="text" placeholder="候选文字，例如 mor" maxlength="128" :disabled="!loaded||busy"/>
- <div class="row-actions">
-  <CreeSelect label="调频行为" :model-value="action" :options="options" :disabled="!loaded||busy" @update:model-value="action=String($event)"/>
-  <button class="primary" :disabled="!loaded||busy||!code.trim()||!text.trim()" @click="add">保存</button>
+<div class="rule-heading">
+ <h2 class="section-label">候选管理</h2>
+ <HelpTip text="右键点击候选词，可置顶、降低优先级或仅在这个拼音下隐藏。恢复不会删除学习记录。"/>
+ <button type="button" class="icon-button" :aria-label="editing?'关闭添加':'添加候选规则'" :disabled="!loaded||busy" @click="editing=!editing;tab=''"><X v-if="editing" :size="17"/><Plus v-else :size="17"/></button>
+</div>
+<div class="panel candidate-panel">
+ <div v-if="editing" class="editor">
+   <div class="row-actions">
+    <input v-model="code" aria-label="完整拼音" placeholder="拼音，例如 tijiao" maxlength="64" @input="text='';queriedCode=''" @keydown.enter.prevent="query"/>
+    <button class="primary" :disabled="!loaded||busy||querying||!normalized" @click="query">{{querying?'查询中…':'查询候选'}}</button>
+   </div>
+   <div v-if="queriedCode===normalized&&queriedCode" class="choices">
+     <span v-if="!candidates.length">未找到候选词</span>
+     <button v-for="(w,i) in candidates" :key="i" :class="{primary:text===w.trim()}" @click="text=w.trim()">{{w}}</button>
+   </div>
+   <input v-model="text" aria-label="候选词" placeholder="候选词，例如 提交" maxlength="128"/>
+   <div class="row-actions">
+    <CreeSelect label="候选操作" :model-value="action" :options="options" :disabled="busy" @update:model-value="action=String($event)"/>
+    <button class="primary" :disabled="busy||!loaded||!normalized||!text.trim()" @click="save({code:normalized,text:text.trim(),action})">保存</button>
+   </div>
  </div>
- <small v-if="message" role="alert">{{message}}</small>
- <div v-for="r in rows" :key="r.code+'\t'+r.text" class="setting">
-  <div><div>{{r.text}}</div><small>{{r.code}} · {{options.find(x=>x.value===r.action)?.label}}</small></div>
-  <button class="primary" :disabled="busy||!loaded" @click="remove(r)">恢复默认</button>
- </div>
- <small v-if="loaded&&!rows.length">没有自定义显示规则</small>
+ <template v-for="g in sections" :key="g.value">
+   <button class="setting section-toggle" type="button" :aria-expanded="tab===g.value" @click="toggle(g.value)">
+    {{g.label}}<ChevronRight :size="16" :class="{open:tab===g.value}"/>
+   </button>
+   <div v-if="tab===g.value" class="expanded">
+     <input v-if="rows.some(r=>r.action===tab)" v-model="filter" aria-label="搜索候选词或拼音" placeholder="搜索候选词或拼音"/>
+     <div v-if="!visible.length" class="empty">{{filter?'未找到匹配项':'暂无记录'}}</div>
+     <div v-for="r in visible" :key="r.code+' '+r.text" class="setting item">
+      <span>{{r.text}}</span><span class="reading">{{r.code}}</span>
+      <button class="primary" :disabled="busy||!loaded" @click="save({...r,action:'reset'})">恢复</button>
+     </div>
+   </div>
+ </template>
+ <div v-if="message" role="alert">{{message}} <button v-if="!loaded" @click="load">重试</button></div>
 </div>
 </template>
-
-<style scoped>.candidate-query{display:flex;flex-wrap:wrap;gap:6px;max-height:180px;overflow:auto}.candidate-query button{padding:5px 10px;white-space:normal;overflow-wrap:anywhere}</style>
+<style scoped>
+.rule-heading,.section-toggle,.item{display:flex;align-items:center;gap:10px}
+.rule-heading{margin:18px 0 6px 8px}.rule-heading h2.section-label{margin:0}.rule-heading button{margin-left:auto}
+.section-toggle{width:100%;justify-content:space-between;border-radius:0;text-align:left}
+.section-toggle:hover:not(:disabled){transform:none}.section-toggle svg,.reading,.empty{color:var(--muted)}
+.open{transform:rotate(90deg)}.editor,.expanded{display:grid;gap:10px;padding:12px 0}
+.expanded{max-height:340px;overflow:auto}.item span{overflow-wrap:anywhere}.item button{margin-left:auto;flex-shrink:0}
+.choices{display:flex;flex-wrap:wrap;gap:6px;max-height:150px;overflow:auto}.choices button{padding:5px 10px;white-space:normal;overflow-wrap:anywhere}
+.editor input,.expanded input{min-width:0;width:100%}.row-actions button{flex-shrink:0}
+</style>

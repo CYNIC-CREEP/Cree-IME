@@ -83,3 +83,11 @@ main{position:relative}.global-apply{position:sticky;top:0;z-index:10;float:righ
 /* V0.17: native color wells are styled in both light and dark themes. */
 .theme-color{max-width:100%;min-width:0}.theme-color small{white-space:nowrap;font-variant-numeric:tabular-nums}.theme-color input[type=color]{appearance:none;-webkit-appearance:none;flex:0 0 112px;width:112px;max-width:52%;min-width:0;height:34px;padding:0;border:0;border-radius:12px;background:transparent;overflow:hidden;cursor:pointer;box-shadow:0 0 0 1px var(--line)}.theme-color input[type=color]::-webkit-color-swatch-wrapper{padding:0;border-radius:12px}.theme-color input[type=color]::-webkit-color-swatch{border:0;border-radius:12px}.theme-color input[type=color]::-moz-color-swatch{border:0;border-radius:12px}.theme-color input[type=color]:focus-visible{outline:2px solid var(--accent);outline-offset:3px}.theme-color input[type=color]:disabled{opacity:.55;cursor:default}.panel>.more{margin:8px 0 12px;border-radius:var(--radius-control);min-height:42px}.panel>.more+.file-list{margin-bottom:12px}.theme-actions,.theme-color{margin-left:auto;flex:0 1 var(--setting-control-width)}
 @media(prefers-reduced-motion:reduce){.cree-switch span,.primary,.icon-button,nav button{transition:none!important}}
+
+/* Reserve a solid heading behind the shared Apply button during scrolling. */
+main:has(.global-apply){scroll-padding-top:96px}
+main:has(.global-apply) .page>.page-heading:first-child,
+main:has(.global-apply) .page>h1:first-child{
+ position:sticky;top:0;z-index:8;background:var(--bg);
+ box-shadow:0 -40px var(--bg),0 9px var(--bg)
+}

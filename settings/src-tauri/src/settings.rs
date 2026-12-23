@@ -844,21 +844,110 @@ fn decode_candidate_rules(value:Value)->Result<Vec<CandidateRule>,String>{
     validate_candidate_rules(&rows)?;
     Ok(rows)
 }
-#[tauri::command]
-pub fn read_candidate_rules()->Result<Vec<CandidateRule>,String>{
-    let(root,user)=platform::paths()?;
-    let value=match patch_value(&user.join("wanxiang.custom.yaml"),"cree_candidate_rules")?{
-        Some(v)=>v,
-        None=>yaml(&root.join("data/wanxiang.schema.yaml"))?["cree_candidate_rules"].clone(),
-    };
-    decode_candidate_rules(value)
+// The V0.35 config remains readable. Explicit overrides live beside the
+// other user data and are serialized by the service, including right-clicks.
+fn merge_rules(base: Vec<CandidateRule>, overlay:&str) -> Result<Vec<CandidateRule>,String> {
+    let mut rules=BTreeMap::new();
+    for row in base {
+        if row.code=="mor" && row.text=="mor" && row.action=="hide" { continue }
+        rules.insert((row.code.clone(),row.text.clone()),row);
+    }
+    if !overlay.is_empty() && !overlay.ends_with('\n'){return Err("候选规则文件不完整".into())}
+    for (i,line) in overlay.lines().enumerate() {
+        if i>=4096{return Err("候选规则数量超出限制".into())}
+        let parts:Vec<_>=line.split('\t').collect();
+        if parts.len()!=3{return Err("候选规则格式不正确".into())}
+        let key=(parts[0].to_string(),parts[1].to_string());
+        let mut row=CandidateRule{code:key.0.clone(),text:key.1.clone(),action:parts[2].to_string()};
+        if parts[2]=="reset" {row.action="hide".into()}
+        validate_candidate_rules(std::slice::from_ref(&row))?;
+        if parts[2]=="reset" {rules.remove(&key);}
+        else {rules.insert(key,row);}
+    }
+    Ok(rules.into_values().collect())
 }
 #[tauri::command]
-pub fn save_candidate_rules(rows:Vec<CandidateRule>)->Result<(),String>{
-    let values=validate_candidate_rules(&rows)?;
-    let(_,user)=platform::paths()?;
-    safe_patch(&user,"wanxiang.custom.yaml","cree_candidate_rules",
-        Value::Sequence(values.into_iter().map(Value::String).collect()))
+pub fn read_candidate_rules()->Result<Vec<CandidateRule>,String>{
+    let (_,user)=platform::paths()?;
+    let base=match patch_value(&user.join("wanxiang.custom.yaml"),"cree_candidate_rules")? {
+        Some(v)=>decode_candidate_rules(v)?,
+        None=>Vec::new()
+    };
+    let f=user.join("cree-candidates-v036.tsv");
+    let content=if f.exists() {
+        check_regular(&f,false)?;
+        if fs::metadata(&f).map_err(err)?.len()>1024*1024 {return Err("候选规则文件过大".into())}
+        fs::read_to_string(&f).map_err(err)?
+    } else { String::new() };
+    merge_rules(base,&content)
+}
+#[cfg(windows)]
+fn send_candidate_edit(line:&str) -> Result<(),String> {
+    #[link(name="advapi32")]
+    extern "system" { fn GetUserNameW(name:*mut u16,size:*mut u32)->i32; }
+    #[link(name="kernel32")]
+    extern "system" {
+        fn CallNamedPipeW(name:*const u16,request:*mut u8,bytes:u32,
+            reply:*mut u32,max:u32,read:*mut u32,timeout:u32)->i32;
+    }
+    let mut name=[0u16;257];
+    let mut length=name.len() as u32;
+    if unsafe {GetUserNameW(name.as_mut_ptr(),&mut length)}==0 || length<2 || length as usize>name.len() {
+        return Err("无法识别当前 Windows 用户".into())
+    }
+    let user=String::from_utf16(&name[..length as usize-1]).map_err(err)?;
+    let pipe:Vec<u16>=format!(r"\\.\pipe\{}\CreeIMENamedPipe",user).encode_utf16().chain([0]).collect();
+    let mut request=vec![0u8;12];
+    request[..4].copy_from_slice(&(0x8000u32+20).to_le_bytes());
+    for ch in line.encode_utf16().chain([0]) {request.extend_from_slice(&ch.to_le_bytes())}
+    let mut result=0u32;
+    let mut count=0u32;
+    let ok=unsafe{CallNamedPipeW(pipe.as_ptr(),request.as_mut_ptr(),request.len() as u32,
+                                &mut result,4,&mut count,2000)};
+    if ok==0 || count!=4 {return Err("无法连接当前输入服务，请确认已启动新版服务后重试".into())}
+    if result!=1 {return Err("未保存候选规则，请检查文件权限或规则冲突后重试".into())}
+    Ok(())
+}
+#[tauri::command]
+pub async fn edit_candidate_rule(row:CandidateRule)->Result<(),String>{
+    let mut check=row.clone();
+    if row.action=="reset" {check.action="hide".into()}
+    validate_candidate_rules(&[check])?;
+    #[cfg(windows)] {
+        let line=format!("{}\t{}\t{}",row.code,row.text,row.action);
+        tauri::async_runtime::spawn_blocking(move|| send_candidate_edit(&line)).await.map_err(err)?
+    }
+    #[cfg(not(windows))] {Err("仅支持 Windows".into())}
+}
+
+#[cfg(windows)]
+pub fn ci_manage_rules()->Result<(),String>{
+    if read_candidate_rules()?.iter().any(|r|r.code=="mor" && r.text=="mor") {
+        return Err("built-in rule leaked".into())
+    }
+    for action in ["top","down","hide","reset"]{
+        send_candidate_edit(&format!("tijiao\t体教\t{action}"))?;
+        let rows=read_candidate_rules()?;
+        let got=rows.iter().find(|r|r.code=="tijiao" && r.text=="体教").map(|r|r.action.as_str());
+        if got!=if action=="reset"{None}else{Some(action)}{return Err("rule readback".into())}
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod rule_overlay_tests{
+    use super::*;
+    #[test]
+    fn inherits_and_recovers(){
+        let legacy=decode_candidate_rules(serde_yaml::to_value(vec!["mor\tmor\thide","nihao\t你好\ttop"]).unwrap()).unwrap();
+        assert_eq!(merge_rules(legacy.clone(),"").unwrap().len(),1);
+        let result=merge_rules(legacy,"nihao\t你好\treset\ntijiao\t替吉奥\thide\n").unwrap();
+        assert_eq!(result.len(),1);
+        assert_eq!(result[0].text,"替吉奥");
+        for bad in ["nihao\t你好\ttop","a\tb\tunknown\n","a\tb\tc\thide\n"] {
+            assert!(merge_rules(vec![],bad).is_err());
+        }
+    }
 }
 #[cfg(test)]
 mod candidate_rule_tests{
@@ -1052,16 +1141,6 @@ pub fn health_report()->Result<String,String>{
     lines.extend(monitor_summary());
     lines.push("privacy=no input text, history, user names, absolute paths or raw logs".into());
     Ok(lines.join("\n"))
-}
-#[tauri::command]
-pub async fn export_diagnostics()->Result<bool,String>{
-    #[cfg(windows)]{
-        let report=tauri::async_runtime::spawn_blocking(health_report).await.map_err(err)??;
-        let Some(file)=rfd::AsyncFileDialog::new().set_file_name("Cree-IME-diagnostic.txt").add_filter("Text",&["txt"]).save_file().await else{return Ok(false)};
-        let mut out=fs::OpenOptions::new().write(true).create_new(true).open(file.path()).map_err(err)?;
-        out.write_all(report.as_bytes()).map_err(err)?;Ok(true)
-    }
-    #[cfg(not(windows))]{Err("仅支持 Windows".into())}
 }
 #[tauri::command]
 pub async fn reset_learning()->Result<(),String>{

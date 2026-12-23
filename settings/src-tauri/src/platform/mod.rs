@@ -1,3 +1,4 @@
+#[cfg(not(windows))]
 use std::path::PathBuf;
 #[cfg(windows)] mod windows;
 #[cfg(windows)] pub use windows::*;
