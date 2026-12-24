@@ -11,7 +11,7 @@
 #include <iostream>
 #include <cstring>
 #include <stdexcept>
-#include <WeaselIPC.h>
+#include <CreeIPC.h>
 #include <boost/archive/text_wiarchive.hpp>
 #include <sstream>
 #include "template_caret_cases.h"
@@ -33,7 +33,7 @@ class TestPipe {
   HANDLE p=INVALID_HANDLE_VALUE;
  public:
   TestPipe() {
-    const auto name=weasel::GetPipeName();
+    const auto name=cree::GetPipeName();
     for(int i=0;i<20;i++){
       p=CreateFileW(name.c_str(),GENERIC_READ|GENERIC_WRITE,0,nullptr,OPEN_EXISTING,0,nullptr);
       if(p!=INVALID_HANDLE_VALUE)break;
@@ -44,8 +44,8 @@ class TestPipe {
     require(SetNamedPipeHandleState(p,&mode,nullptr,nullptr)!=0,"message mode");
   }
   ~TestPipe(){if(p!=INVALID_HANDLE_VALUE)CloseHandle(p);}
-  void send_only(WEASEL_IPC_COMMAND cmd,DWORD w,DWORD l,const std::wstring& body=L""){
-    weasel::PipeMessage msg{cmd,w,l};
+  void send_only(CREE_IPC_COMMAND cmd,DWORD w,DWORD l,const std::wstring& body=L""){
+    cree::PipeMessage msg{cmd,w,l};
     std::vector<char> packet(sizeof(msg)+(body.empty()?0:(body.size()+1)*sizeof(wchar_t)),0);
     memcpy(packet.data(),&msg,sizeof(msg));
     if(!body.empty())memcpy(packet.data()+sizeof(msg),body.c_str(),(body.size()+1)*sizeof(wchar_t));
@@ -68,7 +68,7 @@ class TestPipe {
     }
     return reply;
   }
-  DWORD request(WEASEL_IPC_COMMAND cmd,DWORD w,DWORD l,std::wstring* result=nullptr,const std::wstring& body=L""){
+  DWORD request(CREE_IPC_COMMAND cmd,DWORD w,DWORD l,std::wstring* result=nullptr,const std::wstring& body=L""){
     send_only(cmd,w,l,body);
     return receive(result);
   }
@@ -77,22 +77,22 @@ static void isolation_test(){
   TestPipe a,b;
   std::wstring r;
   const std::wstring hello=L"action=session\nsession.client_app=cree-regression.exe\nsession.client_type=tsf\n.\n";
-  DWORD x=a.request(WEASEL_IPC_START_SESSION,0,0,&r,hello);
-  DWORD y=b.request(WEASEL_IPC_START_SESSION,0,0,&r,hello);
+  DWORD x=a.request(CREE_IPC_START_SESSION,0,0,&r,hello);
+  DWORD y=b.request(CREE_IPC_START_SESSION,0,0,&r,hello);
   require(x && y && x!=y,"distinct sessions");
-  a.send_only(WEASEL_IPC_ECHO,1,x);
+  a.send_only(CREE_IPC_ECHO,1,x);
   Sleep(100);
-  require(b.request(WEASEL_IPC_ECHO,1,y,&r)==y,"unread client must not hold engine lock");
+  require(b.request(CREE_IPC_ECHO,1,y,&r)==y,"unread client must not hold engine lock");
   require(a.receive(&r)==x,"first response preserved");
-  a.request(WEASEL_IPC_END_SESSION,0,x);
-  b.request(WEASEL_IPC_END_SESSION,0,y);
+  a.request(CREE_IPC_END_SESSION,0,x);
+  b.request(CREE_IPC_END_SESSION,0,y);
   std::cout<<"PASS: independent sessions while first reply is unread\n";
 }
 static std::vector<std::wstring> candidate_page(TestPipe& p,DWORD id,const char* code,bool keep=false){
   std::wstring r;
-  p.request(WEASEL_IPC_CLEAR_COMPOSITION,0,id);
+  p.request(CREE_IPC_CLEAR_COMPOSITION,0,id);
   for(const char* k=code;*k;++k)
-    p.request(WEASEL_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(weasel::KeyEvent(*k,0)),id,&r);
+    p.request(CREE_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(cree::KeyEvent(*k,0)),id,&r);
   auto begin=r.find(L"ctx.cand=");
   auto end=r.find(L'\n',begin);
   std::vector<std::wstring> list;
@@ -100,18 +100,18 @@ static std::vector<std::wstring> candidate_page(TestPipe& p,DWORD id,const char*
     const size_t start=begin+9;
     std::wistringstream stream(r.substr(start,end==std::wstring::npos?end:end-start));
     boost::archive::text_wiarchive archive(stream);
-    weasel::CandidateInfo info;
+    cree::CandidateInfo info;
     archive >> info;
     for(const auto& c:info.candies)list.push_back(unescape_string(c.str));
   }
-  if(!keep) p.request(WEASEL_IPC_CLEAR_COMPOSITION,0,id);
+  if(!keep) p.request(CREE_IPC_CLEAR_COMPOSITION,0,id);
   return list;
 }
 static void candidate_edits(){
-  const std::wstring hello=L"action=session\nsession.client_app=cree-rules.exe\nsession.client_type=tsf\nsession.client_revision=36\n.\n";
+  const std::wstring hello=L"action=session\nsession.client_app=cree-rules.exe\nsession.client_type=tsf\nsession.client_revision=37\n.\n";
   TestPipe p,other;
   std::wstring r;
-  DWORD id=p.request(WEASEL_IPC_START_SESSION,0,0,&r,hello);
+  DWORD id=p.request(CREE_IPC_START_SESSION,0,0,&r,hello);
   require(id!=0,"candidate editing session");
   auto words=candidate_page(p,id,"tijiao",true);
   require(!words.empty() && words.front()==L"提交","normal full pinyin");
@@ -119,15 +119,15 @@ static void candidate_edits(){
   require(pos!=words.end(),"full homophone retained");
   auto index=static_cast<WORD>(pos-words.begin());
   const std::wstring body=L"0\t体教";
-  require(!other.request(WEASEL_IPC_CANDIDATE_RULE,MAKELONG(3,index),id,&r,body),"foreign edit rejected");
-  require(!p.request(WEASEL_IPC_CANDIDATE_RULE,MAKELONG(3,index),id,&r,L"0\t过期候选"),"stale menu rejected");
-  require(p.request(WEASEL_IPC_CANDIDATE_RULE,MAKELONG(1,index),id,&r,body)==1,"pin in place");
+  require(!other.request(CREE_IPC_CANDIDATE_RULE,MAKELONG(3,index),id,&r,body),"foreign edit rejected");
+  require(!p.request(CREE_IPC_CANDIDATE_RULE,MAKELONG(3,index),id,&r,L"0\t过期候选"),"stale menu rejected");
+  require(p.request(CREE_IPC_CANDIDATE_RULE,MAKELONG(1,index),id,&r,body)==1,"pin in place");
   require(r.find(L"commit=")==std::wstring::npos && r.find(L"status.composing=1")!=std::wstring::npos,"menu preserves composition");
-  require(!p.request(WEASEL_IPC_CANDIDATE_RULE,MAKELONG(3,index),id,&r,body),"old index invalid after pin");
-  require(p.request(WEASEL_IPC_CANDIDATE_RULE,MAKELONG(3,0),id,&r,body)==1,"hide new first candidate");
+  require(!p.request(CREE_IPC_CANDIDATE_RULE,MAKELONG(3,index),id,&r,body),"old index invalid after pin");
+  require(p.request(CREE_IPC_CANDIDATE_RULE,MAKELONG(3,0),id,&r,body)==1,"hide new first candidate");
   require(r.find(L"体教")==std::wstring::npos && r.find(L"提交")!=std::wstring::npos,"immediate page refresh");
-  p.request(WEASEL_IPC_END_SESSION,0,id);
-  id=p.request(WEASEL_IPC_START_SESSION,0,0,&r,hello);
+  p.request(CREE_IPC_END_SESSION,0,id);
+  id=p.request(CREE_IPC_START_SESSION,0,0,&r,hello);
   words=candidate_page(p,id,"tijiao");
   require(!words.empty() && words.front()==L"提交" && std::find(words.begin(),words.end(),L"体教")==words.end(),"new session retains hide");
   for(const auto& sample:std::vector<std::pair<const char*,const wchar_t*>>{
@@ -141,15 +141,15 @@ static void candidate_edits(){
   }
   words=candidate_page(p,id,"tijaiao",true);
   require(!words.empty() && words[0]==L"提交","extra letter wins against weak split");
-  p.request(WEASEL_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(weasel::KeyEvent(ibus::space,0)),id,&r);
+  p.request(CREE_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(cree::KeyEvent(ibus::space,0)),id,&r);
   require(r.find(L"commit=提交\n")!=std::wstring::npos,"explicit corrected commit");
-  p.request(WEASEL_IPC_END_SESSION,0,id);
+  p.request(CREE_IPC_END_SESSION,0,id);
   std::cout<<"PASS: live pin, stale, foreign, hide, reconnect, typo recall and explicit commit\n";
 }
 // Exercise an upgraded real profile, not merely a mocked Lua candidate.
 static void mor_upgrade(bool train){
   TestPipe p;std::wstring r;
-  DWORD id=p.request(WEASEL_IPC_START_SESSION,0,0,&r,L"action=session\nsession.client_app=cree-mor-upgrade.exe\nsession.client_type=tsf\n.\n");
+  DWORD id=p.request(CREE_IPC_START_SESSION,0,0,&r,L"action=session\nsession.client_app=cree-mor-upgrade.exe\nsession.client_type=tsf\n.\n");
   require(id!=0,"mor upgrade session");
   if(train){
     for(int i=0;i<8;++i){
@@ -161,7 +161,7 @@ static void mor_upgrade(bool train){
       require(it!=words.end(),"old profile has actual Latin mor candidate to select");
       const auto pos=std::distance(words.begin(),it);
       require(pos>=0&&pos<9,"candidate index for actual selection");
-      p.request(WEASEL_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(weasel::KeyEvent(static_cast<unsigned>('1'+pos),0)),id,&r);
+      p.request(CREE_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(cree::KeyEvent(static_cast<unsigned>('1'+pos),0)),id,&r);
       require(r.find(L"commit=mor")!=std::wstring::npos||r.find(L"commit= mor")!=std::wstring::npos,"actual Latin commit during old profile training");
     }
     std::cout<<"PASS: eight actual Latin candidate commits in old profile (learning outcome engine-dependent)\n";
@@ -171,11 +171,11 @@ static void mor_upgrade(bool train){
     for(const auto& word:words) require(word!=L"mor"&&word!=L"mor ","hidden mor must not appear in upgraded first page");
     std::cout<<"PASS: mor top1 on upgraded model-enabled profile\n";
   }
-  p.request(WEASEL_IPC_END_SESSION,0,id);
+  p.request(CREE_IPC_END_SESSION,0,id);
 }
 static void quality(){
   TestPipe p;std::wstring r;
-  DWORD id=p.request(WEASEL_IPC_START_SESSION,0,0,&r,L"action=session\nsession.client_app=cree-quality.exe\nsession.client_type=tsf\n.\n");
+  DWORD id=p.request(CREE_IPC_START_SESSION,0,0,&r,L"action=session\nsession.client_app=cree-quality.exe\nsession.client_type=tsf\n.\n");
   require(id!=0,"quality session");
   unsigned top1=0,top5=0,total=0;
   for(const auto& sample:std::vector<std::pair<const char*,const wchar_t*>>{
@@ -190,12 +190,12 @@ static void quality(){
     top1+=first;top5+=five;++total;
     std::cout<<sample.first<<" top1="<<first<<" top5="<<five<<" candidates="<<words.size()<<"\n";
   }
-  p.request(WEASEL_IPC_END_SESSION,0,id);
+  p.request(CREE_IPC_END_SESSION,0,id);
   std::cout<<"Synthetic quality exact matches: top1="<<top1<<"/"<<total<<" top5="<<top5<<"/"<<total<<"\n";
 }
 static void abbreviation_quality(){
   TestPipe p;std::wstring r;
-  DWORD id=p.request(WEASEL_IPC_START_SESSION,0,0,&r,L"action=session\nsession.client_app=cree-abbreviation.exe\nsession.client_type=tsf\n.\n");
+  DWORD id=p.request(CREE_IPC_START_SESSION,0,0,&r,L"action=session\nsession.client_app=cree-abbreviation.exe\nsession.client_type=tsf\n.\n");
   require(id!=0,"abbreviation quality session");
   unsigned top3=0,total=0;
   for(const auto& sample:std::vector<std::pair<const char*,const wchar_t*>>{
@@ -206,13 +206,13 @@ static void abbreviation_quality(){
     top3+=hit;++total;
     std::cout<<sample.first<<" abbreviation top3="<<hit<<" candidates="<<words.size()<<"\n";
   }
-  p.request(WEASEL_IPC_END_SESSION,0,id);
+  p.request(CREE_IPC_END_SESSION,0,id);
   std::cout<<"Abbreviation quality top3="<<top3<<"/"<<total<<"\n";
   require(top3>=6,"Common abbreviation top3 quality minimum 6/8");
 }
 static void mixed_quality(){
   TestPipe p;std::wstring r;
-  DWORD id=p.request(WEASEL_IPC_START_SESSION,0,0,&r,L"action=session\nsession.client_app=cree-mixed-quality.exe\nsession.client_type=tsf\n.\n");
+  DWORD id=p.request(CREE_IPC_START_SESSION,0,0,&r,L"action=session\nsession.client_app=cree-mixed-quality.exe\nsession.client_type=tsf\n.\n");
   require(id!=0,"mixed quality session");
   unsigned mixedHits=0,longHits=0;
   for(const auto& sample:std::vector<std::pair<const char*,const wchar_t*>>{
@@ -229,24 +229,24 @@ static void mixed_quality(){
     auto end=words.begin()+std::min<size_t>(5,words.size());
     longHits+=std::find(words.begin(),end,sample.second)!=end;
   }
-  p.request(WEASEL_IPC_END_SESSION,0,id);
+  p.request(CREE_IPC_END_SESSION,0,id);
   std::cout<<"Mixed quality top5="<<mixedHits<<"/6, long sentence top5="<<longHits<<"/2\n";
   require(mixedHits>=4 && longHits>=1,"Mixed spelling and long sentence quality gate");
 }
 static void ipc_tests(bool completion=true){
   TestPipe p;
   std::wstring r;
-  DWORD id=p.request(WEASEL_IPC_START_SESSION,0,0,&r,L"action=session\nsession.client_app=cree-regression.exe\nsession.client_type=tsf\n.\n");
+  DWORD id=p.request(CREE_IPC_START_SESSION,0,0,&r,L"action=session\nsession.client_app=cree-regression.exe\nsession.client_type=tsf\n.\n");
   require(id!=0,"start session");
-  require(p.request(WEASEL_IPC_ECHO,0,id,&r)==id,"echo");
+  require(p.request(CREE_IPC_ECHO,0,id,&r)==id,"echo");
   require(r.empty(),"plain echo has no response body");
-  require(p.request(WEASEL_IPC_ECHO,1,id,&r)==id,"read-only status");
+  require(p.request(CREE_IPC_ECHO,1,id,&r)==id,"read-only status");
   require(r.find(L"status.ascii_mode=")!=std::wstring::npos,"status field");
   require(r.find(L"\ncommit=")==std::wstring::npos,"status query must not return commit");
-  require(p.request(WEASEL_IPC_UPDATE_INPUT_POS_FULL,0,id,&r,L"-7680 2160 -7680 2190")==1,"Full signed physical caret IPC");
-  require(p.request(WEASEL_IPC_UPDATE_INPUT_POS_FULL,0,id,&r,L"8000 4200 8000 4224")==1,"Full positive caret beyond legacy saturation");
-  require(p.request(WEASEL_IPC_UPDATE_INPUT_POS_FULL,0,id,&r,L"1 2 3")==0,"Reject malformed full caret");
-  require(p.request(WEASEL_IPC_UPDATE_INPUT_POS_FULL,0,id,&r,L"1 2 3 4x")==0,"Reject trailing caret payload");
+  require(p.request(CREE_IPC_UPDATE_INPUT_POS_FULL,0,id,&r,L"-7680 2160 -7680 2190")==1,"Full signed physical caret IPC");
+  require(p.request(CREE_IPC_UPDATE_INPUT_POS_FULL,0,id,&r,L"8000 4200 8000 4224")==1,"Full positive caret beyond legacy saturation");
+  require(p.request(CREE_IPC_UPDATE_INPUT_POS_FULL,0,id,&r,L"1 2 3")==0,"Reject malformed full caret");
+  require(p.request(CREE_IPC_UPDATE_INPUT_POS_FULL,0,id,&r,L"1 2 3 4x")==0,"Reject trailing caret payload");
   auto menu=[&](const char* code){return candidate_page(p,id,code);};
   auto candidate=[&](const char* code,const wchar_t* expected){
     auto list=menu(code);return std::find(list.begin(),list.end(),expected)!=list.end();
@@ -257,11 +257,11 @@ static void ipc_tests(bool completion=true){
     return true;
   };
   std::wstring preview;
-  const DWORD preview_ok=p.request(WEASEL_IPC_QUERY_CANDIDATES,0,0,&preview,L"mor");
+  const DWORD preview_ok=p.request(CREE_IPC_QUERY_CANDIDATES,0,0,&preview,L"mor");
   require(preview_ok==1 && preview.rfind(L"creeq1\n",0)==0,"real isolated candidate query");
   require(preview.find(L"e9bb98e8aea4")!=std::wstring::npos,"candidate preview includes 默认");
   require(preview.find(L"\n6d6f72\n")==std::wstring::npos,"candidate preview excludes hidden mor");
-  require(p.request(WEASEL_IPC_ECHO,1,id,&r)==id,"original session survives preview");
+  require(p.request(CREE_IPC_ECHO,1,id,&r)==id,"original session survives preview");
   auto mor=menu("mor");
   require(!mor.empty() && mor.front()==L"默认","Chinese mor must prefer 默认 on a clean profile");
   for(const auto& word:mor) require(word!=L"mor"&&word!=L"mor ","hidden mor must not appear in clean first page");
@@ -323,12 +323,12 @@ static void ipc_tests(bool completion=true){
   std::sort(samples.begin(),samples.end());
   std::cout<<"Synthetic nihao full-query IPC ms p50="<<samples[15]<<" p95="<<samples[28]<<" n=30\n";
   auto shift=[&](unsigned key){
-    p.request(WEASEL_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(weasel::KeyEvent(key,0)),id,&r);
-    p.request(WEASEL_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(weasel::KeyEvent(key,ibus::RELEASE_MASK)),id,&r);
+    p.request(CREE_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(cree::KeyEvent(key,0)),id,&r);
+    p.request(CREE_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(cree::KeyEvent(key,ibus::RELEASE_MASK)),id,&r);
   };
-  p.request(WEASEL_IPC_CLEAR_COMPOSITION,0,id);
+  p.request(CREE_IPC_CLEAR_COMPOSITION,0,id);
   for(char k:std::string("hello"))
-    p.request(WEASEL_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(weasel::KeyEvent(k,0)),id,&r);
+    p.request(CREE_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(cree::KeyEvent(k,0)),id,&r);
   shift(ibus::Shift_R);
   require(r.find(L"commit=hello\n")!=std::wstring::npos && r.find(L"status.ascii_mode=0")!=std::wstring::npos,
           "Temporary Shift commits literal hello and stays Chinese");
@@ -342,9 +342,9 @@ static void ipc_tests(bool completion=true){
     require(candidate("nihao",L"你好"),"Disabled completion: Chinese returns");
     shift(ibus::Shift_R);
     require(r.find(L"status.ascii_mode=1")!=std::wstring::npos,"Temporary raw English");
-    p.request(WEASEL_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(weasel::KeyEvent(ibus::space,0)),id,&r);
+    p.request(CREE_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(cree::KeyEvent(ibus::space,0)),id,&r);
     require(r.find(L"status.ascii_mode=0")!=std::wstring::npos,"Raw boundary restores Chinese");
-    p.request(WEASEL_IPC_END_SESSION,0,id);
+    p.request(CREE_IPC_END_SESSION,0,id);
     return;
   }
   shift(ibus::Shift_L);
@@ -360,10 +360,10 @@ static void ipc_tests(bool completion=true){
   require(candidate("nihao",L"你好"),"Pinyin candidate after English mode");
   auto type=[&](const char* text){
     for(const char* k=text;*k;++k)
-      p.request(WEASEL_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(weasel::KeyEvent(*k,0)),id,&r);
+      p.request(CREE_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(cree::KeyEvent(*k,0)),id,&r);
   };
   auto press=[&](unsigned key){
-    p.request(WEASEL_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(weasel::KeyEvent(key,0)),id,&r);
+    p.request(CREE_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(cree::KeyEvent(key,0)),id,&r);
   };
   shift(ibus::Shift_R);
   require(r.find(L"status.schema_id=wanxiang_english")!=std::wstring::npos,"Temporary English schema");
@@ -391,7 +391,7 @@ static void ipc_tests(bool completion=true){
   // Return to Chinese from English with an unfinished composition.
   shift(ibus::Shift_L);
   for(char k:std::string("nihao"))
-    p.request(WEASEL_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(weasel::KeyEvent(k,0)),id,&r);
+    p.request(CREE_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(cree::KeyEvent(k,0)),id,&r);
   shift(ibus::Shift_R);
   require(r.find(L"commit=nihao\n")!=std::wstring::npos && r.find(L"status.schema_id=wanxiang_english\n")!=std::wstring::npos,
           "Right Shift commits literal pending English and retains English");
@@ -399,70 +399,70 @@ static void ipc_tests(bool completion=true){
   require(r.find(L"status.schema_id=wanxiang\n")!=std::wstring::npos,"Idle Right Shift enters temporary Chinese");
   type("nihao");
   require(r.find(L"你好")!=std::wstring::npos,"Temporary Chinese after pending composition");
-  p.request(WEASEL_IPC_CLEAR_COMPOSITION,0,id);
+  p.request(CREE_IPC_CLEAR_COMPOSITION,0,id);
   require(candidate("hell",L"hello"),"Cancel returns stable English");
   shift(ibus::Shift_L);
   // Separate English application must not leak its schema into a Chinese session.
   DWORD chinese=id;
-  id=p.request(WEASEL_IPC_START_SESSION,0,0,&r,L"action=session\nsession.client_app=cmd.exe\nsession.client_type=tsf\n.\n");
+  id=p.request(CREE_IPC_START_SESSION,0,0,&r,L"action=session\nsession.client_app=cmd.exe\nsession.client_type=tsf\n.\n");
   require(id!=0&&candidate("hell",L"hello"),"Independent English application");
   DWORD english=id;
   id=chinese;
-  p.request(WEASEL_IPC_FOCUS_IN,0,id);
-  require(p.request(WEASEL_IPC_ECHO,1,id,&r)==id && r.find(L"status.schema_id=wanxiang\n")!=std::wstring::npos,"Chinese focus restores schema status");
+  p.request(CREE_IPC_FOCUS_IN,0,id);
+  require(p.request(CREE_IPC_ECHO,1,id,&r)==id && r.find(L"status.schema_id=wanxiang\n")!=std::wstring::npos,"Chinese focus restores schema status");
   require(candidate("nihao",L"你好"),"Chinese session unaffected by English application");
-  p.request(WEASEL_IPC_END_SESSION,0,english);
-  p.request(WEASEL_IPC_END_SESSION,0,id);
-  require(p.request(WEASEL_IPC_ECHO,1,id)==0,"closed session rejected");
-  id=p.request(WEASEL_IPC_START_SESSION,0,0,&r,L"action=session\nsession.client_app=cmd.exe\nsession.client_type=tsf\n.\n");
+  p.request(CREE_IPC_END_SESSION,0,english);
+  p.request(CREE_IPC_END_SESSION,0,id);
+  require(p.request(CREE_IPC_ECHO,1,id)==0,"closed session rejected");
+  id=p.request(CREE_IPC_START_SESSION,0,0,&r,L"action=session\nsession.client_app=cmd.exe\nsession.client_type=tsf\n.\n");
   require(id!=0 && r.find(L"status.schema_id=wanxiang_english")!=std::wstring::npos,"App initial English state uses completion");
   require(candidate("hell",L"hello"),"English app candidate");
   shift(ibus::Shift_L);
   require(candidate("nihao",L"你好"),"English app can return to Chinese");
-  p.request(WEASEL_IPC_END_SESSION,0,id);
+  p.request(CREE_IPC_END_SESSION,0,id);
   std::cout<<"PASS: installed service IPC status, echo and session removal\n";
 }
 static void wechat_preedit(){
   TestPipe p;std::wstring r;
   for(const auto* app:{L"wechat.exe",L"weixin.exe"}){
-    const auto id=p.request(WEASEL_IPC_START_SESSION,0,0,&r,
+    const auto id=p.request(CREE_IPC_START_SESSION,0,0,&r,
       std::wstring(L"action=session\nsession.client_app=")+app+L"\nsession.client_type=tsf\n.\n");
     require(id!=0,"WeChat TSF session");
     require(r.find(L"config.inline_preedit=0")!=std::wstring::npos,"WeChat default external mode");
-    p.request(WEASEL_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(weasel::KeyEvent('c',0)),id,&r);
+    p.request(CREE_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(cree::KeyEvent('c',0)),id,&r);
     require(r.find(L"config.inline_preedit=0")!=std::wstring::npos &&
             r.find(L"ctx.preedit=c")!=std::wstring::npos,"WeChat TSF external preedit reply");
-    p.request(WEASEL_IPC_CLEAR_COMPOSITION,0,id);
-    p.request(WEASEL_IPC_END_SESSION,0,id);
+    p.request(CREE_IPC_CLEAR_COMPOSITION,0,id);
+    p.request(CREE_IPC_END_SESSION,0,id);
   }
   std::cout<<"PASS: WeChat executable names resolve external preedit on installed engine\n";
 }
 static void app_memory(){
   TestPipe p;std::wstring r;
   const auto create=[&](const std::wstring& app){
-    return p.request(WEASEL_IPC_START_SESSION,0,0,&r,L"action=session\nsession.client_app="+app+L"\nsession.client_type=tsf\n.\n");
+    return p.request(CREE_IPC_START_SESSION,0,0,&r,L"action=session\nsession.client_app="+app+L"\nsession.client_type=tsf\n.\n");
   };
   auto id=create(L"cree-app-memory-a.exe");
   require(id!=0 && r.find(L"status.ascii_mode=0")!=std::wstring::npos,"Memory A starts Chinese");
   auto tap=[&](DWORD sid,unsigned key){
-    p.request(WEASEL_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(weasel::KeyEvent(key,0)),sid,&r);
-    p.request(WEASEL_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(weasel::KeyEvent(key,ibus::RELEASE_MASK)),sid,&r);
+    p.request(CREE_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(cree::KeyEvent(key,0)),sid,&r);
+    p.request(CREE_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(cree::KeyEvent(key,ibus::RELEASE_MASK)),sid,&r);
   };
   tap(id,ibus::Shift_L);
   require(r.find(L"status.ascii_mode=1")!=std::wstring::npos,"Memory A stable English");
-  p.request(WEASEL_IPC_END_SESSION,0,id);
+  p.request(CREE_IPC_END_SESSION,0,id);
   id=create(L"cree-app-memory-b.exe");
   require(id!=0 && r.find(L"status.ascii_mode=0")!=std::wstring::npos,"Memory B independent");
   tap(id,ibus::Shift_R);
   require(r.find(L"status.ascii_mode=1")!=std::wstring::npos,"Temporary B English");
-  p.request(WEASEL_IPC_CLEAR_COMPOSITION,0,id);
-  p.request(WEASEL_IPC_END_SESSION,0,id);
+  p.request(CREE_IPC_CLEAR_COMPOSITION,0,id);
+  p.request(CREE_IPC_END_SESSION,0,id);
   id=create(L"cree-app-memory-b.exe");
   require(id!=0 && r.find(L"status.ascii_mode=0")!=std::wstring::npos,"Temporary B not remembered");
-  p.request(WEASEL_IPC_END_SESSION,0,id);
+  p.request(CREE_IPC_END_SESSION,0,id);
   id=create(L"cree-app-memory-a.exe");
   require(id!=0 && r.find(L"status.ascii_mode=1")!=std::wstring::npos,"Recreated A remembers stable English");
-  p.request(WEASEL_IPC_END_SESSION,0,id);
+  p.request(CREE_IPC_END_SESSION,0,id);
   std::cout<<"PASS: per-application language memory and temporary isolation\n";
 }
 static BOOL CALLBACK find_candidate(HWND hwnd,LPARAM data){
@@ -487,20 +487,20 @@ static void window_delete_regression(){
   InterlockedExchange(capture.words+2,static_cast<LONG>(GetTickCount()));
   InterlockedExchange(capture.words+1,1);
   TestPipe p;std::wstring r;
-  DWORD id=p.request(WEASEL_IPC_START_SESSION,0,0,&r,L"action=session\nsession.client_app=cree-window-regression.exe\nsession.client_type=imm\nsession.client_revision=36\n.\n");
+  DWORD id=p.request(CREE_IPC_START_SESSION,0,0,&r,L"action=session\nsession.client_app=cree-window-regression.exe\nsession.client_type=imm\nsession.client_revision=37\n.\n");
   require(id!=0,"window test session");
   POINT point{0,0};const auto monitor=MonitorFromPoint(point,MONITOR_DEFAULTTOPRIMARY);
   MONITORINFO mi{};mi.cbSize=sizeof(mi);
   require(GetMonitorInfo(monitor,&mi)!=0,"window test monitor");
   const long x=mi.rcWork.left+80,y=mi.rcWork.top+80;
   const std::wstring pos=std::to_wstring(x)+L" "+std::to_wstring(y)+L" "+std::to_wstring(x)+L" "+std::to_wstring(y+24);
-  const auto position=[&](){require(p.request(WEASEL_IPC_UPDATE_INPUT_POS_FULL,0,id,&r,pos)==1,"window test caret");};
-  const auto key=[&](unsigned k){p.request(WEASEL_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(weasel::KeyEvent(k,0)),id,&r);};
+  const auto position=[&](){require(p.request(CREE_IPC_UPDATE_INPUT_POS_FULL,0,id,&r,pos)==1,"window test caret");};
+  const auto key=[&](unsigned k){p.request(CREE_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(cree::KeyEvent(k,0)),id,&r);};
   HWND window=nullptr;RECT initial{};
   unsigned samples=0,moves=0,resizes=0;
   auto sample=[&](){
     // A subsequent request acts as a barrier after the previous key/UI work.
-    require(p.request(WEASEL_IPC_ECHO,0,id)==id,"window test session barrier");
+    require(p.request(CREE_IPC_ECHO,0,id)==id,"window test session barrier");
     HWND hwnd=nullptr;RECT rect{};
     for(int i=0;i<20;++i){
       hwnd=nullptr;EnumWindows(find_candidate,reinterpret_cast<LPARAM>(&hwnd));
@@ -530,8 +530,8 @@ static void window_delete_regression(){
     for(char ch:std::string("haozhong")){key(ch);position();sample();}
     for(int j=0;j<8;++j){key(0xff08);position();sample();}
   }
-  p.request(WEASEL_IPC_CLEAR_COMPOSITION,0,id);
-  p.request(WEASEL_IPC_END_SESSION,0,id);
+  p.request(CREE_IPC_CLEAR_COMPOSITION,0,id);
+  p.request(CREE_IPC_END_SESSION,0,id);
   std::cout<<"Actual server candidate HWND samples="<<samples<<" moves="<<moves<<" resized_samples="<<resizes<<"\n";
   require(samples==642&&moves==0,"Fixed caret first/second key and input/delete must not move candidate HWND");
   InterlockedExchange(capture.words+1,0);
@@ -544,7 +544,7 @@ static void window_delete_regression(){
     const LONG type=load(slot+2);
     if(type==Frame&&load(slot+8)==1)++frames;
     if(type==ActualFrame&&load(slot+8)==1)++actual;
-    if(type==ServerKeyPath){++serverKeys;if(load(slot+3)==36&&load(slot+4)==36)++revisionEvents;}
+    if(type==ServerKeyPath){++serverKeys;if(load(slot+3)==37&&load(slot+4)==37)++revisionEvents;}
     if(type==PhaseDuration && load(slot+3)>=1 && load(slot+3)<=12 && load(slot+4)>=0)++phaseEvents;
   }
   require(serverKeys>0,"installed server key-path diagnostic received");
@@ -557,42 +557,42 @@ static void window_delete_regression(){
 // and repeated focus transitions. Real GPU/driver long-run validation is separate.
 static void resource_soak(){
   TestPipe p;std::wstring r;
-  const std::wstring hello=L"action=session\nsession.client_app=cree-resource-soak.exe\nsession.client_type=tsf\nsession.client_revision=36\n.\n";
-  const DWORD id=p.request(WEASEL_IPC_START_SESSION,0,0,&r,hello);
+  const std::wstring hello=L"action=session\nsession.client_app=cree-resource-soak.exe\nsession.client_type=tsf\nsession.client_revision=37\n.\n";
+  const DWORD id=p.request(CREE_IPC_START_SESSION,0,0,&r,hello);
   require(id!=0,"resource soak session");
   POINT point{0,0};MONITORINFO mi{};mi.cbSize=sizeof(mi);
   require(GetMonitorInfo(MonitorFromPoint(point,MONITOR_DEFAULTTOPRIMARY),&mi)!=0,"resource soak monitor");
   const auto pos=[&](unsigned n){
     const long x=mi.rcWork.left+40+static_cast<long>(n%160),y=mi.rcWork.top+40+static_cast<long>(n%80);
     const std::wstring rect=std::to_wstring(x)+L" "+std::to_wstring(y)+L" "+std::to_wstring(x)+L" "+std::to_wstring(y+24);
-    require(p.request(WEASEL_IPC_UPDATE_INPUT_POS_FULL,0,id,&r,rect)==1,"resource soak position");
+    require(p.request(CREE_IPC_UPDATE_INPUT_POS_FULL,0,id,&r,rect)==1,"resource soak position");
   };
   for(unsigned i=0;i<100;++i){
-    p.request(WEASEL_IPC_FOCUS_IN,0,id);
+    p.request(CREE_IPC_FOCUS_IN,0,id);
     pos(i*10);
-    p.request(WEASEL_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(weasel::KeyEvent(ibus::Shift_L,0)),id,&r);
-    p.request(WEASEL_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(weasel::KeyEvent(ibus::Shift_L,ibus::RELEASE_MASK)),id,&r);
+    p.request(CREE_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(cree::KeyEvent(ibus::Shift_L,0)),id,&r);
+    p.request(CREE_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(cree::KeyEvent(ibus::Shift_L,ibus::RELEASE_MASK)),id,&r);
     for(unsigned j=1;j<10;++j)pos(i*10+j);
-    p.request(WEASEL_IPC_FOCUS_OUT,0,id);
+    p.request(CREE_IPC_FOCUS_OUT,0,id);
   }
-  require(p.request(WEASEL_IPC_ECHO,0,id)==id,"resource soak live session");
-  p.request(WEASEL_IPC_END_SESSION,0,id);
+  require(p.request(CREE_IPC_ECHO,0,id)==id,"resource soak live session");
+  p.request(CREE_IPC_END_SESSION,0,id);
   std::cout<<"PASS: 1000 position requests, 100 focus cycles, 200 Shift callbacks in one service batch\n";
 }
 static void benchmark(){
   TestPipe p;std::wstring r;
-  DWORD id=p.request(WEASEL_IPC_START_SESSION,0,0,&r,L"action=session\nsession.client_app=cree-benchmark.exe\nsession.client_type=tsf\n.\n");
+  DWORD id=p.request(CREE_IPC_START_SESSION,0,0,&r,L"action=session\nsession.client_app=cree-benchmark.exe\nsession.client_type=tsf\n.\n");
   require(id!=0,"benchmark session");
   std::vector<double> samples;
   for(int run=-5;run<100;++run){
     auto begin=std::chrono::steady_clock::now();
-    p.request(WEASEL_IPC_CLEAR_COMPOSITION,0,id);
-    for(char k:std::string("nihao"))p.request(WEASEL_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(weasel::KeyEvent(k,0)),id,&r);
+    p.request(CREE_IPC_CLEAR_COMPOSITION,0,id);
+    for(char k:std::string("nihao"))p.request(CREE_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(cree::KeyEvent(k,0)),id,&r);
     require(r.find(L"你好")!=std::wstring::npos,"benchmark candidate");
-    p.request(WEASEL_IPC_CLEAR_COMPOSITION,0,id);
+    p.request(CREE_IPC_CLEAR_COMPOSITION,0,id);
     if(run>=0)samples.push_back(std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-begin).count());
   }
-  p.request(WEASEL_IPC_END_SESSION,0,id);
+  p.request(CREE_IPC_END_SESSION,0,id);
   std::sort(samples.begin(),samples.end());
   std::cout<<"Cree synthetic query IPC only: n=100 p50_ms="<<samples[49]<<" p95_ms="<<samples[94]<<" max_ms="<<samples.back()<<"\n";
 }
@@ -608,35 +608,35 @@ static void report(const char* label,std::vector<double> values){
 static void stress(bool long_only){
   TestPipe p;
   std::wstring r;
-  DWORD id=p.request(WEASEL_IPC_START_SESSION,0,0,&r,L"action=session\nsession.client_app=cree-benchmark.exe\nsession.client_type=tsf\n.\n");
+  DWORD id=p.request(CREE_IPC_START_SESSION,0,0,&r,L"action=session\nsession.client_app=cree-benchmark.exe\nsession.client_type=tsf\n.\n");
   require(id!=0,"stress session");
   std::vector<double> key_samples,switch_samples;
   const std::string query=long_only?"jinriwoxiwangnenggouzaidian naoshangshuruzhongwenbingqiebuchuxiankadun":"nihaozhong";
   const std::string code=[&]{std::string t=query;t.erase(std::remove(t.begin(),t.end(),' '),t.end());return t;}();
   const int rounds=long_only?20:1000;
   for(int run=0;run<rounds;++run){
-    p.request(WEASEL_IPC_CLEAR_COMPOSITION,0,id);
+    p.request(CREE_IPC_CLEAR_COMPOSITION,0,id);
     for(char ch:code){
       const auto begin=std::chrono::steady_clock::now();
-      p.request(WEASEL_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(weasel::KeyEvent(ch,0)),id,&r);
+      p.request(CREE_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(cree::KeyEvent(ch,0)),id,&r);
       key_samples.push_back(std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-begin).count());
     }
     require(r.find(L"status.ascii_mode=0")!=std::wstring::npos,"Chinese status during stress");
-    if(run%50==0)require(p.request(WEASEL_IPC_ECHO,0,id)==id,"stress session lost");
+    if(run%50==0)require(p.request(CREE_IPC_ECHO,0,id)==id,"stress session lost");
   }
   if(!long_only){
     require(key_samples.size()==10000,"10k input sample count");
-    p.request(WEASEL_IPC_CLEAR_COMPOSITION,0,id);
+    p.request(CREE_IPC_CLEAR_COMPOSITION,0,id);
     for(int i=0;i<1000;++i){
       const auto begin=std::chrono::steady_clock::now();
-      p.request(WEASEL_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(weasel::KeyEvent(ibus::Shift_L,0)),id,&r);
-      p.request(WEASEL_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(weasel::KeyEvent(ibus::Shift_L,ibus::RELEASE_MASK)),id,&r);
+      p.request(CREE_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(cree::KeyEvent(ibus::Shift_L,0)),id,&r);
+      p.request(CREE_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(cree::KeyEvent(ibus::Shift_L,ibus::RELEASE_MASK)),id,&r);
       switch_samples.push_back(std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-begin).count());
       require(r.find(i%2==0?L"status.ascii_mode=1":L"status.ascii_mode=0")!=std::wstring::npos,"language state after Shift");
     }
     report("synthetic_language_switch",switch_samples);
   }
-  p.request(WEASEL_IPC_END_SESSION,0,id);
+  p.request(CREE_IPC_END_SESSION,0,id);
   report(long_only?"synthetic_long_sentence_keys":"synthetic_10000_keydowns",key_samples);
 }
 int wmain(int argc,wchar_t** argv){

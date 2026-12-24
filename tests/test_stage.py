@@ -32,7 +32,7 @@ class Stage(unittest.TestCase):
   self.assertLess(filters.index('lua_filter@*cree.adaptive_v024'),filters.index('lua_filter@*cree.latin_names_v025'))
   self.assertLess(filters.index('lua_filter@*cree.latin_names_v025'),filters.index('lua_filter@*cree.sequence_v020*F'))
   self.assertNotIn('lua_filter@*cree.latin_names_v025',read(OUT/'wanxiang_english.schema.yaml')['engine']['filters'])
-  self.assertFalse(read(OUT/'weasel.yaml')['cree_remember_app_language'])
+  self.assertFalse(read(OUT/'cree.yaml')['cree_remember_app_language'])
   self.assertNotIn('lua_filter@*cree.adaptive_v024',read(OUT/'wanxiang_english.schema.yaml')['engine']['filters'])
   self.assertNotIn('lua_filter@*cree.abbreviation_v023',read(OUT/'wanxiang_english.schema.yaml')['engine']['filters'])
   self.assertLess(filters.index('lua_filter@*cree.punctuation_v022'),filters.index('lua_filter@*cree.sequence_v020*F'))
@@ -104,7 +104,7 @@ class Stage(unittest.TestCase):
   self.assertEqual(rows,old+new); self.assertEqual(len({tuple(x[:2]) for x in rows}),len(rows))
   self.assertEqual(new,[[x['rime_text'],x['code'],str(x['weight'])] for x in json.loads((PRESETS/'phrases.json').read_text(encoding='utf-8-sig'))])
  def test_all_presets(self):
-  for name,dest in [('default','default.yaml'),('weasel','weasel.yaml'),('wanxiang','wanxiang.schema.yaml')]:
+  for name,dest in [('default','default.yaml'),('cree','cree.yaml'),('wanxiang','wanxiang.schema.yaml')]:
    obj=read(OUT/dest)
    for key,val in read(PRESETS/(name+'.custom.yaml'))['patch'].items():
     node=obj
@@ -112,14 +112,14 @@ class Stage(unittest.TestCase):
     if key=='style/layout':
      for k,v in val.items(): self.assertEqual(node[k],v,k)
     else: self.assertEqual(node,val,key)
-  self.assertEqual(len(read(OUT/'weasel.yaml')['app_options']),17)
+  self.assertEqual(len(read(OUT/'cree.yaml')['app_options']),17)
   for app in ('wechat.exe','weixin.exe'):
-   self.assertFalse(read(OUT/'weasel.yaml')['app_options'][app]['inline_preedit'])
-  self.assertFalse(read(OUT/'weasel.yaml')['cree_english_completion'])
+   self.assertFalse(read(OUT/'cree.yaml')['app_options'][app]['inline_preedit'])
+  self.assertFalse(read(OUT/'cree.yaml')['cree_english_completion'])
   self.assertIn('wanxiang_english',read(OUT/'wanxiang.schema.yaml')['schema']['dependencies'])
   self.assertTrue(read(OUT/'wanxiang_english.schema.yaml')['translator']['enable_completion'])
   self.assertEqual(read(OUT/'wanxiang_english.schema.yaml')['schema']['icon'],'icons/cree_en.ico')
-  self.assertIn('CreeIME.RoundedTrayMenu',(R/'weasel/WeaselServer/WeaselTrayIcon.cpp').read_text(encoding='utf-8-sig'))
+  self.assertIn('CreeIME.RoundedTrayMenu',(R/'cree/CreeServer/CreeTrayIcon.cpp').read_text(encoding='utf-8-sig'))
   d=read(OUT/'default.yaml'); self.assertEqual(d['menu']['page_size'],6); self.assertIn('Control+grave',d['switcher']['hotkeys']); self.assertEqual(d['schema_list'][0]['schema'],'wanxiang')
   self.assertIn('Control+Shift+3',(OUT/'wanxiang.schema.yaml').read_text(encoding='utf-8-sig'))
  def test_grave_symbol(self):
@@ -141,36 +141,36 @@ class Stage(unittest.TestCase):
    obj=YAML(typ='safe').load(io.StringIO(h))
    for tab in obj.get('import_tables',[]): self.assertTrue((OUT/(tab+'.dict.yaml')).is_file(),tab)
  def test_icons_and_native_changes(self):
-  for dst,src in [('zh.ico','cree_cn.ico'),('en.ico','cree_en.ico')]: self.assertEqual(digest(R/'weasel/resource'/dst),digest(PRESETS/'icons'/src))
+  for dst,src in [('zh.ico','cree_cn.ico'),('en.ico','cree_en.ico')]: self.assertEqual(digest(R/'cree/resource'/dst),digest(PRESETS/'icons'/src))
   from PIL import Image
-  brand=R/'weasel/resource/weasel.ico'
+  brand=R/'cree/resource/cree.ico'
   self.assertNotEqual(digest(brand),digest(PRESETS/'icons/cree_cn.ico'))
   self.assertNotEqual(digest(brand),digest(PRESETS/'icons/cree_en.ico'))
   with Image.open(brand) as image:
    self.assertIn((16,16),image.ico.sizes()); self.assertIn((256,256),image.ico.sizes())
   self.assertEqual(digest(brand),digest(R/'settings/src-tauri/icons/icon.ico'))
   for name in ['cree_cn.ico','cree_en.ico']: self.assertEqual(digest(OUT/'icons'/name),digest(PRESETS/'icons'/name))
-  s=(R/'weasel/WeaselTSF/LanguageBar.cpp').read_text(encoding='utf-8-sig'); self.assertIn('if (*phIcon == NULL)',s); self.assertIn('ascii_mode ? IDI_EN : IDI_ZH',s)
-  self.assertIn('return L"Cree IME"',(R/'weasel/include/WeaselUtility.h').read_text(encoding='utf-8-sig'))
+  s=(R/'cree/CreeTSF/LanguageBar.cpp').read_text(encoding='utf-8-sig'); self.assertIn('if (*phIcon == NULL)',s); self.assertIn('ascii_mode ? IDI_EN : IDI_ZH',s)
+  self.assertIn('return L"Cree IME"',(R/'cree/include/CreeUtility.h').read_text(encoding='utf-8-sig'))
  def test_installer_guard(self):
-  n=(R/'weasel/output/install.nsi').read_text(encoding='utf-8-sig'); self.assertIn('File /r "cree-data\\*.*"',n); self.assertLess(n.index('/CREE-TEST'),n.index('call_uninstaller:')); self.assertIn('IfSilent cree_block',n); self.assertIn('SetRegView 64',n)
-  b=(R/'weasel/build.bat').read_text(encoding='utf-8-sig'); self.assertNotIn('output\\weaselserver.exe /q',b.lower()); self.assertIn('stage_data.py',b)
-  self.assertNotIn('win_sparkle_init()', (R/'weasel/WeaselServer/WeaselServerApp.cpp').read_text(encoding='utf-8-sig'))
-  self.assertNotIn('win_sparkle_check_update_with_ui()', (R/'weasel/WeaselServer/WeaselServerApp.h').read_text(encoding='utf-8-sig'))
+  n=(R/'cree/output/install.nsi').read_text(encoding='utf-8-sig'); self.assertIn('File /r "cree-data\\*.*"',n); self.assertLess(n.index('/CREE-TEST'),n.index('call_uninstaller:')); self.assertIn('IfSilent cree_block',n); self.assertIn('SetRegView 64',n)
+  b=(R/'cree/build.bat').read_text(encoding='utf-8-sig'); self.assertNotIn('output\\creeserver.exe /q',b.lower()); self.assertIn('stage_data.py',b)
+  self.assertNotIn('win_sparkle_init()', (R/'cree/CreeServer/CreeServerApp.cpp').read_text(encoding='utf-8-sig'))
+  self.assertNotIn('win_sparkle_check_update_with_ui()', (R/'cree/CreeServer/CreeServerApp.h').read_text(encoding='utf-8-sig'))
  def test_cree_identity(self):
-  root=R/'weasel'
-  a=(root/'WeaselTSF/Globals.cpp').read_text(encoding='utf-8-sig').lower()
-  b=(root/'WeaselSetup/imesetup.cpp').read_text(encoding='utf-8-sig').lower()
+  root=R/'cree'
+  a=(root/'CreeTSF/Globals.cpp').read_text(encoding='utf-8-sig').lower()
+  b=(root/'CreeSetup/imesetup.cpp').read_text(encoding='utf-8-sig').lower()
   for x in ('e2390ac5','a9f405e1'):
    self.assertIn(x,a); self.assertIn(x,b)
   for x in ('a3f4cded','3d02cab6'):
    self.assertNotIn(x,a); self.assertNotIn(x,b)
   self.assertIn(r'\\creeime.dll',b)
-  self.assertIn(r'Software\\CreeIME\\InputMethod',(root/'include/WeaselConstants.h').read_text(encoding='utf-8-sig'))
-  self.assertIn('CreeIMENamedPipe',(root/'include/WeaselIPC.h').read_text(encoding='utf-8-sig'))
+  self.assertIn(r'Software\\CreeIME\\InputMethod',(root/'include/CreeConstants.h').read_text(encoding='utf-8-sig'))
+  self.assertIn('CreeIMENamedPipe',(root/'include/CreeIPC.h').read_text(encoding='utf-8-sig'))
   n=(root/'output/install-cree.nsi').read_text(encoding='utf-8-sig')
   self.assertNotIn('/CREE-TEST',n)
-  self.assertIn('Cree-IME-V0.36-Setup.exe',n)
+  self.assertIn('Cree-IME-V0.37-Setup.exe',n)
   self.assertIn('File "CreeIMESettings.exe"',n)
   self.assertIn('IfFileExists "$INSTDIR" existing',n)
   self.assertIn('Function un.onInit',n)

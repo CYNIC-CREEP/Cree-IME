@@ -1,5 +1,5 @@
 ﻿!error "Legacy shared-identity installer disabled; use install-cree.nsi"
-; weasel installation script
+; cree installation script
 !include FileFunc.nsh
 !include LogicLib.nsh
 !include MUI2.nsh
@@ -11,16 +11,16 @@ Unicode true
 ;--------------------------------
 ; General
 
-!ifndef WEASEL_VERSION
-!define WEASEL_VERSION 0.1.0
+!ifndef CREE_VERSION
+!define CREE_VERSION 0.1.0
 !endif
 
-!ifndef WEASEL_BUILD
-!define WEASEL_BUILD 0
+!ifndef CREE_BUILD
+!define CREE_BUILD 0
 !endif
 
-!define WEASEL_ROOT $INSTDIR\weasel-${WEASEL_VERSION}
-!define REG_UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Weasel"
+!define CREE_ROOT $INSTDIR\cree-${CREE_VERSION}
+!define REG_UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Cree"
 
 ; The name of the installer
 Name "Cree IME V0.02 (VM test)"
@@ -36,7 +36,7 @@ VIAddVersionKey /LANG=2052 "LegalCopyright" "Copyleft RIME Developers"
 VIAddVersionKey /LANG=2052 "FileDescription" "Cree IME V0.02 experimental"
 VIAddVersionKey /LANG=2052 "FileVersion" "0.0.2.0"
 
-!define MUI_ICON ..\resource\weasel.ico
+!define MUI_ICON ..\resource\cree.ico
 SetCompressor /SOLID lzma
 
 
@@ -107,7 +107,7 @@ LangString LNKFORAPPFOLDER ${LANG_ENGLISH} "Cree IME App Folder"
 LangString LNKFORUPDATER ${LANG_ENGLISH} "Cree IME Check for Updates"
 LangString LNKFORSETUP ${LANG_ENGLISH} "Cree IME Installation Preference"
 LangString LNKFORUNINSTALL ${LANG_ENGLISH} "Uninstall Cree IME"
-LangString CONFIRMATION ${LANG_ENGLISH} "Before installation, please uninstall the old version of Weasel.$\n$\nPress 'OK' to remove the old version, or 'Cancel' to abort installation."
+LangString CONFIRMATION ${LANG_ENGLISH} "Before installation, please uninstall the old version of Cree.$\n$\nPress 'OK' to remove the old version, or 'Cancel' to abort installation."
 LangString SYSTEMVERSIONNOTOK ${LANG_ENGLISH} "Your system not supported, minimium system required: Windows 8.1!"
 LangString AUTOCHKUPDATE ${LANG_ENGLISH} "Automatically check for updates?"
 
@@ -121,22 +121,22 @@ Function .onInit
   ${GetOptions} $R0 "/CREE-TEST" $R1
   IfErrors cree_block
   SetRegView 32
-  ReadRegStr $R0 HKLM "Software\Rime\Weasel" "InstallDir"
+  ReadRegStr $R0 HKLM "Software\Rime\Cree" "InstallDir"
   StrCmp $R0 "" 0 cree_block
   ReadRegStr $R0 HKLM "${REG_UNINST_KEY}" "UninstallString"
   StrCmp $R0 "" 0 cree_block
   ${If} ${RunningX64}
     SetRegView 64
-    ReadRegStr $R0 HKLM "Software\Rime\Weasel" "InstallDir"
+    ReadRegStr $R0 HKLM "Software\Rime\Cree" "InstallDir"
     StrCmp $R0 "" 0 cree_block
     ReadRegStr $R0 HKLM "${REG_UNINST_KEY}" "UninstallString"
     StrCmp $R0 "" 0 cree_block
   ${EndIf}
   SetRegView 32
-  ReadRegStr $R0 HKCU "Software\Rime\Weasel" "RimeUserDir"
+  ReadRegStr $R0 HKCU "Software\Rime\Cree" "RimeUserDir"
   StrCmp $R0 "" 0 cree_block
   IfFileExists "$APPDATA\Rime\*.*" cree_block
-  MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "VM test only. This build shares Weasel identities. Continue only in a fresh disposable VM." IDOK cree_allowed
+  MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "VM test only. This build shares Cree identities. Continue only in a fresh disposable VM." IDOK cree_allowed
   cree_block:
     MessageBox MB_OK|MB_ICONSTOP "Cree IME V0.02: installation blocked. Use a fresh VM with /CREE-TEST."
     Abort
@@ -149,7 +149,7 @@ toquit:
     Quit
   ${EndIf}
 
-  ReadRegStr $R0 HKLM "Software\Rime\Weasel" "InstallDir"
+  ReadRegStr $R0 HKLM "Software\Rime\Cree" "InstallDir"
   StrCmp $R0 "" 0 skip
   ; The default installation directory
   ; install x64 build for NativeARM64_WINDOWS11 and NativeAMD64_WINDOWS11
@@ -171,10 +171,10 @@ toquit:
   ${Endif}
 skip:
   ReadRegStr $R0 HKLM \
-  "Software\Microsoft\Windows\CurrentVersion\Uninstall\Weasel" \
+  "Software\Microsoft\Windows\CurrentVersion\Uninstall\Cree" \
   "UninstallString"
   StrCmp $R0 "" done
-  MessageBox MB_OK|MB_ICONSTOP "Existing Weasel detected. Installation blocked."
+  MessageBox MB_OK|MB_ICONSTOP "Existing Cree detected. Installation blocked."
   Abort
 
   StrCpy $0 "Upgrade"
@@ -184,25 +184,25 @@ skip:
 
 uninst:
   ; Backup data directory from previous installation, user files may exist
-  ReadRegStr $R1 HKLM SOFTWARE\Rime\Weasel "WeaselRoot"
+  ReadRegStr $R1 HKLM SOFTWARE\Rime\Cree "CreeRoot"
   StrCmp $R1 "" call_uninstaller
   IfFileExists $R1\data\*.* 0 call_uninstaller
-  CreateDirectory $TEMP\weasel-backup
-  CopyFiles $R1\data\*.* $TEMP\weasel-backup
+  CreateDirectory $TEMP\cree-backup
+  CopyFiles $R1\data\*.* $TEMP\cree-backup
 
 call_uninstaller:
-  ExecWait '"$R1\WeaselServer.exe" /quit'
-  ExecWait '"$R1\WeaselSetup.exe" /u'
+  ExecWait '"$R1\CreeServer.exe" /quit'
+  ExecWait '"$R1\CreeSetup.exe" /u'
   ; Remove registry keys
   DeleteRegKey HKLM SOFTWARE\Rime
-  DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Weasel"
+  DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Cree"
   ; don't redirect on 64 bit system for auto run setting
   ${If} ${IsNativeARM64}
     SetRegView 64
   ${ElseIf} ${IsNativeAMD64}
     SetRegView 64
   ${Endif}
-  DeleteRegValue HKLM "Software\Microsoft\Windows\CurrentVersion\Run" "WeaselServer"
+  DeleteRegValue HKLM "Software\Microsoft\Windows\CurrentVersion\Run" "CreeServer"
   ; recover back to 32bit view
   SetRegView 32
   ; Remove files and uninstaller
@@ -226,32 +226,32 @@ FunctionEnd
 
 ; Registry key to check for directory (so if you install again, it will
 ; overwrite the old one automatically)
-InstallDirRegKey HKLM "Software\Rime\Weasel" "InstallDir"
+InstallDirRegKey HKLM "Software\Rime\Cree" "InstallDir"
 
 ; The stuff to install
-Section "Weasel"
+Section "Cree"
 
   SectionIn RO
 
   ; Write the new installation path into the registry
   ; redirect on 64 bit system
-  ; HKLM SOFTWARE\WOW6432Node\Rime\Weasel "InstallDir" "$INSTDIR"
-  WriteRegStr HKLM SOFTWARE\Rime\Weasel "InstallDir" "$INSTDIR"
+  ; HKLM SOFTWARE\WOW6432Node\Rime\Cree "InstallDir" "$INSTDIR"
+  WriteRegStr HKLM SOFTWARE\Rime\Cree "InstallDir" "$INSTDIR"
 
   ; Reset INSTDIR for the new version
-  StrCpy $INSTDIR "${WEASEL_ROOT}"
+  StrCpy $INSTDIR "${CREE_ROOT}"
 
-  IfFileExists "$INSTDIR\WeaselServer.exe" 0 +2
-  ExecWait '"$INSTDIR\WeaselServer.exe" /quit'
+  IfFileExists "$INSTDIR\CreeServer.exe" 0 +2
+  ExecWait '"$INSTDIR\CreeServer.exe" /quit'
 
   SetOverwrite try
   ; Set output path to the installation directory.
   SetOutPath $INSTDIR
 
-  IfFileExists $TEMP\weasel-backup\*.* 0 program_files
+  IfFileExists $TEMP\cree-backup\*.* 0 program_files
   CreateDirectory $INSTDIR\data
-  CopyFiles $TEMP\weasel-backup\*.* $INSTDIR\data
-  RMDir /r $TEMP\weasel-backup
+  CopyFiles $TEMP\cree-backup\*.* $INSTDIR\data
+  RMDir /r $TEMP\cree-backup
 
 program_files:
   File "LICENSE.txt"
@@ -266,58 +266,58 @@ program_files:
   File "rime-install-config.bat"
   File "start_service.bat"
   File "stop_service.bat"
-  File "weasel.dll"
+  File "cree.dll"
   ${If} ${RunningX64}
-    File "weaselx64.dll"
+    File "creex64.dll"
   ${EndIf}
   ${If} ${IsNativeARM64}
-    File /nonfatal "weaselARM.dll"
-    File /nonfatal "weaselARM64.dll"
-    File /nonfatal "weaselARM64X.dll"
+    File /nonfatal "creeARM.dll"
+    File /nonfatal "creeARM64.dll"
+    File /nonfatal "creeARM64X.dll"
   ${EndIf}
-  File "weasel.ime"
+  File "cree.ime"
   ${If} ${RunningX64}
-    File "weaselx64.ime"
+    File "creex64.ime"
   ${EndIf}
   ${If} ${IsNativeARM64}
-    File /nonfatal "weaselARM.ime"
-    File /nonfatal "weaselARM64.ime"
-    File /nonfatal "weaselARM64X.ime"
+    File /nonfatal "creeARM.ime"
+    File /nonfatal "creeARM64.ime"
+    File /nonfatal "creeARM64X.ime"
   ${EndIf}
   ; install x64 build for NativeARM64_WINDOWS11 and NativeAMD64_WINDOWS11
   ${If} ${AtLeastWin11} ; Windows 11 and above
     ${If} ${IsNativeARM64}
-      File "WeaselDeployer.exe"
-      File "WeaselServer.exe"
+      File "CreeDeployer.exe"
+      File "CreeServer.exe"
       File "rime.dll"
       File "WinSparkle.dll"
     ${ElseIf} ${IsNativeAMD64}
-      File "WeaselDeployer.exe"
-      File "WeaselServer.exe"
+      File "CreeDeployer.exe"
+      File "CreeServer.exe"
       File "rime.dll"
       File "WinSparkle.dll"
     ${Else}
-      File "Win32\WeaselDeployer.exe"
-      File "Win32\WeaselServer.exe"
+      File "Win32\CreeDeployer.exe"
+      File "Win32\CreeServer.exe"
       File "Win32\rime.dll"
       File "Win32\WinSparkle.dll"
     ${Endif}
   ; install x64 build for NativeAMD64_BELLOW_WINDOWS11
   ${Else} ; Windows 10 or bellow
     ${If} ${IsNativeAMD64}
-      File "WeaselDeployer.exe"
-      File "WeaselServer.exe"
+      File "CreeDeployer.exe"
+      File "CreeServer.exe"
       File "rime.dll"
       File "WinSparkle.dll"
     ${Else}
-      File "Win32\WeaselDeployer.exe"
-      File "Win32\WeaselServer.exe"
+      File "Win32\CreeDeployer.exe"
+      File "Win32\CreeServer.exe"
       File "Win32\rime.dll"
       File "Win32\WinSparkle.dll"
     ${Endif}
   ${Endif}
 
-  File "WeaselSetup.exe"
+  File "CreeSetup.exe"
   ; Full staged Rime payload, including nested Lua, dictionaries and icons.
   SetOutPath $INSTDIR\data
   File /r "cree-data\*.*"
@@ -335,11 +335,11 @@ program_files:
   IfErrors +2 0
   StrCpy $R2 "/t"
 
-  ExecWait '"$INSTDIR\WeaselSetup.exe" $R2'
+  ExecWait '"$INSTDIR\CreeSetup.exe" $R2'
 
   ; Write the uninstall keys for Windows
   WriteRegStr HKLM "${REG_UNINST_KEY}" "DisplayName" "$(DISPLAYNAME)"
-  WriteRegStr HKLM "${REG_UNINST_KEY}" "DisplayIcon" '"$INSTDIR\WeaselServer.exe"'
+  WriteRegStr HKLM "${REG_UNINST_KEY}" "DisplayIcon" '"$INSTDIR\CreeServer.exe"'
   WriteRegStr HKLM "${REG_UNINST_KEY}" "DisplayVersion" "V0.02"
   WriteRegStr HKLM "${REG_UNINST_KEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
   WriteRegStr HKLM "${REG_UNINST_KEY}" "Publisher" "式恕堂"
@@ -351,11 +351,11 @@ program_files:
 
   ; run as user...
   IfSilent deploy_silently
-  ExecWait "$INSTDIR\WeaselDeployer.exe /install"
+  ExecWait "$INSTDIR\CreeDeployer.exe /install"
   GoTo deploy_done
 
   deploy_silently:
-  ExecWait "$INSTDIR\WeaselDeployer.exe /deploy"
+  ExecWait "$INSTDIR\CreeDeployer.exe /deploy"
   deploy_done:
 
   ; don't redirect on 64 bit system for auto run setting
@@ -365,12 +365,12 @@ program_files:
     SetRegView 64
   ${Endif}
   ; Write autorun key
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Run" "WeaselServer" "$INSTDIR\WeaselServer.exe"
-  ; Start WeaselServer
-  Exec "$INSTDIR\WeaselServer.exe"
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Run" "CreeServer" "$INSTDIR\CreeServer.exe"
+  ; Start CreeServer
+  Exec "$INSTDIR\CreeServer.exe"
 
   ; No upstream updater for a downstream distribution.
-  WriteRegStr HKCU "Software\Rime\Weasel\Updates" "CheckForUpdates" "0"
+  WriteRegStr HKCU "Software\Rime\Cree\Updates" "CheckForUpdates" "0"
 
   ; Prompt reboot
   StrCmp $0 "Upgrade" 0 +2
@@ -383,15 +383,15 @@ Section "Start Menu Shortcuts"
   SetShellVarContext all
   CreateDirectory "$SMPROGRAMS\$(DISPLAYNAME)"
   CreateShortCut "$SMPROGRAMS\$(DISPLAYNAME)\$(LNKFORMANUAL).lnk" "$INSTDIR\README.txt"
-  CreateShortCut "$SMPROGRAMS\$(DISPLAYNAME)\$(LNKFORSETTING).lnk" "$INSTDIR\WeaselDeployer.exe" "" "$SYSDIR\shell32.dll" 21
-  CreateShortCut "$SMPROGRAMS\$(DISPLAYNAME)\$(LNKFORDICT).lnk" "$INSTDIR\WeaselDeployer.exe" "/dict" "$SYSDIR\shell32.dll" 6
-  CreateShortCut "$SMPROGRAMS\$(DISPLAYNAME)\$(LNKFORSYNC).lnk" "$INSTDIR\WeaselDeployer.exe" "/sync" "$SYSDIR\shell32.dll" 26
-  CreateShortCut "$SMPROGRAMS\$(DISPLAYNAME)\$(LNKFORDEPLOY).lnk" "$INSTDIR\WeaselDeployer.exe" "/deploy" "$SYSDIR\shell32.dll" 144
-  CreateShortCut "$SMPROGRAMS\$(DISPLAYNAME)\$(LNKFORSERVER).lnk" "$INSTDIR\WeaselServer.exe" "" "$INSTDIR\WeaselServer.exe" 0
-  CreateShortCut "$SMPROGRAMS\$(DISPLAYNAME)\$(LNKFORUSERFOLDER).lnk" "$INSTDIR\WeaselServer.exe" "/userdir" "$SYSDIR\shell32.dll" 126
-  CreateShortCut "$SMPROGRAMS\$(DISPLAYNAME)\$(LNKFORAPPFOLDER).lnk" "$INSTDIR\WeaselServer.exe" "/weaseldir" "$SYSDIR\shell32.dll" 19
-  CreateShortCut "$SMPROGRAMS\$(DISPLAYNAME)\$(LNKFORUPDATER).lnk" "$INSTDIR\WeaselServer.exe" "/update" "$SYSDIR\shell32.dll" 13
-  CreateShortCut "$SMPROGRAMS\$(DISPLAYNAME)\$(LNKFORSETUP).lnk" "$INSTDIR\WeaselSetup.exe" "" "$SYSDIR\shell32.dll" 162
+  CreateShortCut "$SMPROGRAMS\$(DISPLAYNAME)\$(LNKFORSETTING).lnk" "$INSTDIR\CreeDeployer.exe" "" "$SYSDIR\shell32.dll" 21
+  CreateShortCut "$SMPROGRAMS\$(DISPLAYNAME)\$(LNKFORDICT).lnk" "$INSTDIR\CreeDeployer.exe" "/dict" "$SYSDIR\shell32.dll" 6
+  CreateShortCut "$SMPROGRAMS\$(DISPLAYNAME)\$(LNKFORSYNC).lnk" "$INSTDIR\CreeDeployer.exe" "/sync" "$SYSDIR\shell32.dll" 26
+  CreateShortCut "$SMPROGRAMS\$(DISPLAYNAME)\$(LNKFORDEPLOY).lnk" "$INSTDIR\CreeDeployer.exe" "/deploy" "$SYSDIR\shell32.dll" 144
+  CreateShortCut "$SMPROGRAMS\$(DISPLAYNAME)\$(LNKFORSERVER).lnk" "$INSTDIR\CreeServer.exe" "" "$INSTDIR\CreeServer.exe" 0
+  CreateShortCut "$SMPROGRAMS\$(DISPLAYNAME)\$(LNKFORUSERFOLDER).lnk" "$INSTDIR\CreeServer.exe" "/userdir" "$SYSDIR\shell32.dll" 126
+  CreateShortCut "$SMPROGRAMS\$(DISPLAYNAME)\$(LNKFORAPPFOLDER).lnk" "$INSTDIR\CreeServer.exe" "/creedir" "$SYSDIR\shell32.dll" 19
+  CreateShortCut "$SMPROGRAMS\$(DISPLAYNAME)\$(LNKFORUPDATER).lnk" "$INSTDIR\CreeServer.exe" "/update" "$SYSDIR\shell32.dll" 13
+  CreateShortCut "$SMPROGRAMS\$(DISPLAYNAME)\$(LNKFORSETUP).lnk" "$INSTDIR\CreeSetup.exe" "" "$SYSDIR\shell32.dll" 162
   CreateShortCut "$SMPROGRAMS\$(DISPLAYNAME)\$(LNKFORUNINSTALL).lnk" "$INSTDIR\uninstall.exe" "" "$INSTDIR\uninstall.exe" 0
 
 SectionEnd
@@ -402,20 +402,20 @@ SectionEnd
 
 Section "Uninstall"
 
-  ExecWait '"$INSTDIR\WeaselServer.exe" /quit'
+  ExecWait '"$INSTDIR\CreeServer.exe" /quit'
 
-  ExecWait '"$INSTDIR\WeaselSetup.exe" /u'
+  ExecWait '"$INSTDIR\CreeSetup.exe" /u'
 
   ; Remove registry keys
   DeleteRegKey HKLM SOFTWARE\Rime
-  DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Weasel"
+  DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Cree"
   ; don't redirect on 64 bit system for auto run setting
   ${If} ${IsNativeARM64}
     SetRegView 64
   ${ElseIf} ${IsNativeAMD64}
     SetRegView 64
   ${Endif}
-  DeleteRegValue HKLM "Software\Microsoft\Windows\CurrentVersion\Run" "WeaselServer"
+  DeleteRegValue HKLM "Software\Microsoft\Windows\CurrentVersion\Run" "CreeServer"
 
   ; Remove files and uninstaller
   SetOutPath $TEMP

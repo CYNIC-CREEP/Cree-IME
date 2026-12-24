@@ -2,7 +2,7 @@
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows') { throw 'Only for the Windows CI runner' }
 $root = Split-Path -Parent $PSScriptRoot
-$weasel = Join-Path $root 'weasel'
+$cree = Join-Path $root 'cree'
 $diag = Join-Path $root 'ci-diagnostics'
 New-Item -ItemType Directory -Force $diag | Out-Null
 Start-Transcript -Path (Join-Path $diag 'prepare.log')
@@ -13,7 +13,7 @@ try {
   Write-Host "Visual Studio: $vs"
   Get-Command msbuild.exe -ErrorAction Stop | Out-Host
   Get-Command 7z.exe -ErrorAction Stop | Out-Host
-  Copy-Item (Join-Path $weasel 'env.vs2022.bat') (Join-Path $weasel 'env.bat')
+  Copy-Item (Join-Path $cree 'env.vs2022.bat') (Join-Path $cree 'env.bat')
   $downloads = Join-Path $env:RUNNER_TEMP 'cree-deps'
   New-Item -ItemType Directory -Force $downloads | Out-Null
   function Get-Archive([string]$Url,[string]$Name,[string]$Destination,[string]$Expected="") {
@@ -50,10 +50,10 @@ try {
     foreach ($f in @('dist/include/rime_api.h','dist/lib/rime.lib','dist/lib/rime.dll')) {
       if (!(Test-Path (Join-Path $target $f))) { throw "Missing SDK file: $arch/$f" }
     }
-    Copy-Item "$target/dist/include/rime_*.h" "$weasel/include/"
-    Copy-Item "$target/dist/lib/rime.lib" "$weasel/$libDir/"
-    Copy-Item "$target/dist/lib/rime.dll" "$weasel/$outDir/"
-    if (Test-Path "$target/dist/lib/rime.pdb") { Copy-Item "$target/dist/lib/rime.pdb" "$weasel/$outDir/" }
+    Copy-Item "$target/dist/include/rime_*.h" "$cree/include/"
+    Copy-Item "$target/dist/lib/rime.lib" "$cree/$libDir/"
+    Copy-Item "$target/dist/lib/rime.dll" "$cree/$outDir/"
+    if (Test-Path "$target/dist/lib/rime.pdb") { Copy-Item "$target/dist/lib/rime.pdb" "$cree/$outDir/" }
   }
   Write-Host 'Verified four pinned librime 1.18.0 SDK archives before extraction. Runtime gates follow.'
 } finally { Stop-Transcript }

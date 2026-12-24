@@ -8,7 +8,7 @@ $log = Join-Path $root 'smoke-diagnostics'
 New-Item -ItemType Directory -Force $log | Out-Null
 $dir = Join-Path $env:ProgramFiles $(if($Location -eq 'custom'){'Cree IME 自定义测试'}else{'Cree IME'})
 $data = Join-Path $env:APPDATA 'CreeIME'
-$installer = Join-Path $root 'smoke-input/Cree-IME-V0.36-Setup.exe'
+$installer = Join-Path $root 'smoke-input/Cree-IME-V0.37-Setup.exe'
 $clsid = '{E2390AC5-899F-4F8C-9D15-B3F780B6A127}'
 $profile = '{A9F405E1-6325-4B2D-87AF-BA2981D4E730}'
 $originalClsid = '{A3F4CDED-B1E9-41EE-9CA6-7B4D0DE6CB0A}'
@@ -65,7 +65,7 @@ function Write-InstallFailure {
   }
   $profileKey="HKLM:\SOFTWARE\Microsoft\CTF\TIP\$clsid\LanguageProfile\0x00000804\$profile"
   Write-Host "Cree profile exists: $(Test-Path -LiteralPath $profileKey)"
-  foreach($file in @("$env:WINDIR\System32\creeime.dll","$env:WINDIR\SysWOW64\creeime.dll",(Join-Path $data 'build\wanxiang.schema.yaml'),(Join-Path $data 'build\weasel.yaml'))){Write-Host "$file exists: $(Test-Path -LiteralPath $file)"}
+  foreach($file in @("$env:WINDIR\System32\creeime.dll","$env:WINDIR\SysWOW64\creeime.dll",(Join-Path $data 'build\wanxiang.schema.yaml'),(Join-Path $data 'build\cree.yaml'))){Write-Host "$file exists: $(Test-Path -LiteralPath $file)"}
   Get-Process -Name CreeIMEServer -ErrorAction SilentlyContinue | Select-Object Id,Path | Out-Host
   # Capture crash metadata even if deployment failed before normal Rime logs.
   Get-WinEvent -FilterHashtable @{LogName='Application';Id=1000,1001;StartTime=(Get-Date).AddMinutes(-10)} -ErrorAction SilentlyContinue |
@@ -86,13 +86,14 @@ try {
   $installArgs=if($Location -eq 'custom'){@('/S',"/D=$dir")}else{@('/S')}
   try { Invoke-Checked $installer $installArgs 420 } catch { Write-InstallFailure; throw }
   Assert-True ((Get-ItemProperty -LiteralPath $uninstallKey).InstallLocation -eq $dir) 'Actual registered install location'
-  Assert-True ((Get-ItemProperty -LiteralPath $uninstallKey).DisplayVersion -eq 'V0.36') 'Actual installed version'
+  Assert-True ((Get-ItemProperty -LiteralPath $uninstallKey).DisplayVersion -eq 'V0.37') 'Actual installed version'
   Invoke-Checked (Join-Path $dir 'CreeIMEServer.exe') @('/ready') 60
   Assert-True (@(Get-Process -Name CreeIMEServer -ErrorAction SilentlyContinue).Count -eq 1) 'Installer leaves exactly one ready service'
   Assert-True (Test-Path -LiteralPath $uninstallKey) 'Cree uninstall entry'
   Invoke-Checked $installer @('/S') 30 2
   Assert-True (Test-Path -LiteralPath $uninstallKey) 'Duplicate install rejected without removing existing entry'
-  foreach ($name in @('CreeIMEServer.exe','CreeIMEDeployer.exe','CreeIMESettings.exe','CreeBrand-v005.ico','CreeIMESetup.exe','rime.dll','uninstall.exe','data\wanxiang.schema.yaml','data\custom_phrase.dict.yaml','data\lua','data\dicts')) {
+  Assert-True (@(Get-ChildItem -LiteralPath $dir -Filter 'weasel*' -Force).Count -eq 0) 'No legacy program files'
+  foreach ($name in @('creex64.dll','cree.dll','creex64.ime','cree.ime','data\cree.yaml','CreeIMEServer.exe','CreeIMEDeployer.exe','CreeIMESettings.exe','CreeBrand-v005.ico','CreeIMESetup.exe','rime.dll','uninstall.exe','data\wanxiang.schema.yaml','data\custom_phrase.dict.yaml','data\lua','data\dicts')) {
     Assert-True (Test-Path -LiteralPath (Join-Path $dir $name)) "Installed $name"
   }
   foreach ($pair in @(@('System32','Registry64'),@('SysWOW64','Registry32'))) {
@@ -108,7 +109,7 @@ try {
   Assert-True (@($profileValues.PSObject.Properties | Where-Object { $_.Value -is [string] -and $_.Value -like '*CreeBrand-v005.ico*' }).Count -gt 0) 'TSF registration references distinct brand icon'
   $desktop = [Environment]::GetFolderPath('CommonDesktopDirectory')
   Assert-True (Test-Path -LiteralPath (Join-Path $desktop 'Cree IME.lnk')) 'Fixed desktop settings shortcut'
-  foreach ($name in @('build\wanxiang.schema.yaml','build\weasel.yaml')) {
+  foreach ($name in @('build\wanxiang.schema.yaml','build\cree.yaml')) {
     Assert-True (Test-Path -LiteralPath (Join-Path $data $name) -PathType Leaf) "Deployed $name"
   }
   Assert-True ((Snapshot-Original) -ceq $before) 'Original Weasel registry and DLL snapshot unchanged after install'

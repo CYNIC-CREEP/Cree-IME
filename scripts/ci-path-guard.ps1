@@ -6,7 +6,7 @@ $root=Split-Path -Parent $PSScriptRoot
 $log=Join-Path $root 'path-guard-diagnostics'
 New-Item -ItemType Directory -Force $log|Out-Null
 Start-Transcript -Path (Join-Path $log 'guard.log')
-$source=Join-Path $root 'weasel/output/install-cree.nsi'
+$source=Join-Path $root 'cree/output/install-cree.nsi'
 $probe=Join-Path (Split-Path $source) 'ci-path-guard-probe.nsi'
 $exe=Join-Path $env:RUNNER_TEMP 'cree-path-guard-probe.exe'
 $seen=Join-Path $env:RUNNER_TEMP 'cree-path-guard-seen.txt'

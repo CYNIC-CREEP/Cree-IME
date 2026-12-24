@@ -1,0 +1,76 @@
+#include "stdafx.h"
+#include "CreeServerApp.h"
+#include <filesystem>
+
+CreeServerApp::CreeServerApp()
+    : m_handler(std::make_unique<RimeWithCreeHandler>(&m_ui)),
+      tray_icon(m_ui) {
+  // m_handler.reset(new RimeWithCreeHandler(&m_ui));
+  m_server.SetRequestHandler(m_handler.get());
+  SetupMenuHandlers();
+}
+
+CreeServerApp::~CreeServerApp() {}
+
+int CreeServerApp::Run() {
+  if (!m_server.Start())
+    return -1;
+
+  // Cree: upstream update feed is deliberately disabled.
+  m_ui.Create(m_server.GetHWnd());
+
+  m_handler->Initialize();
+  m_handler->OnUpdateUI([this]() { tray_icon.Refresh(); });
+  m_handler->OnDeploymentResult([this](DWORD result) {
+    // Reuse the owned non-activating status surface instead of queued OS balloons.
+    tray_icon.DeploymentNotice(result);
+  });
+
+  tray_icon.Create(m_server.GetHWnd());
+  tray_icon.Refresh();
+
+  int ret = m_server.Run();
+
+  m_handler->Finalize();
+  m_ui.Destroy();
+  tray_icon.RemoveIcon();
+
+  return ret;
+}
+
+void CreeServerApp::SetupMenuHandlers() {
+  std::filesystem::path dir = install_dir();
+  m_server.AddMenuHandler(ID_CREETRAY_QUIT,
+                          [this] { return m_server.Stop() == 0; });
+  m_server.AddMenuHandler(ID_CREETRAY_DEPLOY,
+                          std::bind(execute, dir / L"CreeIMEDeployer.exe",
+                                    std::wstring(L"/deploy")));
+  m_server.AddMenuHandler(
+      ID_CREETRAY_SETTINGS,
+      [dir] {
+        // The optional settings window does not own the input server.
+        const auto settings = dir / L"CreeIMESettings.exe";
+        if (std::filesystem::exists(settings) && execute(settings, L""))
+          return true;
+        // Never open the retired upstream settings dialog as a fallback.
+        return false;
+      });
+  m_server.AddMenuHandler(
+      ID_CREETRAY_DICT_MANAGEMENT,
+      std::bind(execute, dir / L"CreeIMEDeployer.exe", std::wstring(L"/dict")));
+  m_server.AddMenuHandler(
+      ID_CREETRAY_SYNC,
+      std::bind(execute, dir / L"CreeIMEDeployer.exe", std::wstring(L"/sync")));
+  m_server.AddMenuHandler(ID_CREETRAY_WIKI,
+                          std::bind(open, L"https://rime.im/docs/"));
+  m_server.AddMenuHandler(ID_CREETRAY_HOMEPAGE,
+                          std::bind(open, L"https://rime.im/"));
+  m_server.AddMenuHandler(ID_CREETRAY_FORUM,
+                          std::bind(open, L"https://rime.im/discuss/"));
+  m_server.AddMenuHandler(ID_CREETRAY_CHECKUPDATE, check_update);
+  m_server.AddMenuHandler(ID_CREETRAY_INSTALLDIR, std::bind(explore, dir));
+  m_server.AddMenuHandler(ID_CREETRAY_USERCONFIG,
+                          std::bind(explore, CreeUserDataPath()));
+  m_server.AddMenuHandler(ID_CREETRAY_LOGDIR,
+                          std::bind(explore, CreeLogPath()));
+}

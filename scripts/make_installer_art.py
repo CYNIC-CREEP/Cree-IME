@@ -3,7 +3,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 import os
 ROOT=Path(__file__).resolve().parents[1]
-OUT=ROOT/'weasel/output'
+OUT=ROOT/'cree/output'
 def font_path():
     fonts=[Path(os.environ.get('WINDIR','C:/Windows'))/'Fonts/seguisb.ttf',
            Path(os.environ.get('WINDIR','C:/Windows'))/'Fonts/segoeuib.ttf',

@@ -1,0 +1,16 @@
+EXPORTS
+	ImeConversionList = creeARM64.ime.ImeConversionList
+	ImeConfigure = creeARM64.ime.ImeConfigure
+	ImeDestroy = creeARM64.ime.ImeDestroy
+	ImeEscape = creeARM64.ime.ImeEscape
+	ImeInquire = creeARM64.ime.ImeInquire
+	ImeProcessKey = creeARM64.ime.ImeProcessKey
+	ImeSelect = creeARM64.ime.ImeSelect
+	ImeSetActiveContext = creeARM64.ime.ImeSetActiveContext
+	ImeToAsciiEx = creeARM64.ime.ImeToAsciiEx
+	NotifyIME = creeARM64.ime.NotifyIME
+	ImeRegisterWord = creeARM64.ime.ImeRegisterWord
+	ImeUnregisterWord = creeARM64.ime.ImeUnregisterWord
+	ImeGetRegisterWordStyle = creeARM64.ime.ImeGetRegisterWordStyle
+	ImeEnumRegisterWord = creeARM64.ime.ImeEnumRegisterWord
+	ImeSetCompositionString = creeARM64.ime.ImeSetCompositionString

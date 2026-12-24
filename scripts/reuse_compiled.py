@@ -28,7 +28,7 @@ def restore(src, dst):
         seen.add(rel.as_posix())
     actual = {p.relative_to(src).as_posix() for p in src.rglob("*") if p.is_file()} - {"SHA256.txt"}
     assert seen == actual and len(seen) == 153, "incomplete artifact"
-    required = {"CreeIMESettings.exe","WeaselSetup.exe","WeaselServer.exe","WeaselDeployer.exe","weasel.dll","weaselx64.dll","weasel.ime","weaselx64.ime","rime.dll","WinSparkle.dll"}
+    required = {"CreeIMESettings.exe","CreeSetup.exe","CreeServer.exe","CreeDeployer.exe","cree.dll","creex64.dll","cree.ime","creex64.ime","rime.dll","WinSparkle.dll"}
     assert required <= seen
     for name in required:
         shutil.copy2(src/name,dst/name)

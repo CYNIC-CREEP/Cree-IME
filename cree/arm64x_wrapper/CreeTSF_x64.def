@@ -1,0 +1,5 @@
+EXPORTS
+	DllGetClassObject = creex64.dll.DllGetClassObject
+	DllCanUnloadNow = creex64.dll.DllCanUnloadNow
+	DllRegisterServer = creex64.dll.DllRegisterServer
+	DllUnregisterServer = creex64.dll.DllUnregisterServer

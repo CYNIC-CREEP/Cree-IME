@@ -27,7 +27,7 @@ $installed=Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uni
 if ($installed.DisplayVersion -match '^V[0-9.]+$') {$version=$installed.DisplayVersion}
 $meta=[ordered]@{version=$version;windows=[Environment]::OSVersion.Version.ToString();interval_s=$Interval;gpu_requested=[bool]$GPU;clock_hz=[Diagnostics.Stopwatch]::Frequency;bins_us=$limits}
 foreach($arch in 'x64','x86') {
-  $module=if($arch -eq 'x64'){'weaselx64.dll'}else{'weasel.dll'}
+  $module=if($arch -eq 'x64'){'creex64.dll'}else{'cree.dll'}
   $system=if($arch -eq 'x64'){'System32'}else{'SysWOW64'}
   $meta[$arch]='unknown'
   try {

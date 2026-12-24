@@ -6,10 +6,10 @@ __pycache__/
 *.userdb.txt
 *.log
 .env
-weasel/output/cree-data/
-weasel/output/cree-stage-*/
-weasel/env.bat
-weasel/weasel.props
+cree/output/cree-data/
+cree/output/cree-stage-*/
+cree/env.bat
+cree/cree.props
 node_modules/
 target/
 dist/

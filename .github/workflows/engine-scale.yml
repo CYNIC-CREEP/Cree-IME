@@ -35,7 +35,7 @@ jobs:
             $dll=Get-ChildItem "$release" -Recurse -Filter rime.dll | Select-Object -First 1
             Get-FileHash $dll.FullName
             Copy-Item $dll.FullName "$release/rime.dll"
-            Copy-Item weasel/output/cree-data "$release/data" -Recurse
+            Copy-Item cree/output/cree-data "$release/data" -Recurse
             cl.exe /nologo /utf-8 /O2 /MT /EHsc /std:c++17 "/I$($header.DirectoryName)" "/Fe$release/engine.exe" tests/engine_scale.cpp /link $lib.FullName
             if ($LASTEXITCODE) { throw 'build failed' }
             & "./$release/engine.exe" $release --deploy

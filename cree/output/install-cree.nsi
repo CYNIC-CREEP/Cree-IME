@@ -8,15 +8,15 @@
 !include "StrFunc.nsh"
 ${UnStrStr}
 ${StrStr}
-Name "Cree IME V0.36 Beta"
-OutFile "archives\Cree-IME-V0.36-Setup.exe"
+Name "Cree IME V0.37 Beta"
+OutFile "archives\Cree-IME-V0.37-Setup.exe"
 InstallDir "$PROGRAMFILES64\Cree IME"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
-VIProductVersion "0.0.36.0"
+VIProductVersion "0.0.37.0"
 VIAddVersionKey "ProductName" "Cree IME"
-VIAddVersionKey "FileVersion" "0.0.36.0"
-VIAddVersionKey "FileDescription" "Cree IME V0.36 Beta installer"
+VIAddVersionKey "FileVersion" "0.0.37.0"
+VIAddVersionKey "FileDescription" "Cree IME V0.37 Beta installer"
 !define MUI_ICON "cree-installer.ico"
 !define MUI_UNICON "cree-installer.ico"
 !define PRODUCTKEY "Software\CreeIME\InputMethod"
@@ -550,6 +550,7 @@ Function .onInit
   ReadRegStr $R0 HKLM "${UNINSTALLKEY}" "DisplayVersion"
   StrCmp $R0 "V0.33" upgrade_check
   StrCmp $R0 "V0.34" upgrade_check
+  StrCmp $R0 "V0.36" upgrade_check
   StrCmp $R0 "V0.35" upgrade_check
   StrCmp $R0 "V0.32" upgrade_check
   StrCmp $R0 "V0.31" upgrade_check
@@ -582,11 +583,15 @@ Function .onInit
   StrCmp $R0 "V0.04" upgrade_check
   StrCmp $R0 "V0.03" upgrade_check
   SetRegView 32
+  ReadRegStr $R0 HKLM "${PRODUCTKEY}" "CreeRoot"
+  StrCmp $R0 "" 0 existing
   ReadRegStr $R0 HKLM "${PRODUCTKEY}" "WeaselRoot"
   StrCmp $R0 "" 0 existing
   ReadRegStr $R0 HKLM "${UNINSTALLKEY}" "UninstallString"
   StrCmp $R0 "" 0 existing
   SetRegView 64
+  ReadRegStr $R0 HKLM "${PRODUCTKEY}" "CreeRoot"
+  StrCmp $R0 "" 0 existing
   ReadRegStr $R0 HKLM "${PRODUCTKEY}" "WeaselRoot"
   StrCmp $R0 "" 0 existing
   ReadRegStr $R0 HKLM "${UNINSTALLKEY}" "UninstallString"
@@ -607,10 +612,24 @@ upgrade_check:
   IfFileExists "$INSTDIR\uninstall.exe" 0 existing
   IfFileExists "$INSTDIR\CreeIMESetup.exe" 0 existing
   SetRegView 32
-  ReadRegStr $R1 HKLM "${PRODUCTKEY}" "WeaselRoot"
+  ReadRegStr $R1 HKLM "${PRODUCTKEY}" "CreeRoot"
+  ReadRegStr $R2 HKLM "${PRODUCTKEY}" "WeaselRoot"
+  ${If} $R2 != ""
+    StrCmp $R2 "$INSTDIR" 0 existing
+    ${If} $R1 == ""
+      StrCpy $R1 $R2
+    ${EndIf}
+  ${EndIf}
   StrCmp $R1 "$INSTDIR" 0 existing
   SetRegView 64
-  ReadRegStr $R1 HKLM "${PRODUCTKEY}" "WeaselRoot"
+  ReadRegStr $R1 HKLM "${PRODUCTKEY}" "CreeRoot"
+  ReadRegStr $R2 HKLM "${PRODUCTKEY}" "WeaselRoot"
+  ${If} $R2 != ""
+    StrCmp $R2 "$INSTDIR" 0 existing
+    ${If} $R1 == ""
+      StrCpy $R1 $R2
+    ${EndIf}
+  ${EndIf}
   StrCmp $R1 "" upgrade_user_dir
   StrCmp $R1 "$INSTDIR" 0 existing
 upgrade_user_dir:
@@ -631,12 +650,24 @@ existing:
   MessageBox MB_OK|MB_ICONSTOP "检测到不支持升级的版本或安装残留。请正常卸载旧版，必要时重启。"
   Abort
 allowed:
+  ; Never merge two distinct files silently. Fail before stopping the old service.
+  IfFileExists "$APPDATA\CreeIME\weasel.custom.yaml" 0 +2
+  IfFileExists "$APPDATA\CreeIME\cree.custom.yaml" profile_conflict
+  IfFileExists "$APPDATA\CreeIME\cree-template-history.json" 0 +2
+  IfFileExists "$APPDATA\CreeIME\cree-template-index.json" profile_conflict
+  Goto profile_ready
+profile_conflict:
+  SetErrorLevel 22
+  IfSilent +2
+  MessageBox MB_OK|MB_ICONSTOP "Cree IME 用户目录中同时存在新旧配置或模板索引。两份文件均已保留，请先核对并合并后再运行安装程序。"
+  Abort
+profile_ready:
   StrCmp $UpgradeFrom "" fresh_copy
-  StrCpy $WelcomeMessage "从 $UpgradeFrom 更新至 V0.36 Beta。$\r$\n$\r$\n将备份并保留词库、学习记录及个性化设置。请先关闭 Cree IME 设置窗口。"
+  StrCpy $WelcomeMessage "从 $UpgradeFrom 更新至 V0.37 Beta。$\r$\n$\r$\n将备份并保留词库、学习记录及个性化设置。请先关闭 Cree IME 设置窗口。"
   StrCpy $FinishMessage "更新完成，输入服务已通过就绪检查。$\r$\n$\r$\nWin + Space 切换输入法。若旧应用仍加载旧组件，请重新打开该应用。"
   Return
 fresh_copy:
-  StrCpy $WelcomeMessage "安装 Cree IME V0.36 Beta。$\r$\n$\r$\n安装原生输入组件并部署输入方案。其他输入法的独立配置不受影响。"
+  StrCpy $WelcomeMessage "安装 Cree IME V0.37 Beta。$\r$\n$\r$\n安装原生输入组件并部署输入方案。其他输入法的独立配置不受影响。"
   StrCpy $FinishMessage "安装完成，输入服务已通过就绪检查。$\r$\n$\r$\nWin + Space 切换至 Cree IME，开始输入。"
 FunctionEnd
 
@@ -724,6 +755,7 @@ backup_done:
   IfErrors upgrade_failed
   StrCmp $UpgradeFrom "V0.33" inplace_eligible
   StrCmp $UpgradeFrom "V0.34" inplace_eligible
+  StrCmp $UpgradeFrom "V0.36" inplace_eligible
   StrCmp $UpgradeFrom "V0.35" inplace_eligible
   StrCmp $UpgradeFrom "V0.32" inplace_eligible
   StrCmp $UpgradeFrom "V0.31" inplace_eligible
@@ -851,43 +883,43 @@ extract_payload:
   IfErrors failed
   StrCpy $R0 "extract:README.md"
   ClearErrors
-  File /oname=README.txt "..\README.md"
+  File /oname=README.txt "..\CREE-README.txt"
   IfErrors failed
-  StrCpy $R0 "extract:weasel.dll"
+  StrCpy $R0 "extract:cree.dll"
   ClearErrors
-  File "weasel.dll"
+  File "cree.dll"
   IfErrors failed
-  StrCpy $R0 "extract:weaselx64.dll"
+  StrCpy $R0 "extract:creex64.dll"
   ClearErrors
-  File "weaselx64.dll"
+  File "creex64.dll"
   IfErrors failed
-  StrCpy $R0 "extract:weasel.ime"
+  StrCpy $R0 "extract:cree.ime"
   ClearErrors
-  File "weasel.ime"
+  File "cree.ime"
   IfErrors failed
-  StrCpy $R0 "extract:weaselx64.ime"
+  StrCpy $R0 "extract:creex64.ime"
   ClearErrors
-  File "weaselx64.ime"
+  File "creex64.ime"
   IfErrors failed
-  StrCpy $R0 "extract:WeaselSetup.exe"
+  StrCpy $R0 "extract:CreeSetup.exe"
   ClearErrors
-  File /oname=CreeIMESetup.exe "WeaselSetup.exe"
+  File /oname=CreeIMESetup.exe "CreeSetup.exe"
   IfErrors failed
-  StrCpy $R0 "extract:WeaselServer.exe"
+  StrCpy $R0 "extract:CreeServer.exe"
   ClearErrors
-  File /oname=CreeIMEServer.exe "WeaselServer.exe"
+  File /oname=CreeIMEServer.exe "CreeServer.exe"
   IfErrors failed
-  StrCpy $R0 "extract:WeaselDeployer.exe"
+  StrCpy $R0 "extract:CreeDeployer.exe"
   ClearErrors
-  File /oname=CreeIMEDeployer.exe "WeaselDeployer.exe"
+  File /oname=CreeIMEDeployer.exe "CreeDeployer.exe"
   IfErrors failed
   StrCpy $R0 "extract:CreeIMESettings.exe"
   ClearErrors
   File "CreeIMESettings.exe"
   IfErrors failed
-  StrCpy $R0 "extract:weasel.ico"
+  StrCpy $R0 "extract:cree.ico"
   ClearErrors
-  File /oname=CreeBrand-v005.ico "..\resource\weasel.ico"
+  File /oname=CreeBrand-v005.ico "..\resource\cree.ico"
   IfErrors failed
   StrCpy $R0 "extract:rime.dll"
   ClearErrors
@@ -987,8 +1019,8 @@ program_ready:
   SetRegView 64
   ; Existing ARP version stays old until readiness passes, permitting repair retry.
   StrCmp $InPlace "1" arp_common
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.36 Beta"
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.36"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.37 Beta"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.37"
 arp_common:
   WriteRegStr HKLM "${UNINSTALLKEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
   WriteRegStr HKLM "${UNINSTALLKEY}" "InstallLocation" "$INSTDIR"
@@ -1021,6 +1053,16 @@ register_checked:
   StrCmp $R0 "0" 0 failed
   StrCpy $ChildResult $R0
   Call RecordInstallStage
+  ; /upgrade replaces system DLLs without running the original registry writer.
+  ; Preserve the product's existing COM identity in both registry views.
+  ClearErrors
+  SetRegView 32
+  WriteRegStr HKLM "${PRODUCTKEY}" "CreeRoot" "$INSTDIR"
+  WriteRegStr HKLM "${PRODUCTKEY}" "ServerExecutable" "CreeIMEServer.exe"
+  SetRegView 64
+  WriteRegStr HKLM "${PRODUCTKEY}" "CreeRoot" "$INSTDIR"
+  WriteRegStr HKLM "${PRODUCTKEY}" "ServerExecutable" "CreeIMEServer.exe"
+  IfErrors failed
   StrCpy $InstallStage "template-migration"
   StrCpy $ChildResult "start"
   Call RecordInstallStage
@@ -1055,7 +1097,7 @@ migrate_check:
   StrCpy $R0 "missing-build-file"
   IfFileExists "$APPDATA\CreeIME\build\wanxiang.schema.yaml" +2
   Goto failed
-  IfFileExists "$APPDATA\CreeIME\build\weasel.yaml" +2
+  IfFileExists "$APPDATA\CreeIME\build\cree.yaml" +2
   Goto failed
   SetRegView 64
   WriteRegStr HKLM "${RUNKEY}" "CreeIMEServer" '"$INSTDIR\CreeIMEServer.exe" /autostart'
@@ -1106,13 +1148,17 @@ native_pending:
 native_checked:
   StrCpy $FinishMessage "安装与服务检查已完成，已检查范围内未发现旧组件。Win + Space 切换至 Cree IME。"
 native_audit_done:
+  SetRegView 32
+  DeleteRegValue HKLM "${PRODUCTKEY}" "WeaselRoot"
+  SetRegView 64
+  DeleteRegValue HKLM "${PRODUCTKEY}" "WeaselRoot"
   StrCpy $InstallStage "write-install-metadata"
   StrCpy $R0 "commit-version"
   ClearErrors
   SetRegView 64
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.36 Beta"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.37 Beta"
   IfErrors failed
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.36"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.37"
   IfErrors failed
   StrCmp $InPlace "1" 0 done
   Delete "$INSTDIR\cree-upgrade-baseline\custom_phrase.dict.yaml"
@@ -1167,7 +1213,7 @@ Function un.onInit
   StrCmp $R0 $INSTDIR 0 wrong_path
   IfFileExists "$INSTDIR\CreeIMESetup.exe" 0 wrong_path
   SetRegView 32
-  ReadRegStr $R0 HKLM "${PRODUCTKEY}" "WeaselRoot"
+  ReadRegStr $R0 HKLM "${PRODUCTKEY}" "CreeRoot"
   StrCmp $R0 $INSTDIR 0 wrong_path
   StrCpy $PathMode "Installed"
   Call un.ValidateProgramPath
@@ -1232,10 +1278,10 @@ skip_default_restore:
   Delete /REBOOTOK "$INSTDIR\LICENSE.txt"
   Delete /REBOOTOK "$INSTDIR\LICENSE-librime.txt"
   Delete /REBOOTOK "$INSTDIR\README.txt"
-  Delete /REBOOTOK "$INSTDIR\weasel.dll"
-  Delete /REBOOTOK "$INSTDIR\weaselx64.dll"
-  Delete /REBOOTOK "$INSTDIR\weasel.ime"
-  Delete /REBOOTOK "$INSTDIR\weaselx64.ime"
+  Delete /REBOOTOK "$INSTDIR\cree.dll"
+  Delete /REBOOTOK "$INSTDIR\creex64.dll"
+  Delete /REBOOTOK "$INSTDIR\cree.ime"
+  Delete /REBOOTOK "$INSTDIR\creex64.ime"
   Delete /REBOOTOK "$INSTDIR\CreeIMESetup.exe"
   Delete /REBOOTOK "$INSTDIR\CreeIMEServer.exe"
   Delete /REBOOTOK "$INSTDIR\CreeIMEDeployer.exe"

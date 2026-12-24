@@ -123,8 +123,8 @@ fn write_words(user:&Path,rows:&[Word])->Result<(),String>{
  plain(user,true)?;let p=user.join(PERSONAL);
  let data=format!("{HEADER}{}",body(rows));if data.len()>MAX||rows.len()>120000{return Err("个人词库超出限制".into())}
  if p.exists(){
-   let old=bounded(&p)?;let mut b=tempfile::Builder::new().prefix("cree_personal.").suffix(".bak").tempfile_in(user).map_err(err)?;
-   b.write_all(old.as_bytes()).map_err(err)?;b.as_file().sync_all().map_err(err)?;b.keep().map_err(err)?;
+   bounded(&p)?;
+   crate::profile::preserve(user,&p)?;
  }
  let mut t=tempfile::NamedTempFile::new_in(user).map_err(err)?;
  t.write_all(data.as_bytes()).map_err(err)?;t.as_file().sync_all().map_err(err)?;t.persist(p).map_err(err)?;Ok(())
@@ -732,9 +732,7 @@ fn save_packs(user:&Path,packs:&[ImportPack])->Result<(),String>{
  let target=user.join(PACKS);
  if target.exists(){
    plain(&target,false)?;
-   let mut backup=tempfile::Builder::new().prefix("cree_imported.").suffix(".bak").tempfile_in(user).map_err(err)?;
-   std::io::copy(&mut fs::File::open(&target).map_err(err)?,backup.as_file_mut()).map_err(err)?;
-   backup.as_file().sync_all().map_err(err)?;backup.keep().map_err(err)?;
+   crate::profile::preserve(user,&target)?;
  }
  let mut t=tempfile::NamedTempFile::new_in(user).map_err(err)?;
  t.write_all(s.as_bytes()).map_err(err)?;t.as_file().sync_all().map_err(err)?;

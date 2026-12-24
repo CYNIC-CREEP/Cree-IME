@@ -64,10 +64,10 @@ mod win{
         let mut result=Audit{disk_ok:true,..Default::default()};
         let mut expected=[None;4];
         for (i,(src,dir,dst,machine,required)) in [
-            ("weaselx64.dll","System32","creeime.dll",0x8664,true),
-            ("weasel.dll","SysWOW64","creeime.dll",0x014c,true),
-            ("weaselx64.ime","System32","creeime.ime",0x8664,false),
-            ("weasel.ime","SysWOW64","creeime.ime",0x014c,false)
+            ("creex64.dll","System32","creeime.dll",0x8664,true),
+            ("cree.dll","SysWOW64","creeime.dll",0x014c,true),
+            ("creex64.ime","System32","creeime.ime",0x8664,false),
+            ("cree.ime","SysWOW64","creeime.ime",0x014c,false)
         ].into_iter().enumerate(){
             let a=root.join(src);let b=sys.join(dir).join(dst);
             expected[i]=file_pe(&a).filter(|p|p.machine==machine);

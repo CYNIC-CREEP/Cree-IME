@@ -36,7 +36,7 @@ struct Page {
     mapping=CreateFileMappingW(INVALID_HANDLE_VALUE,nullptr,PAGE_READWRITE,0,bytes,name);
     if (!mapping || GetLastError()==ERROR_ALREADY_EXISTS) return;
     data=static_cast<volatile LONG64*>(MapViewOfFile(mapping,FILE_MAP_WRITE,0,0,bytes));
-    if (data) InterlockedExchange64(data+Revision,36);
+    if (data) InterlockedExchange64(data+Revision,37);
   }
   ~Page() {
     if (data) UnmapViewOfFile(const_cast<LONG64*>(data));

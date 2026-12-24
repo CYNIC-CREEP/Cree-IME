@@ -1,5 +1,5 @@
 param (
-  [switch]$h, [string]$help, [string]$proxy, [string]$tag, [string]$os, [string]$build_variant, [boolean]$extract, [string]$use
+  [switch]$h, [string]$help, [string]$proxy, [string]$tag, [string]$os, [string]$build_variant, [boolean]$extract, [ValidateSet("dev")][string]$use
 )
 if ($h -or $help -eq "--help") {
   $msg = "
@@ -14,7 +14,7 @@ if ($h -or $help -eq "--help") {
   -os [string]                   default your running system if it's not set, Windows or macOS optional
   -build_variant [string]        default msvc for Windows, universal for macOS. clang and mingw are optional for Windows too
   -extract [boolean]             default false, 7z in PATH is required
-  -use [string]                  dev is for building weasel, weasel is for common usage in weasel(update rime.dll)
+  -use [string]                  dev prepares local Cree build dependencies only
 
   All these params are optional.
   To use some kind of mirror of github, set it up in ~/.git-rime.conf.ps1
@@ -71,11 +71,7 @@ if ($os -eq "Windows") {
   if (!$build_variant -or ($build_variant -eq "msvc")) {
     $build_variant = "msvc"
     $pattern = ""
-    if ($use -eq "weasel") {
-      $pattern = "rime-[0-9a-fA-F]+-" + $os + "-" + $build_variant + "-x(64|86)\.7z"
-    } else {
-      $pattern = "rime-(deps-)?[0-9a-fA-F]+-" + $os + "-" + $build_variant + "-x(64|86)\.7z"
-    }
+    $pattern = "rime-(deps-)?[0-9a-fA-F]+-" + $os + "-" + $build_variant + "-x(64|86)\.7z"
   } elseif ($build_variant -eq "mingw") {
     $pattern = "rime-[0-9a-fA-F]+-" + $os + "-" + $build_variant + "\.tar.bz2"
   } elseif ($build_variant -eq "clang") {
@@ -87,7 +83,7 @@ if ($os -eq "Windows") {
   $pattern = "rime-(deps-)?[0-9a-fA-F]+-" + $os + "-" + $build_variant + "\.tar.bz2"
   $home_dir = $HOME
 }
-if ($PSBoundParameters.ContainsKey("use") -and ($use -eq "weasel" -or $use -eq "dev")) {
+if ($PSBoundParameters.ContainsKey("use") -and ($use -eq "dev")) {
   $extract = $true
 }
 # -Parallel require Powershell 7.0 or greater, default try to use it
@@ -192,13 +188,6 @@ function Is64Bit {
     } else {
       return $false
     }
-  }
-}
-if ($os -eq "Windows" -and $use -eq "weasel") {
-  if (Is64Bit) {
-    $pattern = "rime-[0-9a-fA-F]+-" + $os + "-" + $build_variant + "-x64\.7z"
-  } else {
-    $pattern = "rime-[0-9a-fA-F]+-" + $os + "-" + $build_variant + "-x86\.7z"
   }
 }
 # check if file already downloaded
@@ -316,25 +305,10 @@ if ($null -ne $response.assets -and $response.assets.Count -gt 0) {
           Write-Host "☑  $(Split-Path $src -Leaf)\$subpath has been copied to $dest"
         }
       }
-      function KillWeaselServer {
-        $processName = "WeaselServer"
-        $process = Get-Process $processName -ErrorAction SilentlyContinue
-        while ($process) {
-          if ($process) {
-            Stop-Process -Name $processName -Force -ErrorAction SilentlyContinue
-          }
-          Start-Sleep -Seconds 0.5
-          $process = Get-Process $processName -ErrorAction SilentlyContinue
-          if (-not $process) {
-            Write-Host "☑  $processName has been killed"
-          }
-        }
-      }
       if ( $use -eq "dev"){
         if ((Test-Path ".\include") `
         -and (Test-Path ".\lib") -and (Test-Path ".\lib64") `
         -and (Test-Path ".\output\Win32")) {
-          KillWeaselServer
           Remove-Item include\rime_*.h -ErrorAction SilentlyContinue
           MyCopyItem -src $dir86 -subpath "dist\include\rime_*.h" -dest "include\"
           MyCopyItem -src $dir86 -subpath "dist\lib\rime.lib"     -dest "lib\"
@@ -347,38 +321,7 @@ if ($null -ne $response.assets -and $response.assets.Count -gt 0) {
           Remove-Item -Path $dir64 -Recurse -Force -Confirm:$false -ErrorAction SilentlyContinue
           Remove-Item -Path $dir86 -Recurse -Force -Confirm:$false -ErrorAction SilentlyContinue
         } else {
-          Write-Host "❌ current directory is not a weasel source directory"
-        }
-      } elseif ($use -eq "weasel") {
-        if ([Environment]::Is64BitOperatingSystem) {
-          $registryPath = "HKLM:\SOFTWARE\WOW6432Node\Rime\Weasel"
-        } else {
-          $registryPath = "HKLM:\SOFTWARE\Rime\Weasel"
-        }
-        try {
-          $weaselRoot = (Get-ItemProperty -Path $registryPath -ErrorAction Stop).'WeaselRoot'
-          $servercmd = Join-Path -Path $weaselRoot -ChildPath "WeaselServer.exe"
-          KillWeaselServer
-          $processName = "WeaselServer"
-          $dllbit64 = Is64Bit
-          MyCopyItem -src $(if ($dllbit64) { $dir64 } else { $dir86 }) -subpath "dist\lib\rime.dll" -dest $weaselRoot
-          MyCopyItem -src $(if ($dllbit64) { $dir64 } else { $dir86 }) -subpath "dist\lib\rime.pdb" -dest $weaselRoot
-          if ($dllbit64) {
-            Remove-Item -Path $dir64 -Recurse -Force -Confirm:$false -ErrorAction SilentlyContinue
-          } else {
-            Remove-Item -Path $dir86 -Recurse -Force -Confirm:$false -ErrorAction SilentlyContinue
-          }
-          Start-Process $servercmd -WorkingDirectory $weaselRoot
-          if ($(Get-Process $processName -ErrorAction SilentlyContinue)) {
-            Write-Host "☑  $processName has been started"
-          }
-        } catch [System.UnauthorizedAccessException] {
-          Write-Host "❗ $_ please run as Administrator!"
-          Start-Process $servercmd -WorkingDirectory $weaselRoot
-          Write-Host "☑  $processName started"
-          SafeExit
-        } catch {
-          Write-Host "❌ Error: $_"
+          Write-Host "❌ current directory is not a Cree source directory"
         }
       }
     }

@@ -24,16 +24,16 @@ int wmain(int argc,wchar_t** argv){
     traits.prebuilt_data_dir=traits.shared_data_dir;
     traits.distribution_name="Cree IME CI Unicode";
     traits.distribution_code_name="cree-ime-ci";
-    traits.distribution_version="0.0.36";
+    traits.distribution_version="0.0.37";
     traits.app_name="rime.cree-unicode-ci";
     traits.log_dir=log_utf8.c_str();
     auto* api=rime_get_api();
     if(!api)return 3;
     api->setup(&traits);
     api->deployer_initialize(nullptr);
-    if(!api->deploy() || !api->deploy_config_file("weasel.yaml","config_version"))return 4;
+    if(!api->deploy() || !api->deploy_config_file("cree.yaml","config_version"))return 4;
     if(!fs::is_regular_file(user/L"build"/L"wanxiang.schema.yaml") ||
-       !fs::is_regular_file(user/L"build"/L"weasel.yaml"))return 5;
+       !fs::is_regular_file(user/L"build"/L"cree.yaml"))return 5;
     std::cout<<"PASS real librime deployment using UTF-8 program, user and log paths\n";
     return 0;
   }catch(const std::exception& ex){

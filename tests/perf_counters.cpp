@@ -7,7 +7,7 @@
 int main(int argc,char** argv){
   using namespace cree_perf;
   auto p=page();
-  assert(p && p[Revision]==36 && Count==32);
+  assert(p && p[Revision]==37 && Count==32);
   if (argc==2 && std::string(argv[1])=="--fixture") {
     for (int k=0;k<100;++k) {
       observe(Key,50000);

@@ -1,0 +1,184 @@
+#pragma once
+#include <CreeIPCData.h>
+#include <CreeUI.h>
+#include <CreeInputPolicy.h>
+#include "StandardLayout.h"
+#include "Layout.h"
+#include "GdiplusBlur.h"
+
+#pragma comment(lib, "d2d1.lib")
+#pragma comment(lib, "dwrite.lib")
+
+using namespace cree;
+
+typedef CWinTraits<WS_POPUP | WS_CLIPSIBLINGS | WS_DISABLED,
+                   WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE |
+                       WS_EX_LAYERED>
+    CCreePanelTraits;
+
+enum class BackType {
+  TEXT = 0,
+  CAND = 1,
+  BACKGROUND = 2  // background
+};
+
+class CreePanel
+    : public CWindowImpl<CreePanel, CWindow, CCreePanelTraits>,
+      CDoubleBufferImpl<CreePanel> {
+ public:
+  BEGIN_MSG_MAP(CreePanel)
+  MESSAGE_HANDLER(WM_CREATE, OnCreate)
+  MESSAGE_HANDLER(WM_DESTROY, OnDestroy)
+  MESSAGE_HANDLER(WM_SHOWWINDOW, OnShowWindow)
+  MESSAGE_HANDLER(WM_DPICHANGED, OnDpiChanged)
+  MESSAGE_HANDLER(WM_MOUSEACTIVATE, OnMouseActivate)
+  MESSAGE_HANDLER(WM_RBUTTONUP, OnCandidateMenu)
+  MESSAGE_HANDLER(WM_LBUTTONUP, OnLeftClickedUp)
+  MESSAGE_HANDLER(WM_LBUTTONDOWN, OnLeftClickedDown)
+  MESSAGE_HANDLER(WM_MOUSEWHEEL, OnMouseWheel)
+  MESSAGE_HANDLER(WM_MOUSEMOVE, OnMouseMove)
+  MESSAGE_HANDLER(WM_MOUSELEAVE, OnMouseLeave)
+  CHAIN_MSG_MAP(CDoubleBufferImpl<CreePanel>)
+  END_MSG_MAP()
+
+  LRESULT OnCreate(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled);
+  LRESULT OnDestroy(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled);
+  LRESULT OnShowWindow(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled);
+  LRESULT OnDpiChanged(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled);
+  LRESULT OnMouseActivate(UINT uMsg,
+                          WPARAM wParam,
+                          LPARAM lParam,
+                          BOOL& bHandled);
+  LRESULT OnCandidateMenu(UINT,WPARAM,LPARAM,BOOL&);
+  LRESULT OnLeftClickedUp(UINT uMsg,
+                          WPARAM wParam,
+                          LPARAM lParam,
+                          BOOL& bHandled);
+  LRESULT OnLeftClickedDown(UINT uMsg,
+                            WPARAM wParam,
+                            LPARAM lParam,
+                            BOOL& bHandled);
+  LRESULT OnMouseWheel(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled);
+  LRESULT OnMouseMove(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled);
+  LRESULT OnMouseLeave(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled);
+
+  CreePanel(cree::UI& ui);
+  ~CreePanel();
+
+  void MoveTo(RECT const& rc);
+  void StagePosition(RECT const& rc);
+  void ResetAnchor();
+  void Refresh();
+  void DoPaint(CDCHandle dc);
+  bool GetIsReposition() { return m_istorepos; }
+  void RedrawWindow();
+  bool CanShowFrame() const { return m_hasDrawableFrame && m_dpiReady && m_hasFramePosition && !m_frameDirty && (!m_status.composing || m_hasAnchor) && !hide_candidates; }
+
+  static VOID CALLBACK OnTimer(_In_ HWND hwnd,
+                               _In_ UINT uMsg,
+                               _In_ UINT_PTR idEvent,
+                               _In_ DWORD dwTime);
+  static const int AUTOREV_TIMER = 20240315;
+  static UINT_PTR ptimer;
+
+ private:
+  template <typename T>
+  int DPI_SCALE(T t) {
+    return (int)(t * dpiScaleLayout);
+  }
+  bool PrepareHiddenMonitor();
+  bool EnsurePaintSurface(HDC source,int width,int height);
+  void ReleasePaintSurface();
+  HDC m_paintDC=nullptr;
+  HBITMAP m_paintBitmap=nullptr;
+  HGDIOBJ m_paintOriginal=nullptr;
+  void* m_paintPixels=nullptr;
+  int m_paintWidth=0,m_paintHeight=0;
+  CreePopupPlacement m_popupPlacement;
+  void _InitFontRes(bool forced = false);
+  void _CaptureRect(CRect& rect);
+  bool m_mouse_entry = false;
+  void _CreateLayout();
+  void _RepositionWindow();
+  bool _DrawPreedit(const Text& text, CDCHandle dc, const CRect& rc);
+  bool _DrawPreeditBack(const Text& text, CDCHandle dc, const CRect& rc);
+  bool _DrawCandidates(CDCHandle& dc, bool back = false);
+  void _HighlightText(CDCHandle& dc,
+                      const CRect& rc,
+                      const COLORREF& color,
+                      const COLORREF& shadowColor,
+                      const int& radius,
+                      const BackType& type,
+                      const IsToRoundStruct& rd,
+                      const COLORREF& bordercolor);
+  void _TextOut(const CRect& rc,
+                const std::wstring& psz,
+                const size_t& cch,
+                const int& inColor,
+                IDWriteTextFormat1* const pTextFormat = NULL);
+
+  bool _LayerUpdate(const CRect& rc, CDCHandle dc);
+
+  cree::Layout* m_layout;
+  cree::Context& m_ctx;
+  cree::Context& m_octx;
+  cree::Status& m_status;
+  cree::UIStyle& m_style;
+  cree::UIStyle& m_ostyle;
+
+  CRect m_inputPos;
+  RECT m_lastCaret{};
+  bool m_hasCaret=false;
+  bool m_hasDrawStatus=false;
+  cree::Status m_lastDrawStatus;
+  int m_offsetys[MAX_CANDIDATES_COUNT];  // offset y for candidates when
+                                         // vertical layout over bottom
+  int m_offsety_preedit;
+  int m_offsety_aux;
+  bool m_istorepos=false;
+
+  CIcon m_iconDisabled;
+  CIcon m_iconEnabled;
+  CIcon m_iconAlpha;
+  CIcon m_iconFull;
+  CIcon m_iconHalf;
+  std::wstring m_current_zhung_icon;
+  std::wstring m_current_ascii_icon;
+  std::wstring m_current_half_icon;
+  std::wstring m_current_full_icon;
+  // for gdiplus drawings
+  Gdiplus::GdiplusStartupInput _m_gdiplusStartupInput;
+  ULONG_PTR _m_gdiplusToken;
+
+  UINT dpi;
+
+  CRect rcw;
+  BYTE m_candidateCount;
+
+  bool hide_candidates;
+  bool m_sticky;
+  // for multi font_face & font_point
+  PDWR pDWR;
+  std::function<void(size_t* const, size_t* const, bool* const, bool* const)>&
+      _UICallback;
+  cree::UI::CandidateMenu& m_candidateMenu;
+  float bar_scale_ = 1.0;
+  float dpiScaleLayout = 1.0f;
+  int m_hoverIndex = -1;
+  HMONITOR m_hMonitor = NULL;
+  HMONITOR m_anchorMonitor = NULL;
+  HMONITOR m_dpiMonitor = NULL;
+  bool m_dpiReady=false;
+  RECT m_anchorRect{};
+  bool m_hasAnchor = false;
+  bool m_refreshing = false;
+  bool m_painting = false;
+  bool m_frameDirty = true;
+  bool m_hasDrawableFrame = false;
+  bool m_dpiPending = false;
+  bool m_hasFramePosition = false;
+  POINT m_framePosition{};
+  bool m_redraw_by_monitor_change = false;
+  CreeFrameCounters m_windowCounters;
+  bool m_traceWindow=false;
+};

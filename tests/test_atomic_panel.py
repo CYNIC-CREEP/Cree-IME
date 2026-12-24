@@ -2,20 +2,20 @@
 from pathlib import Path
 import unittest
 ROOT=Path(__file__).resolve().parents[1]
-P=(ROOT/'weasel/WeaselUI/WeaselPanel.cpp').read_text(encoding='utf-8-sig')
-H=(ROOT/'weasel/WeaselUI/WeaselPanel.h').read_text(encoding='utf-8-sig')
+P=(ROOT/'cree/CreeUI/CreePanel.cpp').read_text(encoding='utf-8-sig')
+H=(ROOT/'cree/CreeUI/CreePanel.h').read_text(encoding='utf-8-sig')
 class AtomicPanel(unittest.TestCase):
  def test_no_intermediate_geometry(self):
     self.assertNotIn('_ResizeWindow',P+H)
-    reposition=P.split('void WeaselPanel::_RepositionWindow(',1)[1].split('void WeaselPanel::_TextOut',1)[0]
+    reposition=P.split('void CreePanel::_RepositionWindow(',1)[1].split('void CreePanel::_TextOut',1)[0]
     self.assertNotIn('SetWindowPos(',reposition)
     self.assertIn('m_framePosition=POINT{x,y}',reposition)
-    prepare=P.split('bool WeaselPanel::PrepareHiddenMonitor()',1)[1].split('void WeaselPanel::_InitFontRes',1)[0]
+    prepare=P.split('bool CreePanel::PrepareHiddenMonitor()',1)[1].split('void CreePanel::_InitFontRes',1)[0]
     self.assertLess(prepare.index('ShowWindow(SW_HIDE)'),prepare.index('::SetWindowPos('))
     self.assertIn('if (!PrepareHiddenMonitor())',P)
     self.assertIn('m_layout->GetContentSize()',reposition)
  def test_target_bitmap_and_single_publish(self):
-    paint=P.split('void WeaselPanel::DoPaint(',1)[1].split('void WeaselPanel::RedrawWindow()',1)[0]
+    paint=P.split('void CreePanel::DoPaint(',1)[1].split('void CreePanel::RedrawWindow()',1)[0]
     self.assertIn('m_layout->GetContentSize()',paint)
     self.assertNotIn('GetClientRect(&rcw)',paint)
     self.assertIn('if (renderOk && drawn && !hide_candidates)',paint)
@@ -38,7 +38,7 @@ class AtomicPanel(unittest.TestCase):
     self.assertIn('if (!m_refreshing) Refresh();',P)
     self.assertIn('if (renderOk && !drawn)',P)
  def test_first_frame_gate(self):
-    ui=(ROOT/'weasel/WeaselUI/WeaselUI.cpp').read_text(encoding='utf-8-sig')
+    ui=(ROOT/'cree/CreeUI/CreeUI.cpp').read_text(encoding='utf-8-sig')
     self.assertIn('m_status.composing && !m_hasAnchor',P)
     self.assertIn('!hadCaret || monitor!=m_hMonitor || !m_dpiReady',P)
     self.assertEqual(ui.count('if (!panel.CanShowFrame())'),2)
@@ -52,9 +52,9 @@ class AtomicPanel(unittest.TestCase):
     self.assertIn('showRequested=false;',ui)
     self.assertIn('pimpl_->showRequested && pimpl_->panel.CanShowFrame()',ui)
     self.assertIn('!m_dpiReady || !pDWR || !pDWR->pRenderTarget',P)
-    self.assertIn('void WeaselPanel::ResetAnchor()',P)
+    self.assertIn('void CreePanel::ResetAnchor()',P)
     self.assertIn('m_dpiPending=true;',P)
-    comp=(ROOT/'weasel/WeaselTSF/Composition.cpp').read_text(encoding='utf-8-sig')
+    comp=(ROOT/'cree/CreeTSF/Composition.cpp').read_text(encoding='utf-8-sig')
     self.assertLess(comp.index('_cand->StageInputPosition(extent.position,currentView)'),comp.index('_UpdateUI(*response, _status)'))
     self.assertIn('if (!positioned && (clipped || !_cand->HoldInputPosition(currentView))) _cand->InvalidateInputPosition(true);',comp)
     self.assertIn('!_cand->DeferInputPosition(extent.position,currentView)',comp)
@@ -70,7 +70,7 @@ class AtomicPanel(unittest.TestCase):
     self.assertIn('!queued && firstExternal && hasFirstFallback',comp)
     self.assertIn('cree_window_trace::Frame',P)
     self.assertIn('cree_window_trace::ActualFrame',P)
-    native=(ROOT/'weasel/include/CreeNativeWindowTrace.h').read_text(encoding='utf-8-sig')
+    native=(ROOT/'cree/include/CreeNativeWindowTrace.h').read_text(encoding='utf-8-sig')
     rust=(ROOT/'settings/src-tauri/src/window_trace.rs').read_text(encoding='utf-8-sig')
     self.assertIn('capacity=8192, fields=9, header=4',native)
     self.assertIn('CAPACITY:usize=8192',rust)
@@ -81,11 +81,11 @@ class AtomicPanel(unittest.TestCase):
     self.assertIn('InterlockedExchange(slot,1)',native)
     self.assertIn('Ordering::Acquire',rust)
     self.assertIn('cree_window_trace::RawAsync',comp)
-    cand=(ROOT/'weasel/WeaselTSF/CandidateList.cpp').read_text(encoding='utf-8-sig')
+    cand=(ROOT/'cree/CreeTSF/CandidateList.cpp').read_text(encoding='utf-8-sig')
     self.assertIn('_caretLease.may_hold',cand)
     self.assertIn('CreeSameCompositionLine(old,sample)',cand)
     self.assertIn('_caretLease.reset()',cand)
-    dw=(ROOT/'weasel/WeaselUI/DirectWriteResources.cpp').read_text(encoding='utf-8-sig')
+    dw=(ROOT/'cree/CreeUI/DirectWriteResources.cpp').read_text(encoding='utf-8-sig')
     self.assertIn('pRenderTarget->SetDpi(96.0f,96.0f)',dw)
 if __name__=='__main__': unittest.main(verbosity=2)
 

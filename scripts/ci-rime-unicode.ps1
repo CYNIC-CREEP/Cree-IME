@@ -2,16 +2,16 @@ param([switch]$VerifyBuilt)
 $ErrorActionPreference='Stop'
 if($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows'){throw 'Disposable hosted runner only'}
 $root=Split-Path -Parent $PSScriptRoot
-$weasel=Join-Path $root 'weasel'
+$cree=Join-Path $root 'cree'
 $diag=Join-Path $root 'ci-diagnostics'
 New-Item -ItemType Directory -Force $diag|Out-Null
 $vswhere=Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
 $vs=& $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
 if(!$vs){throw 'MSVC not found'}
-$manifest=Join-Path $weasel 'resource/cree-utf8.manifest'
+$manifest=Join-Path $cree 'resource/cree-utf8.manifest'
 if($VerifyBuilt){
-  foreach($item in @('output/WeaselServer.exe','output/WeaselDeployer.exe','output/Win32/WeaselServer.exe','output/Win32/WeaselDeployer.exe')){
-    $exe=Join-Path $weasel $item
+  foreach($item in @('output/CreeServer.exe','output/CreeDeployer.exe','output/Win32/CreeServer.exe','output/Win32/CreeDeployer.exe')){
+    $exe=Join-Path $cree $item
     $out=Join-Path $diag (($item -replace '/','-')+'.manifest')
     $batch=Join-Path $env:RUNNER_TEMP 'cree-manifest-check.cmd'
     @"
@@ -41,7 +41,7 @@ foreach($arch in @('x64','x86')){
   @"
 @echo off
 call "$vs\VC\Auxiliary\Build\$vc" || exit /b 1
-cl /nologo /EHsc /MT /std:c++17 /utf-8 /I"$weasel\include" /Fo"$build\probe.obj" /Fe"$exe" "$root\tests\rime_unicode_probe.cpp" /link /LIBPATH:"$weasel\$lib" rime.lib /MANIFEST:EMBED /MANIFESTINPUT:"$manifest" || exit /b 1
+cl /nologo /EHsc /MT /std:c++17 /utf-8 /I"$cree\include" /Fo"$build\probe.obj" /Fe"$exe" "$root\tests\rime_unicode_probe.cpp" /link /LIBPATH:"$cree\$lib" rime.lib /MANIFEST:EMBED /MANIFESTINPUT:"$manifest" || exit /b 1
 "@ | Set-Content -LiteralPath $batch -Encoding ascii
   & cmd.exe /d /c $batch
   if($LASTEXITCODE -ne 0){throw "Probe compile failed: $arch"}
@@ -49,8 +49,8 @@ cl /nologo /EHsc /MT /std:c++17 /utf-8 /I"$weasel\include" /Fo"$build\probe.obj"
   if(Test-Path -LiteralPath $fixture){throw 'Unexpected existing fixture'}
   New-Item -ItemType Directory -Path $fixture|Out-Null
   Copy-Item -LiteralPath $exe -Destination $fixture
-  Copy-Item -LiteralPath (Join-Path $weasel "$bin/rime.dll") -Destination $fixture
-  Copy-Item -LiteralPath (Join-Path $weasel 'output/cree-data') -Destination (Join-Path $fixture 'data') -Recurse
+  Copy-Item -LiteralPath (Join-Path $cree "$bin/rime.dll") -Destination $fixture
+  Copy-Item -LiteralPath (Join-Path $cree 'output/cree-data') -Destination (Join-Path $fixture 'data') -Recurse
   try{
     & (Join-Path $fixture 'probe.exe') $fixture
     if($LASTEXITCODE -ne 0){throw "Real Unicode deployment failed: $arch ($LASTEXITCODE)"}

@@ -25,13 +25,13 @@ fn config(root:&Path,user:&Path,name:&str)->Result<Value,String>{
 #[tauri::command]
 pub fn read_status()->Result<Status,String>{
     let (root,user)=platform::paths()?;
-    let w=config(&root,&user,"weasel.yaml")?;
+    let w=config(&root,&user,"cree.yaml")?;
     let d=config(&root,&user,"default.yaml")?;
-    let horizontal=patch_value(&user.join("weasel.custom.yaml"),"style/horizontal")?.and_then(|x|x.as_bool()).or_else(||w["style"]["horizontal"].as_bool()).unwrap_or(true);
+    let horizontal=patch_value(&user.join("cree.custom.yaml"),"style/horizontal")?.and_then(|x|x.as_bool()).or_else(||w["style"]["horizontal"].as_bool()).unwrap_or(true);
     let page_size=patch_value(&user.join("default.custom.yaml"),"menu/page_size")?.and_then(|x|x.as_u64()).or_else(||d["menu"]["page_size"].as_u64()).unwrap_or(6).clamp(1,9) as u32;
     let mut rules=BTreeMap::new();
     if let Some(m)=w["app_options"].as_mapping(){for(k,v)in m{if let(Some(name),Some(b))=(k.as_str(),v["ascii_mode"].as_bool()){rules.insert(name.to_owned(),b);}}}
-    let custom=user.join("weasel.custom.yaml");
+    let custom=user.join("cree.custom.yaml");
     if custom.exists(){
       let doc=yaml(&custom)?;
       if let Some(p)=doc.get("patch").and_then(Value::as_mapping){
@@ -44,7 +44,7 @@ pub fn read_status()->Result<Status,String>{
         }
       }
     }
-    let p=user.join("weasel.custom.yaml");
+    let p=user.join("cree.custom.yaml");
     let font_point=patch_value(&p,"style/font_point")?.and_then(|v|v.as_u64()).or_else(||w["style"]["font_point"].as_u64()).unwrap_or(13).clamp(8,36) as u32;
     let corner_radius=patch_value(&p,"style/layout/corner_radius")?.and_then(|v|v.as_u64()).or_else(||w["style"]["layout"]["corner_radius"].as_u64()).unwrap_or(14).clamp(0,30) as u32;
     let font_face=patch_value(&p,"style/font_face")?.and_then(|v|v.as_str().map(str::to_owned)).or_else(||w["style"]["font_face"].as_str().map(str::to_owned)).unwrap_or_else(||"Microsoft YaHei UI".into());
@@ -111,13 +111,7 @@ fn safe_patch_many(user:&Path,file:&str,updates:Vec<(String,Value)>)->Result<(),
     for (key,value) in updates{let key=Value::String(key);if pm.get(&key)!=Some(&value){pm.insert(key,value);changed=true;}}
     if !changed{return Ok(())}
     let contents=serde_yaml::to_string(&doc).map_err(err)?;
-    // Save original bytes in a uniquely named backup before atomic replacement.
-    if path.exists(){
-        let mut backup=tempfile::Builder::new().prefix(&format!("{file}.")).suffix(".bak").tempfile_in(user).map_err(err)?;
-        backup.write_all(&fs::read(&path).map_err(err)?).map_err(err)?;
-        backup.as_file().sync_all().map_err(err)?;
-        backup.keep().map_err(err)?;
-    }
+    if path.exists(){crate::profile::preserve(user,&path)?;}
     let mut tmp=tempfile::NamedTempFile::new_in(user).map_err(err)?;
     tmp.write_all(contents.as_bytes()).map_err(err)?;
     if let Ok(old)=fs::metadata(&path).and_then(|m|m.modified()){
@@ -132,7 +126,7 @@ fn safe_patch_many(user:&Path,file:&str,updates:Vec<(String,Value)>)->Result<(),
     Ok(())
 }
 #[tauri::command]
-pub fn set_horizontal(value:bool)->Result<(),String>{let(_,u)=platform::paths()?;safe_patch(&u,"weasel.custom.yaml","style/horizontal",Value::Bool(value))}
+pub fn set_horizontal(value:bool)->Result<(),String>{let(_,u)=platform::paths()?;safe_patch(&u,"cree.custom.yaml","style/horizontal",Value::Bool(value))}
 #[tauri::command]
 pub fn set_page_size(value:u32)->Result<(),String>{if !(1..=9).contains(&value){return Err("候选数量必须为 1–9".into())}let(_,u)=platform::paths()?;safe_patch(&u,"default.custom.yaml","menu/page_size",serde_yaml::to_value(value).map_err(err)?)}
 #[tauri::command]
@@ -146,7 +140,7 @@ pub fn set_candidate_style(key:String,value:Value)->Result<(),String>{
         "candidate_spacing"|"margin_x"|"margin_y" if value.as_u64().is_some_and(|v|v<=40)=>match key.as_str(){"candidate_spacing"=>"style/layout/candidate_spacing","margin_x"=>"style/layout/margin_x",_=>"style/layout/margin_y"},
         _=>return Err("不支持的候选栏设置".into())
     };
-    let (_,u)=platform::paths()?;safe_patch(&u,"weasel.custom.yaml",path,value)
+    let (_,u)=platform::paths()?;safe_patch(&u,"cree.custom.yaml",path,value)
 }
 fn valid_shift(v:&str)->bool{matches!(v,"toggle"|"temporary"|"commit_code"|"commit_text"|"clear"|"noop")}
 fn native_shift(v:&str)->&str{if matches!(v,"toggle"|"temporary"){"noop"}else{v}}
@@ -160,13 +154,13 @@ pub fn set_input_option(key:String,value:Value)->Result<(),String>{
             (format!("ascii_composer/switch_key/{key}"),Value::String(native_shift(v).into()))]);
     }
     let (file,path): (&str,&str)=match key.as_str(){
-        "global_ascii" if value.as_bool().is_some()=>("weasel.custom.yaml","global_ascii"),
-        "remember_app_language" if value.as_bool().is_some()=>("weasel.custom.yaml","cree_remember_app_language"),
-        "english_completion" if value.as_bool().is_some()=>("weasel.custom.yaml","cree_english_completion"),
+        "global_ascii" if value.as_bool().is_some()=>("cree.custom.yaml","global_ascii"),
+        "remember_app_language" if value.as_bool().is_some()=>("cree.custom.yaml","cree_remember_app_language"),
+        "english_completion" if value.as_bool().is_some()=>("cree.custom.yaml","cree_english_completion"),
         "cree_emoji" if value.as_bool().is_some()=>("wanxiang.custom.yaml","cree_extras/emoji"),
         "cree_kaomoji" if value.as_bool().is_some()=>("wanxiang.custom.yaml","cree_extras/kaomoji"),
         "cree_extra_count" if matches!(value.as_u64(),Some(1)|Some(2))=>("wanxiang.custom.yaml","cree_extras/count"),
-        "typora_inline" if value.as_bool().is_some()=>("weasel.custom.yaml","app_options/typora.exe/inline_preedit"),
+        "typora_inline" if value.as_bool().is_some()=>("cree.custom.yaml","app_options/typora.exe/inline_preedit"),
         _=>return Err("不支持的输入设置".into())
     };
     let(_,u)=platform::paths()?;safe_patch(&u,file,path,value)
@@ -187,7 +181,7 @@ fn deploy_fingerprint(root:&Path,user:&Path)->Result<String,String>{
             let path=e.path();
             let meta=fs::symlink_metadata(&path).map_err(err)?;
             if user_side {
-                if name.ends_with(".bak")||name.ends_with(".userdb")||name.ends_with(".userdb.txt")||name.ends_with(".part")||name.ends_with(".lock")||name.starts_with(".tmp")||name=="cree-deploy-fingerprint-v011"||name=="cree-applied-weasel-v024"||name.starts_with("cree-learning-backup-")||name=="user.yaml"||name=="installation.yaml"||name=="trash"||name=="sync"||rel=="weasel.custom.yaml"||rel=="build/weasel.yaml" {continue}
+                if name.ends_with(".bak")||name.ends_with(".userdb")||name.ends_with(".userdb.txt")||name.ends_with(".part")||name.ends_with(".lock")||name.starts_with(".tmp")||name=="cree-deploy-fingerprint-v011"||name=="cree-applied-v037"||name.starts_with("cree-learning-backup-")||name=="user.yaml"||name=="installation.yaml"||name=="trash"||name=="sync"||rel=="cree.custom.yaml"||rel=="build/cree.yaml" {continue}
             }
             // The fast path cannot safely follow user-supplied links.
             if meta.file_type().is_symlink(){return Err("含链接，使用完整部署".into())}
@@ -223,12 +217,12 @@ pub fn deployment_progress()->String{
 }
 struct DeployPhase;
 impl Drop for DeployPhase{fn drop(&mut self){phase(0)}}
-fn weasel_apply_digest(user:&Path)->Result<String,String>{
+fn cree_apply_digest(user:&Path)->Result<String,String>{
     use sha2::{Digest,Sha256};
     let mut hash=Sha256::new();
-    for name in ["weasel.custom.yaml","build/weasel.yaml"]{
+    for name in ["cree.custom.yaml","build/cree.yaml"]{
         let file=user.join(name);
-        if name=="weasel.custom.yaml" && !file.exists(){hash.update(b"absent");continue}
+        if name=="cree.custom.yaml" && !file.exists(){hash.update(b"absent");continue}
         check_regular(&file,false)?;
         let meta=fs::metadata(&file).map_err(err)?;
         if meta.len()>8*1024*1024{return Err("外观配置超过限制".into())}
@@ -249,8 +243,8 @@ fn run_deploy(full:bool)->Result<String,String>{
     let cache=user.join("cree-deploy-fingerprint-v011");
     let before=if full{None}else{deploy_fingerprint(&root,&user).ok()};
     let fast=!full && before.is_some() && check_regular(&cache,false).is_ok() && fs::read_to_string(&cache).ok().as_ref()==before.as_ref();
-    let applied=user.join("cree-applied-weasel-v024");
-    let same=weasel_apply_digest(&user).ok();
+    let applied=user.join("cree-applied-v037");
+    let same=cree_apply_digest(&user).ok();
     if fast && same.is_some() && check_regular(&applied,false).is_ok() &&
         fs::read_to_string(&applied).ok().as_ref()==same.as_ref() && verify_deployed(&user).is_ok(){
         return Ok("配置未变化，无需部署".into())
@@ -259,12 +253,12 @@ fn run_deploy(full:bool)->Result<String,String>{
     let _=fs::remove_file(&cache);
     let _=fs::remove_file(&applied);
     let run=|arg:&str|->Result<(),String>{
-        phase(if arg=="/deploy-weasel"{2}else{3});
+        phase(if arg=="/deploy-cree"{2}else{3});
         let status=Command::new(deployer(root.clone())).arg(arg).status().map_err(err)?;
         if !status.success(){return Err(format!("部署失败：{status}"))}
         phase(4);verify_deployed(&user)
     };
-    let used_fast=if fast && run("/deploy-weasel").is_ok(){true}else{run("/deploy")?;false};
+    let used_fast=if fast && run("/deploy-cree").is_ok(){true}else{run("/deploy")?;false};
     if std::env::var("GITHUB_ACTIONS").ok().as_deref()==Some("true"){
         if let Some(dir)=std::env::var_os("RUNNER_TEMP"){
             use std::io::Write as _;
@@ -278,7 +272,7 @@ fn run_deploy(full:bool)->Result<String,String>{
         // stayed unchanged. Never overwrite arbitrary existing links.
         if !used_fast||before.as_ref()==Some(&after){
             write_cache(&user,&cache,&after);
-            if let Ok(digest)=weasel_apply_digest(&user){write_cache(&user,&applied,&digest);}
+            if let Ok(digest)=cree_apply_digest(&user){write_cache(&user,&applied,&digest);}
         }
     }
     Ok(format!("{} · {:.1} 秒",if used_fast{"配置已更新"}else{"完整部署完成"},timer.elapsed().as_secs_f64()))
@@ -311,14 +305,14 @@ fn app_name(name:&str)->Result<String,String>{
 pub fn set_app_rule(name:String,english:bool)->Result<(),String>{
     let name=app_name(&name)?;
     let (_,u)=platform::paths()?;
-    safe_patch(&u,"weasel.custom.yaml",&format!("app_options/{name}/ascii_mode"),Value::Bool(english))
+    safe_patch(&u,"cree.custom.yaml",&format!("app_options/{name}/ascii_mode"),Value::Bool(english))
 }
 #[tauri::command]
 pub fn remove_app_rule(name:String)->Result<(),String>{
     let name=app_name(&name)?;
     let (_,u)=platform::paths()?;
     // Rime null patch disables only ascii_mode; retain unrelated app options.
-    safe_patch(&u,"weasel.custom.yaml",&format!("app_options/{name}/ascii_mode"),Value::Null)
+    safe_patch(&u,"cree.custom.yaml",&format!("app_options/{name}/ascii_mode"),Value::Null)
 }
 #[derive(Serialize)]
 pub struct RunningApp {name:String,path:String}
@@ -355,7 +349,7 @@ pub async fn choose_exe()->Result<Option<String>,String>{
 // Preserve header, all untouched rows, and raw Rime escapes.
 #[derive(Serialize)]
 pub struct PhraseRow {pub code:String,pub rime_text:String,pub weight:String,pub group:Option<String>}
-fn check_regular(path:&Path, directory:bool)->Result<(),String>{
+pub(crate) fn check_regular(path:&Path, directory:bool)->Result<(),String>{
     let meta=fs::symlink_metadata(path).map_err(err)?;
     if meta.file_type().is_symlink() || (directory && !meta.is_dir()) || (!directory && !meta.is_file()){return Err("不修改链接或非普通文件".into())}
     #[cfg(windows)] {use std::os::windows::fs::MetadataExt;if meta.file_attributes()&0x400!=0{return Err("不修改重解析点".into())}}
@@ -415,8 +409,7 @@ fn write_phrase_change(old_code:&str,old_text:&str,code:&str,value:&str,weight:u
     let source=phrase_source(&r,&u)?;
     let output=edit_dictionary(&source,old_code,old_text,code,value,weight,group,remove)?;
     let path=u.join("custom_phrase.dict.yaml");
-    let mut backup=tempfile::Builder::new().prefix("custom_phrase.dict.").suffix(".bak").tempfile_in(&u).map_err(err)?;
-    backup.write_all(source.as_bytes()).map_err(err)?;backup.as_file().sync_all().map_err(err)?;backup.keep().map_err(err)?;
+    if path.exists(){crate::profile::preserve(&u,&path)?;}
     let mut tmp=tempfile::NamedTempFile::new_in(&u).map_err(err)?;
     tmp.write_all(output.as_bytes()).map_err(err)?;tmp.as_file().sync_all().map_err(err)?;tmp.persist(&path).map_err(err)?;
     Ok(())
@@ -457,7 +450,7 @@ pub async fn maintenance(action:String)->Result<(),String>{
 }
 
 fn verify_deployed(user:&Path)->Result<(),String>{
-    for name in ["weasel","default","wanxiang","wanxiang_english"]{
+    for name in ["cree","default","wanxiang","wanxiang_english"]{
         let custom=user.join(format!("{name}.custom.yaml"));
         if !custom.exists(){continue}
         let doc=yaml(&custom)?;
@@ -466,7 +459,7 @@ fn verify_deployed(user:&Path)->Result<(),String>{
         for (k,v) in patch{
             let Some(key)=k.as_str() else {continue};
             let tracked=match name{
-                "weasel"=>matches!(key,"style/color_scheme"|"style/color_scheme_dark"|"style/horizontal"|"style/font_point"|"style/font_face"|"style/layout/corner_radius"|"style/label_font_face"|"style/comment_font_face"|"style/label_font_point"|"style/comment_font_point"|"style/layout/round_corner"|"style/layout/candidate_spacing"|"style/layout/margin_x"|"style/layout/margin_y"|"style/layout/shadow_radius"|"global_ascii"|"cree_remember_app_language"|"cree_english_completion"|"app_options/typora.exe/inline_preedit") || (key.starts_with("app_options/")&&(key.ends_with("/ascii_mode")||key.ends_with("/inline_preedit")||key.ends_with("/cree_english_completion")||key.ends_with("/cree_theme"))),
+                "cree"=>matches!(key,"style/color_scheme"|"style/color_scheme_dark"|"style/horizontal"|"style/font_point"|"style/font_face"|"style/layout/corner_radius"|"style/label_font_face"|"style/comment_font_face"|"style/label_font_point"|"style/comment_font_point"|"style/layout/round_corner"|"style/layout/candidate_spacing"|"style/layout/margin_x"|"style/layout/margin_y"|"style/layout/shadow_radius"|"global_ascii"|"cree_remember_app_language"|"cree_english_completion"|"app_options/typora.exe/inline_preedit") || (key.starts_with("app_options/")&&(key.ends_with("/ascii_mode")||key.ends_with("/inline_preedit")||key.ends_with("/cree_english_completion")||key.ends_with("/cree_theme"))),
                 "wanxiang"=>matches!(key,"translator/enable_user_dict"|"translator/contextual_suggestions"|"cree_rank/chinese"|"cree_extras/emoji"|"cree_extras/kaomoji"|"cree_extras/count"),
                 "wanxiang_english"=>matches!(key,"cree_rank/high_frequency"|"cree_rank/common_only"),
                 _=>matches!(key,"switcher/hotkeys"|"menu/page_size"|"ascii_composer/switch_key/Shift_L"|"ascii_composer/switch_key/Shift_R"|"cree_shift/Shift_L"|"cree_shift/Shift_R")
@@ -574,9 +567,9 @@ pub fn app_preedit(name:String)->Result<String,String>{
  let name=app_name(&name)?;let(r,u)=platform::paths()?;let key=format!("app_options/{name}/inline_preedit");
  // An explicit null removes the per-app setting in the Rime patch, hence
  // follows global mode. Only an absent override inherits the bundled rule.
- let value=match patch_value(&u.join("weasel.custom.yaml"),&key)?{
+ let value=match patch_value(&u.join("cree.custom.yaml"),&key)?{
     Some(v)=>v.as_bool(),
-    None=>yaml(&r.join("data/weasel.yaml")).ok().and_then(|w|w["app_options"][name.as_str()]["inline_preedit"].as_bool())
+    None=>yaml(&r.join("data/cree.yaml")).ok().and_then(|w|w["app_options"][name.as_str()]["inline_preedit"].as_bool())
  };
  Ok(match value{Some(true)=>"inline",Some(false)=>"external",None=>"default"}.into())
 }
@@ -584,20 +577,20 @@ pub fn app_preedit(name:String)->Result<String,String>{
 pub fn set_app_preedit(name:String,mode:String)->Result<(),String>{
  let name=app_name(&name)?;let(_,u)=platform::paths()?;
  let value=match mode.as_str(){"inline"=>Value::Bool(true),"external"=>Value::Bool(false),"default"=>Value::Null,_=>return Err("未知预编辑模式".into())};
- safe_patch(&u,"weasel.custom.yaml",&format!("app_options/{name}/inline_preedit"),value)
+ safe_patch(&u,"cree.custom.yaml",&format!("app_options/{name}/inline_preedit"),value)
 }
 
 #[tauri::command]
 pub fn app_english_completion(name:String)->Result<String,String>{
  let name=app_name(&name)?;let(_,u)=platform::paths()?;
- let v=patch_value(&u.join("weasel.custom.yaml"),&format!("app_options/{name}/cree_english_completion"))?.and_then(|v|v.as_bool());
+ let v=patch_value(&u.join("cree.custom.yaml"),&format!("app_options/{name}/cree_english_completion"))?.and_then(|v|v.as_bool());
  Ok(match v{Some(true)=>"on",Some(false)=>"off",None=>"default"}.into())
 }
 #[tauri::command]
 pub fn set_app_english_completion(name:String,mode:String)->Result<(),String>{
  let name=app_name(&name)?;let(_,u)=platform::paths()?;
  let value=match mode.as_str(){"on"=>Value::Bool(true),"off"=>Value::Bool(false),"default"=>Value::Null,_=>return Err("未知英文补全模式".into())};
- safe_patch(&u,"weasel.custom.yaml",&format!("app_options/{name}/cree_english_completion"),value)
+ safe_patch(&u,"cree.custom.yaml",&format!("app_options/{name}/cree_english_completion"),value)
 }
 
 // Installer-only additive migration: preserve local modifications and deletions.
@@ -626,8 +619,7 @@ fn replace_with_backup(user:&Path,path:&Path,contents:&[u8])->Result<(),String>{
    check_regular(path,false)?;
    let original=fs::read(path).map_err(err)?;
    if original==contents{return Ok(())}
-   let mut backup=tempfile::Builder::new().prefix("cree-migration-").suffix(".bak").tempfile_in(user).map_err(err)?;
-   backup.write_all(&original).map_err(err)?;backup.as_file().sync_all().map_err(err)?;backup.keep().map_err(err)?;
+   crate::profile::preserve(user,path)?;
  }
  let mut tmp=tempfile::NamedTempFile::new_in(user).map_err(err)?;
  tmp.write_all(contents).map_err(err)?;tmp.as_file().sync_all().map_err(err)?;
@@ -642,7 +634,8 @@ pub fn migrate_templates(old_path:Option<&Path>)->Result<(),String>{
  let new=fs::read_to_string(shared).map_err(err)?;
  let old=if let Some(p)=old_path{check_regular(p,false)?;fs::read_to_string(p).map_err(err)?}else{new.clone()};
  if old.len()>4*1024*1024||new.len()>4*1024*1024||!old.lines().any(|l|l.trim()=="...")||!new.lines().any(|l|l.trim()=="..."){return Err("内置模板迁移源无效".into())}
- let hist=user.join("cree-template-history.json");
+ crate::profile::migrate(&user)?;
+ let hist=user.join("cree-template-index.json");
  let mut history:std::collections::BTreeSet<String>=if hist.exists(){check_regular(&hist,false)?;if fs::metadata(&hist).map_err(err)?.len()>1024*1024{return Err("模板历史过大".into())}serde_json::from_slice(&fs::read(&hist).map_err(err)?).map_err(err)?}else{Default::default()};
  let path=user.join("custom_phrase.dict.yaml");
  if path.exists(){
@@ -688,14 +681,14 @@ fn palette(t:&CandidateTheme)->Value{
 }
 #[tauri::command]
 pub fn candidate_theme()->Result<CandidateTheme,String>{
- let(_,u)=platform::paths()?;let p=u.join("weasel.custom.yaml");
+ let(_,u)=platform::paths()?;let p=u.join("cree.custom.yaml");
  let t=match patch_value(&p,"cree_theme_preferences")?{Some(v)=>serde_yaml::from_value(v).map_err(err)?,None=>CandidateTheme::default()};valid_theme(&t)?;Ok(t)
 }
 #[tauri::command]
 pub fn set_candidate_theme(theme:CandidateTheme)->Result<(),String>{
  valid_theme(&theme)?;let(_,u)=platform::paths()?;
  let (light,dark)=match theme.mode.as_str(){"light"=>("cree_light","cree_light"),"dark"=>("cree_dark","cree_dark"),"custom"=>("cree_custom","cree_custom"),_=>("cree_light","cree_dark")};
- safe_patch_many(&u,"weasel.custom.yaml",vec![("cree_theme_preferences".into(),serde_yaml::to_value(&theme).map_err(err)?),("preset_color_schemes/cree_custom".into(),palette(&theme)),("style/color_scheme".into(),Value::String(light.into())),("style/color_scheme_dark".into(),Value::String(dark.into()))])
+ safe_patch_many(&u,"cree.custom.yaml",vec![("cree_theme_preferences".into(),serde_yaml::to_value(&theme).map_err(err)?),("preset_color_schemes/cree_custom".into(),palette(&theme)),("style/color_scheme".into(),Value::String(light.into())),("style/color_scheme_dark".into(),Value::String(dark.into()))])
 }
 #[tauri::command]
 pub async fn export_candidate_theme(theme:CandidateTheme)->Result<bool,String>{
@@ -709,9 +702,9 @@ pub async fn import_candidate_theme()->Result<Option<CandidateTheme>,String>{
  #[cfg(not(windows))] {Ok(None)}
 }
 #[tauri::command]
-pub fn app_theme(name:String)->Result<String,String>{let name=app_name(&name)?;let(_,u)=platform::paths()?;Ok(patch_value(&u.join("weasel.custom.yaml"),&format!("app_options/{name}/cree_theme"))?.and_then(|v|v.as_str().map(str::to_owned)).unwrap_or("default".into()))}
+pub fn app_theme(name:String)->Result<String,String>{let name=app_name(&name)?;let(_,u)=platform::paths()?;Ok(patch_value(&u.join("cree.custom.yaml"),&format!("app_options/{name}/cree_theme"))?.and_then(|v|v.as_str().map(str::to_owned)).unwrap_or("default".into()))}
 #[tauri::command]
-pub fn set_app_theme(name:String,mode:String)->Result<(),String>{let name=app_name(&name)?;let(_,u)=platform::paths()?;if !["default","cree_light","cree_dark","cree_custom"].contains(&mode.as_str()){return Err("应用主题无效".into())}safe_patch(&u,"weasel.custom.yaml",&format!("app_options/{name}/cree_theme"),if mode=="default"{Value::Null}else{Value::String(mode)})}
+pub fn set_app_theme(name:String,mode:String)->Result<(),String>{let name=app_name(&name)?;let(_,u)=platform::paths()?;if !["default","cree_light","cree_dark","cree_custom"].contains(&mode.as_str()){return Err("应用主题无效".into())}safe_patch(&u,"cree.custom.yaml",&format!("app_options/{name}/cree_theme"),if mode=="default"{Value::Null}else{Value::String(mode)})}
 #[cfg(test)] mod theme_tests{use super::*;#[test]fn validates_palette(){let mut t=CandidateTheme::default();assert!(valid_theme(&t).is_ok());t.opacity=30;assert_eq!(palette(&t)["back_color"].as_str(),Some("0x4CFFFFFF"));t.background="bad".into();assert!(valid_theme(&t).is_err());}}
 
 const PANEL_KEYS:[&str;4]=["Control+grave","Control+Shift+F9","Control+Shift+F10","Control+Shift+F11"];
@@ -775,7 +768,7 @@ pub fn ci_redeploy_model()->Result<(),String>{
     // This CI-only profile has an explicit horizontal preference from the
     // upgrade fixture. Exercise every branch, not a fast deployment on
     // unchanged input (which V0.24 deliberately skips).
-    let custom=user.join("weasel.custom.yaml");
+    let custom=user.join("cree.custom.yaml");
     let original=patch_value(&custom,"style/horizontal")?.and_then(|v|v.as_bool())
         .ok_or("模型升级测试缺少显式横排配置")?;
     let original_doc=yaml(&custom)?;
@@ -788,8 +781,8 @@ pub fn ci_redeploy_model()->Result<(),String>{
         let report=run_deploy(false)?;
         if !report.starts_with("配置已更新"){return Err(format!("模型开启时实际变更后的快速部署未命中：{report}"))}
         verify_deployed(&user)?;
-        if yaml(&user.join("build/weasel.yaml"))?["style"]["horizontal"].as_bool()!=Some(!original)
-            && yaml(&user.join("build/weasel.yaml"))?["style"]["horizontal"].as_str()!=Some(if !original{"true"}else{"false"}){
+        if yaml(&user.join("build/cree.yaml"))?["style"]["horizontal"].as_bool()!=Some(!original)
+            && yaml(&user.join("build/cree.yaml"))?["style"]["horizontal"].as_str()!=Some(if !original{"true"}else{"false"}){
             return Err("模型开启时实际横排配置未更新".into())
         }
         let report=run_deploy(false)?;
@@ -1106,7 +1099,7 @@ pub fn health_report()->Result<String,String>{
     let(root,user)=platform::paths()?;
     let mut lines=vec![format!("Cree IME {} diagnostic",env!("CARGO_PKG_VERSION"))];
     lines.push(format!("compiled_config_verified={}",verify_deployed(&user).is_ok()));
-    for name in ["build/weasel.yaml","build/default.yaml","build/wanxiang.schema.yaml","build/wanxiang_english.schema.yaml"]{
+    for name in ["build/cree.yaml","build/default.yaml","build/wanxiang.schema.yaml","build/wanxiang_english.schema.yaml"]{
         lines.push(format!("{}={}",name,check_regular(&user.join(name),false).is_ok()));
     }
     let manifest:serde_json::Value=serde_json::from_str(&fs::read_to_string(root.join("data/cree-manifest.json")).map_err(err)?).map_err(err)?;

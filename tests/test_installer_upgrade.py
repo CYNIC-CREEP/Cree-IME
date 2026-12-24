@@ -2,7 +2,7 @@
 from pathlib import Path
 import re
 import unittest
-N=(Path(__file__).resolve().parents[1]/"weasel/output/install-cree.nsi").read_text(encoding="utf-8-sig")
+N=(Path(__file__).resolve().parents[1]/"cree/output/install-cree.nsi").read_text(encoding="utf-8-sig")
 class Installer(unittest.TestCase):
  def test_payload_before_swap(self):
     s=N.split("install_new:\n",1)[1].split("program_ready:\n",1)[0]
@@ -69,6 +69,7 @@ class Installer(unittest.TestCase):
     self.assertIn('!define MUI_BGCOLOR "FFFFFF"',N)
     self.assertIn('StrCmp $R0 "V0.33" upgrade_check',N)
     self.assertIn('StrCmp $R0 "V0.34" upgrade_check',N)
+    self.assertIn('StrCmp $R0 "V0.36" upgrade_check',N)
     self.assertIn('StrCmp $R0 "V0.35" upgrade_check',N)
     self.assertIn('StrCmp $R0 "V0.32" upgrade_check',N)
     self.assertIn('StrCmp $R0 "V0.31" upgrade_check',N)
@@ -88,6 +89,7 @@ class Installer(unittest.TestCase):
     self.assertIn('StrCmp $R0 "V0.17" upgrade_check',N)
     self.assertIn('StrCmp $UpgradeFrom "V0.33" inplace_eligible',N)
     self.assertIn('StrCmp $UpgradeFrom "V0.34" inplace_eligible',N)
+    self.assertIn('StrCmp $UpgradeFrom "V0.36" inplace_eligible',N)
     self.assertIn('StrCmp $UpgradeFrom "V0.35" inplace_eligible',N)
     self.assertIn('StrCmp $UpgradeFrom "V0.32" inplace_eligible',N)
     self.assertIn('StrCmp $UpgradeFrom "V0.31" inplace_eligible',N)

@@ -1,0 +1,5 @@
+EXPORTS
+	DllGetClassObject = creeARM64.dll.DllGetClassObject
+	DllCanUnloadNow = creeARM64.dll.DllCanUnloadNow
+	DllRegisterServer = creeARM64.dll.DllRegisterServer
+	DllUnregisterServer = creeARM64.dll.DllUnregisterServer

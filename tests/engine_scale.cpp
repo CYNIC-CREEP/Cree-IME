@@ -25,14 +25,14 @@ int wmain(int argc,wchar_t** argv){
   traits.prebuilt_data_dir=traits.shared_data_dir;
   traits.distribution_name="Cree performance probe";
   traits.distribution_code_name="cree-performance";
-  traits.distribution_version="0.0.36";
+  traits.distribution_version="0.0.37";
   traits.app_name="rime.cree-compare";
   traits.log_dir=logs.c_str();
   auto* api=rime_get_api();
   api->setup(&traits);
   if(std::wstring(argv[2])==L"--deploy"){
     api->deployer_initialize(nullptr);
-    require(api->deploy() && api->deploy_config_file("weasel.yaml","config_version"),"deploy");
+    require(api->deploy() && api->deploy_config_file("cree.yaml","config_version"),"deploy");
     return 0;
   }
   api->initialize(nullptr);

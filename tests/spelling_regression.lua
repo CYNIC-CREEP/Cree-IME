@@ -1,5 +1,5 @@
 -- Run after stage_data.py, using the real, generated spelling index.
-package.path="weasel/output/cree-data/lua/?.lua;"..package.path
+package.path="cree/output/cree-data/lua/?.lua;"..package.path
 package.loaded["wanxiang/wanxiang"]={get_input_method_type=function()return "pinyin" end}
 local f=dofile("presets/lua/spelling.lua")
 local dictionary=require("cree.spell_index").words
