@@ -1175,7 +1175,17 @@ native_audit_done:
   StrCpy $PathMode "Retire"
   Call ValidateProgramPath
   Pop $INSTDIR
-  StrCmp $ChildResult "0" 0 keep_previous
+  StrCmp $ChildResult "0" retired
+  StrCpy $InstallStage "previous-program-guard"
+  ClearErrors
+  FileOpen $R1 "$PLUGINSDIR\cree-path-report.txt" r
+  IfErrors guard_reported
+  FileRead $R1 $ChildResult
+  FileClose $R1
+guard_reported:
+  Call RecordInstallStage
+  Goto keep_previous
+retired:
   StrCpy $InstallStage "previous-program-retired"
   Call RecordInstallStage
   Goto done

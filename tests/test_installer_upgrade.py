@@ -18,6 +18,15 @@ class Installer(unittest.TestCase):
     self.assertGreaterEqual(len(files),15)
     for line in files:
       self.assertIn(line+"\n  IfErrors failed",s)
+ def test_retirement_scope_and_baseline(self):
+    guard=(Path(__file__).resolve().parents[1]/'scripts/validate-install-path.ps1').read_text(encoding='utf-8-sig')
+    retire=guard.split("if($Mode -eq 'Retire'){",1)[1].split("if($Mode -ne 'Clean')",1)[0]
+    self.assertIn(r'CreateDirectory "$INSTDIR\cree-upgrade-baseline"',N)
+    self.assertIn(r"$baseline='cree-upgrade-baseline\custom_phrase.dict.yaml'",retire)
+    self.assertIn(r"$expected[$baseline]=$expected['data\custom_phrase.dict.yaml']",retire)
+    self.assertLess(retire.index("Get-ReleaseHash $file"),retire.index("[IO.File]::Delete"))
+    self.assertNotIn("-Recurse",retire)
+    self.assertLess(N.index('StrCpy $InstallStage "service-ready"'),N.index('StrCpy $PathMode "Retire"'))
  def test_user_data_and_rollback(self):
     self.assertNotIn('RMDir /r "$APPDATA',N)
     self.assertNotIn('RMDir /r "$PreviousDir"',N)

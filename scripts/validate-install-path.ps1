@@ -138,6 +138,11 @@ try {
         $m=Get-Content -LiteralPath $manifest -Raw -Encoding UTF8|ConvertFrom-Json
         if($m.product -ne 'V0.36'){throw 'Unverified previous build'}
         foreach($entry in $m.files.PSObject.Properties){$expected['data\'+$entry.Name.Replace('/','\')]=$entry.Value}
+        # Before swapping directories, NSIS copies this exact file into the
+        # old tree to allow a retry. A changed baseline must still be preserved.
+        $baseline='cree-upgrade-baseline\custom_phrase.dict.yaml'
+        $expected[$baseline]=$expected['data\custom_phrase.dict.yaml']
+        if(!$expected[$baseline]){throw 'Missing original phrase hash'}
         if($inventory.Count -ne ($expected.Count+2)){throw 'Nonstandard previous program files'}
         foreach($file in $inventory){
             $rel=$file.Substring($full.Length+1)
@@ -146,6 +151,7 @@ try {
         }
         $sha.Dispose()
         foreach($dir in $folders){
+            if($dir -eq (Join-Path $full 'cree-upgrade-baseline')){continue}
             if(!$dir.StartsWith($data+'\',[StringComparison]::OrdinalIgnoreCase) -and $dir -ne $data){throw 'Additional previous directory'}
             if(!($inventory | Where-Object {$_.StartsWith($dir+'\',[StringComparison]::OrdinalIgnoreCase)} | Select-Object -First 1)){throw 'Additional empty directory'}
         }
