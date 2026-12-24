@@ -38,7 +38,7 @@ jobs:
           if ($LASTEXITCODE) { throw 'artwork failed' }
           Copy-Item compiled/*.exe,compiled/*.ime,compiled/*.dll cree/output/
           Copy-Item compiled/cree-data cree/output/cree-data -Recurse
-          New-Item -ItemType Directory -Path smoke-input,cree/output/archives | Out-Null
+          New-Item -ItemType Directory -Force -Path smoke-input,cree/output/archives | Out-Null
           & "${env:ProgramFiles(x86)}\NSIS\Bin\makensis.exe" cree/output/install-cree.nsi
           if ($LASTEXITCODE) { throw 'NSIS failed' }
           Copy-Item cree/output/archives/Cree-IME-V0.37-Setup.exe smoke-input/
