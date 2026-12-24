@@ -74,6 +74,8 @@ jobs:
           lua5.4 tests/spelling_regression.lua
           g++ -std=c++17 -Wall -Wextra -Werror -Icree/include tests/candidate_rule_regression.cpp -o /tmp/cree-rule-test
           /tmp/cree-rule-test
+          g++ -std=c++17 -Wall -Wextra -Werror -Icree/include tests/choice_regression.cpp -o /tmp/cree-choice-test
+          /tmp/cree-choice-test
       - name: TSF key callback identity regression
         run: |
           g++ -std=c++17 -Wall -Wextra -Werror -Icree/include tests/pending_key_regression.cpp -o /tmp/cree-pending-key-test

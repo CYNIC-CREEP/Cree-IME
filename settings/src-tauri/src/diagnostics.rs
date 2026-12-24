@@ -60,8 +60,8 @@ fn last()->Result<PathBuf,String>{
     Ok(path)
 }
 #[tauri::command]
-pub fn open_report_dir()->Result<(),String>{
-    let path=last()?;
+pub fn open_report_dir(habits:Option<bool>)->Result<(),String>{
+    let path=if habits.unwrap_or(false){crate::habits::last()?}else{last()?};
     platform::open_folder(path.parent().ok_or("找不到报告目录")?)
 }
 #[cfg(windows)]
@@ -100,10 +100,11 @@ fn copy_file(hwnd:isize,file:&Path)->Result<(),String>{
     Ok(())
 }
 #[tauri::command]
-pub fn copy_report_file(window:tauri::WebviewWindow)->Result<(),String>{
+pub fn copy_report_file(window:tauri::WebviewWindow,habits:Option<bool>)->Result<(),String>{
     #[cfg(windows)]{
         let handle=window.hwnd().map_err(|_|"无法访问设置窗口")?;
-        copy_file(handle.0 as isize,&last()?)
+        let path=if habits.unwrap_or(false){crate::habits::last()?}else{last()?};
+        copy_file(handle.0 as isize,&path)
     }
     #[cfg(not(windows))]{let _=window;Err("仅支持 Windows".into())}
 }

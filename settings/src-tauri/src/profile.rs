@@ -69,6 +69,41 @@ pub(crate) fn migrate(user: &Path) -> Result<(), String> {
     Ok(())
 }
 
+// Only retire recognized build artifacts once their replacement exists.
+pub(crate) fn retire_cache(user: &Path) -> Result<(), String> {
+    check_regular(user, true)?;
+    let build = user.join("build");
+    check_regular(&build, true)?;
+    check_regular(&build.join("cree.yaml"), false)?;
+    let obsolete = build.join("weasel.yaml");
+    if exists(&obsolete)? {
+        check_regular(&obsolete, false)?;
+        if fs::metadata(&obsolete).map_err(|e| e.to_string())?.len() <= 4 * 1024 * 1024 {
+            let text = fs::read_to_string(&obsolete).map_err(|e| e.to_string())?;
+            let compiled = text.lines().any(|s| {
+                s.trim_start_matches('\u{feff}')
+                    .starts_with("__build_info:")
+            }) && text.lines().any(|s| s.trim_start().starts_with("weasel:"));
+            if compiled {
+                fs::remove_file(obsolete).map_err(|e| e.to_string())?;
+            }
+        }
+    }
+    let marker = user.join("cree-applied-weasel-v024");
+    if exists(&marker)? {
+        check_regular(&marker, false)?;
+        if fs::metadata(&marker).map_err(|e| e.to_string())?.len() == 64
+            && fs::read(&marker)
+                .map_err(|e| e.to_string())?
+                .iter()
+                .all(u8::is_ascii_hexdigit)
+        {
+            fs::remove_file(marker).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
 // Keep one immediately preceding revision per edited file, outside the deployed
 // tree. Test profiles use a private subdirectory and never touch the real profile.
 fn recovery(user: &Path) -> Result<PathBuf, String> {
@@ -143,6 +178,22 @@ mod tests {
             assert_eq!(fs::read(user.join(old)).unwrap(), b"old");
         }
         assert_eq!(fs::read(destination).unwrap(), b"mine");
+    }
+    #[test]
+    fn cache_requires_new_build_and_generated_source() {
+        let tmp = tempfile::tempdir().unwrap();
+        let user = tmp.path();
+        let build = user.join("build");
+        fs::create_dir(&build).unwrap();
+        let old = build.join("weasel.yaml");
+        fs::write(&old, "personal").unwrap();
+        assert!(retire_cache(user).is_err());
+        fs::write(build.join("cree.yaml"), "new").unwrap();
+        retire_cache(user).unwrap();
+        assert!(old.exists());
+        fs::write(&old, "__build_info:\n  timestamps:\n    weasel: 0").unwrap();
+        retire_cache(user).unwrap();
+        assert!(!old.exists());
     }
     #[test]
     fn rolling_backup_only_retains_last_revision() {

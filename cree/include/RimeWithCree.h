@@ -2,6 +2,7 @@
 #include <CreeIPC.h>
 #include <CreeUI.h>
 #include <CreeInputPolicy.h>
+#include <CreeChoice.h>
 #include <CreeCandidateRules.h>
 #include <map>
 #include <cstdint>
@@ -36,6 +37,9 @@ struct SessionStatus {
   bool stable_ascii = false;
   std::string client_app;
   unsigned client_revision=0; // absent/unknown for older clients
+  bool tsf = false;
+  bool track_choices = false;
+  CreeChoice choice;
   bool english_completion = false;
   CreeRightShiftTap left_shift, right_shift;
   CreeTemporaryLanguage temporary;

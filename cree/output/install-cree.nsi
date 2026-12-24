@@ -735,7 +735,7 @@ old_service_stopped:
   StrCmp $R3 "" upgrade_failed
   Delete "$R3"
   CreateDirectory "$R3"
-  nsExec::ExecToStack '"$SYSDIR\robocopy.exe" "$APPDATA\CreeIME" "$R3" /E /XJ /R:1 /W:1 /COPY:DAT /NFL /NDL /NJH /NJS'
+  nsExec::ExecToStack '"$SYSDIR\robocopy.exe" "$APPDATA\CreeIME" "$R3" /E /XJ /R:1 /W:1 /COPY:DAT /NFL /NDL /NJH /NJS /XD "$APPDATA\CreeIME\build"'
   Pop $R0
   Pop $R1
   StrCmp $R0 "error" upgrade_failed
@@ -1099,6 +1099,11 @@ migrate_check:
   Goto failed
   IfFileExists "$APPDATA\CreeIME\build\cree.yaml" +2
   Goto failed
+  ; These are disposable products of the old frontend. Never touch the YAML
+  ; source here. The settings migrator has already moved it without replacing.
+  StrCmp $UpgradeFrom "" skip_old_cache
+  ExecWait '"$INSTDIR\CreeIMESettings.exe" --retire-frontend-cache' $R0
+skip_old_cache:
   SetRegView 64
   WriteRegStr HKLM "${RUNKEY}" "CreeIMEServer" '"$INSTDIR\CreeIMEServer.exe" /autostart'
   SetShellVarContext all
@@ -1163,9 +1168,18 @@ native_audit_done:
   StrCmp $InPlace "1" 0 done
   Delete "$INSTDIR\cree-upgrade-baseline\custom_phrase.dict.yaml"
   RMDir "$INSTDIR\cree-upgrade-baseline"
-  ; Keep the original program tree as a recovery copy, including any unknown
-  ; manually placed files. It is never registered or launched. Remove only
-  ; known old install files after a separate verified maintenance operation.
+  ; Scope cleanup to this transaction and the verified, pristine prior release.
+  StrCmp $UpgradeFrom "V0.36" 0 keep_previous
+  Push $INSTDIR
+  StrCpy $INSTDIR $PreviousDir
+  StrCpy $PathMode "Retire"
+  Call ValidateProgramPath
+  Pop $INSTDIR
+  StrCmp $ChildResult "0" 0 keep_previous
+  StrCpy $InstallStage "previous-program-retired"
+  Call RecordInstallStage
+  Goto done
+keep_previous:
   StrCpy $InstallStage "previous-program-backup"
   StrCpy $ChildResult "$PreviousDir"
   Call RecordInstallStage

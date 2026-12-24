@@ -612,6 +612,12 @@ BOOL RimeWithCreeHandler::ProcessKeyEvent(KeyEvent keyEvent,
     handled = rime_api->process_key(session_id, keyEvent.keycode,
                                        expand_ibus_modifier(keyEvent.mask));
   }
+  // Mouse selection is returned via VK_SELECT. Keep the pending mouse rank
+  // for that response only. Modified keys, releases and text passthrough do
+  // not supply evidence of a candidate choice.
+  if (keyEvent.keycode != ibus::Select)
+    state.choice.key(keyEvent.keycode, handled && !release && !chord &&
+                     !(keyEvent.mask & ibus::SHIFT_MASK) && !was_raw_ascii && !was_english_schema);
   // vim_mode when keydown only
   if (!handled && !(keyEvent.mask & ibus::Modifier::RELEASE_MASK)) {
     bool isVimBackInCommandMode =
@@ -653,6 +659,7 @@ void RimeWithCreeHandler::CommitComposition(CreeSessionId ipc_id) {
   DLOG(INFO) << "Commit composition: ipc_id = " << ipc_id;
   if (m_disabled)
     return;
+  get_session_status(ipc_id).choice = {};
   rime_api->commit_composition(to_session_id(ipc_id));
   _UpdateUI(ipc_id);
   m_active_session = ipc_id;
@@ -666,6 +673,7 @@ void RimeWithCreeHandler::ClearComposition(CreeSessionId ipc_id) {
   if (!id) return;
   rime_api->clear_composition(id);
   auto& state=get_session_status(ipc_id);
+  state.choice = {};
   state.left_shift.reset();
     state.right_shift.reset();
   if (state.temporary.active()) {
@@ -684,7 +692,11 @@ void RimeWithCreeHandler::SelectCandidateOnCurrentPage(
              << ", index = " << index;
   if (m_disabled)
     return;
-  rime_api->select_candidate_on_current_page(to_session_id(ipc_id), index);
+  if (rime_api->select_candidate_on_current_page(to_session_id(ipc_id), index)) {
+    auto& choice = get_session_status(ipc_id).choice;
+    choice.pending = index < static_cast<size_t>(choice.count) ?
+        choice.rank(static_cast<int>(index)) : CreeChoice::None;
+  }
 }
 
 bool RimeWithCreeHandler::HighlightCandidateOnCurrentPage(
@@ -733,6 +745,8 @@ void RimeWithCreeHandler::FocusIn(DWORD client_caps, CreeSessionId ipc_id) {
 void RimeWithCreeHandler::FocusOut(DWORD param, CreeSessionId ipc_id) {
   DLOG(INFO) << "Focus out: ipc_id = " << ipc_id;
   if (m_spare_owner==ipc_id) DropSpare();
+  const auto lost=m_session_status_map.find(ipc_id);
+  if (lost!=m_session_status_map.end()) lost->second.choice = {};
   if (m_active_session != ipc_id) return;
   auto it=m_session_status_map.find(ipc_id);
   if (it!=m_session_status_map.end()) {
@@ -853,6 +867,7 @@ void RimeWithCreeHandler::_ReadClientInfo(CreeSessionId ipc_id,
     }
   }
   // ime | tsf
+  session_status.tsf = client_type=="tsf";
   rime_api->set_property(session_id, "client_type", client_type.c_str());
   // inline preedit
   bool inline_preedit =
@@ -1036,6 +1051,10 @@ void RimeWithCreeHandler::_LoadSchemaSpecificSettings(
   SessionStatus& session_status = get_session_status(ipc_id);
   session_status.style = m_ui->style();
   session_status.loaded_schema_id=schema_id;
+  session_status.choice = {};
+  Bool learning = True;
+  rime_api->config_get_bool(&config,"translator/enable_user_dict",&learning);
+  session_status.track_choices = session_status.tsf && schema_id=="wanxiang" && learning;
   session_status.__synced=false;
   UIStyle& style = session_status.style;
   // load schema color style config
@@ -1231,7 +1250,7 @@ bool RimeWithCreeHandler::ResetLearning() {
     if(!(attr&FILE_ATTRIBUTE_DIRECTORY) || (attr&FILE_ATTRIBUTE_REPARSE_POINT))return false;
     sources.push_back(path);
   }
-  if(sources.empty())return true;
+  if(sources.empty()){cree_perf::clear_choices();return true;}
   const auto backup=user/(L"cree-learning-backup-"+std::to_wstring(GetCurrentProcessId())+L"-"+std::to_wstring(GetTickCount64()));
   if(!CreateDirectoryW(backup.c_str(),nullptr))return false;
   std::vector<fs::path> moved;
@@ -1252,6 +1271,7 @@ bool RimeWithCreeHandler::ResetLearning() {
   }
   gate.release();
   try{EndMaintenance(ok?1:2);}catch(...){return false;}
+  if(ok && !m_disabled) cree_perf::clear_choices();
   return ok&&!m_disabled;
 }
 
@@ -1383,6 +1403,9 @@ bool RimeWithCreeHandler::_Respond(CreeSessionId ipc_id, EatLine eat, bool takeC
   }
 
   if (takeCommit) {
+    const auto rank=session_status.choice.finish(!committed.empty() && literalCommit.empty());
+    if (rank!=CreeChoice::None)
+      cree_perf::add(static_cast<cree_perf::Counter>(cree_perf::ChoiceFirst+rank-1));
     committed+=literalCommit;
     if (!committed.empty()) {
       actions.insert("commit");
@@ -1505,6 +1528,9 @@ bool RimeWithCreeHandler::_Respond(CreeSessionId ipc_id, EatLine eat, bool takeC
       }
     }
     if (ctx.menu.num_candidates) {
+      if (is_composing && session_status.track_choices && !session_status.status.is_ascii_mode)
+        session_status.choice.menu(ctx.menu.page_no,ctx.menu.num_candidates,
+                                   ctx.menu.highlighted_candidate_index,ctx.menu.select_keys);
       CandidateInfo cinfo;
       std::wstringstream ss;
       boost::archive::text_woarchive oa(ss);

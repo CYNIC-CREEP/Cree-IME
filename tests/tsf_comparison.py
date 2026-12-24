@@ -36,12 +36,20 @@ def checkpoint(label, pipe, sid, stale):
     with Path("comparison.jsonl").open("a", encoding="utf8") as output:
         print(json.dumps(row), file=output)
     for mode in ("--cree", "--pinyin"):
+        if not legacy:
+            before = probe.counters(server)["choices"]
         result = subprocess.run([str(Path("tsf_host.exe").resolve()), mode], capture_output=True,
                                 timeout=180, text=True, errors="replace")
         print(label, mode, result.returncode, result.stdout, flush=True)
         with Path("host.txt").open("a", encoding="utf8") as output:
             print(label, mode, result.returncode, result.stdout, file=output)
         require(result.returncode == 0, "TSF host failed")
+        if not legacy:
+            after = probe.counters(server)["choices"]
+            delta = [b-a for a, b in zip(before, after)]
+            print("Confirmed candidate positions", mode, delta, flush=True)
+            require(delta == ([40, 0, 0, 0, 0] if mode == "--cree" else [0]*5),
+                    "selection report count or cross-IME isolation")
     require(server.is_running() and pipe.request(ECHO, sid) == sid, "survivor lost")
 
 

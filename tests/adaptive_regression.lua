@@ -32,6 +32,26 @@ end
 assert(run("nihao",{{"你好"},{"拟好"}})=="拟好|你好")
 reset_marker="new"
 assert(run("nihao",{{"你好"},{"拟好"}})=="你好|拟好")
+local pair={{"你好"},{"拟好"}}
+local function choose(text)
+ run("nihao",pair)
+ ctx.get_commit_text=function()return text end
+ commit(ctx)
+end
+for _=1,3 do choose("拟好") end
+choose("你好")
+assert(run("nihao",pair)=="拟好|你好")
+assert(run("nihao",{{"你好","custom_phrase"},{"拟好"}})=="你好|拟好")
+assert(run("nihao",{{"你好","user_phrase"},{"拟好"}})=="你好|拟好")
+assert(run("nihao",{{"你好"}})=="你好")
+choose("你好");choose("你好")
+assert(run("nihao",pair)=="你好|拟好")
+for i=1,256 do
+ local code=string.char(97+i%26,97+math.floor(i/26))
+ run(code,pair)
+ commit(ctx)
+end
+assert(env.size==128 and env.recent.nihao==nil)
 env.learning=false
 assert(run("nihao",{{"你好"},{"拟好"}})=="你好|拟好")
 M.fini(env)

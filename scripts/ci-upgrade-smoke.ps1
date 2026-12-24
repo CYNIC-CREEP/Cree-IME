@@ -161,6 +161,13 @@ if($Baseline -eq 'V0.20'){
 # Expose any real installed-tree policy rejection before invoking NSIS.
 & "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'validate-install-path.ps1') -Target $dir -Mode Installed
 if($LASTEXITCODE -ne 0){throw 'Installed-directory safety validation rejected real V0.20 tree; see preceding reason'}
+# A conflicting name must not stop the existing service or overwrite either file.
+$clash=Join-Path $data 'cree.custom.yaml'
+[IO.File]::WriteAllText($clash,'# conflict fixture')
+$beforeClash=(Get-Process -Name CreeIMEServer).Id
+Run (Join-Path $root 'upgrade-new/Cree-IME-V0.37-Setup.exe') 22
+if((Get-Process -Name CreeIMEServer).Id -ne $beforeClash -or (Get-FileHash $custom).Hash -ne $customHash -or [IO.File]::ReadAllText($clash) -ne '# conflict fixture'){throw 'Conflict disturbed running installation'}
+Remove-Item -LiteralPath $clash
 Run (Join-Path $root 'upgrade-new/Cree-IME-V0.37-Setup.exe')
 if((Get-ItemProperty $key).DisplayVersion -ne 'V0.37'){throw 'Upgrade version mismatch'}
 Assert-ProtectedModel
@@ -176,6 +183,7 @@ if(!(Test-Path -LiteralPath (Join-Path $previousPath 'ci-manually-placed-file.tx
 if((Get-Content -LiteralPath (Join-Path $previousPath 'ci-manually-placed-file.txt') -Raw).Trim() -ne 'preserve extra program-directory files'){throw 'Previous program copy changed extra file'}
 if((Get-Content -LiteralPath $marker -Raw).Trim() -ne 'preserve original user data'){throw 'User data not preserved'}
 if(Test-Path -LiteralPath $custom){throw 'Legacy profile config still present'}
+if(Test-Path -LiteralPath (Join-Path $data 'build\weasel.yaml')){throw 'Obsolete generated frontend cache still present'}
 $custom=Join-Path $data 'cree.custom.yaml'
 if(!(Test-Path -LiteralPath (Join-Path $data 'build\cree.yaml'))){throw 'Cree frontend was not compiled'}
 if(!(Test-Path -LiteralPath (Join-Path $data 'cree-template-index.json'))){throw 'Missing template preservation index'}

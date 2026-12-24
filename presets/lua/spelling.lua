@@ -91,10 +91,17 @@ local function one_edit(raw)
       test(a..b,(a:sub(-1)==c or b:sub(1,1)==c) and 4.5 or 2.1)
       if i<n and c~=b:sub(1,1) then test(a..b:sub(1,1)..c..b:sub(2),4) end
     end
+    -- The packed dictionary proves which letters could occur here.
+    -- Keep the original traversal order and scores for every possible hit.
+    local insert=n<20 and index.mask(raw,i,0) or 0
+    local replace=i<=n and n<=20 and index.mask(raw,i,1) or 0
     for j=1,26 do
-      local d=letters:sub(j,j)
-      test(a..d..c..b,d==c and 2.3 or 1.5)
-      if i<=n and c~=d then test(a..d..b,neighbours[c][d] and 2.8 or -0.8) end
+      local bit=1 << (j-1)
+      if ((insert | replace) & bit)~=0 then
+        local d=letters:sub(j,j)
+        if (insert & bit)~=0 then test(a..d..c..b,d==c and 2.3 or 1.5) end
+        if (replace & bit)~=0 and c~=d then test(a..d..b,neighbours[c][d] and 2.8 or -0.8) end
+      end
     end
   end
   return best,score

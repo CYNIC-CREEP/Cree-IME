@@ -15,8 +15,10 @@ enum Counter {
   Commits, Frames, PublishFailed, DrawBegin, DrawEnd, DrawText, Targets,
   TargetLost, Shown, Hidden, OwnerMismatch, NoReply, Callback, TargetReleased,
   Software, DefaultRenderer, Position, Accepted, EngineDestroyed, EngineMissing,
-  SpareEngines, SpareSwitches
+  SpareEngines, SpareSwitches,
+  ChoiceFirst, ChoiceSecond, ChoiceThird, ChoiceRest, ChoiceLaterPage
 };
+static_assert(ChoiceFirst == 41 && ChoiceLaterPage == 45, "Local report ABI");
 enum Phase {
   Echo=1, Key, PositionIpc, Queue, Apply, Extent, InlineWrite, Refresh, Paint,
   ProcessKey, Respond, Request, LockWait, LockHold, ServerWrite, ClientWrite,
@@ -57,6 +59,9 @@ inline void peak(volatile LONG64* value,LONG64 n) noexcept {
 }
 inline void add(Counter id,LONG64 delta=1) noexcept {
   if (auto p=page()) InterlockedExchangeAdd64(p+id,delta);
+}
+inline void clear_choices() noexcept {
+  if (auto p=page()) for (int i=ChoiceFirst;i<=ChoiceLaterPage;++i) InterlockedExchange64(p+i,0);
 }
 inline void enter(Counter id) noexcept {
   if (auto p=page()) peak(p+id+1,InterlockedIncrement64(p+id));

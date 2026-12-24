@@ -1,5 +1,6 @@
 ﻿#include "stdafx.h"
 #include <KeyEvent.h>
+#include <CreeChoice.h>
 
 bool ConvertKeyEvent(UINT vkey,
                      KeyInfo kinfo,
@@ -7,6 +8,8 @@ bool ConvertKeyEvent(UINT vkey,
                      cree::KeyEvent& result) {
   const BYTE KEY_DOWN = 0x80;
   const BYTE TOGGLED = 0x01;
+  if (CreeSystemPanel(vkey, (keyState[VK_LWIN] & KEY_DOWN) != 0,
+                      (keyState[VK_RWIN] & KEY_DOWN) != 0)) return false;
   ibus::Keycode TranslateKeycode(UINT vkey, KeyInfo kinfo);
 
   // set mask

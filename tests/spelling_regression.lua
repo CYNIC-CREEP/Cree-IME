@@ -6,6 +6,12 @@ local dictionary=require("cree.spell_index").words
 local count=0
 for s,entry in pairs(dictionary) do
   assert(dictionary[s]==entry,"packed lookup mismatch "..s)
+  for i=1,#s do
+    local mask=require("cree.spell_index").mask
+    local bit=1 << (s:byte(i)-97)
+    assert(mask(s,i,1)&bit~=0,"replacement filter dropped "..s)
+    assert(mask(s:sub(1,i-1)..s:sub(i+1),i,0)&bit~=0,"insertion filter dropped "..s)
+  end
   count=count+1
   assert(not f.suggest(s),"an exact indexed word acquired a correction")
 end

@@ -8,4 +8,38 @@ import {autoStart,autoBusy,autoError,refreshAuto} from '../services/systemInput'
 import CreeSwitch from '../components/CreeSwitch.vue'
 import HelpTip from '../components/HelpTip.vue'
 onActivated(()=>{void refreshAuto()})
-</script><template><section class="page"><h1>关于</h1><div class="hero"><span class="brand-icon hero-icon">Cree</span><div><h2>Cree IME</h2><small>{{displayVersion}} Beta</small></div></div><div class="panel"><div class="setting"><span>输入引擎</span><small>librime 1.18.0</small></div><div class="setting"><span>方案</span><small>万象 Base 18.2.1</small></div><div class="setting"><span>用户目录</span><button class="icon-button" aria-label="打开用户目录" :disabled="!isNative||busy" @click="act('open_user_dir')"><FolderOpen :size="18"/></button></div></div><div class="panel maintenance"><div class="setting"><span>程序目录</span><button class="icon-button" title="程序目录" :disabled="!isNative||busy" @click="act('maintenance',{action:'program'})"><FolderOpen :size="17"/></button></div><div class="setting"><span>日志目录</span><button class="icon-button" title="日志目录" :disabled="!isNative||busy" @click="act('maintenance',{action:'logs'})"><FolderOpen :size="17"/></button></div><div class="setting"><span class="field-label">重启输入法服务<HelpTip text="输入异常时可重新启动后台服务。请先确认或取消尚未上屏的内容。"/></span><button class="icon-button" title="重启服务" :disabled="!isNative||busy" @click="act('maintenance',{action:'restart'},'已请求重启')"><RotateCw :size="17"/></button></div></div><Diagnostics/><h2 class="section-label">启动</h2><div class="panel"><div class="setting"><span class="field-label">开机自启动<HelpTip text="登录 Windows 时静默启动后台输入服务，不打开设置窗口、不改变默认输入法，也不重新部署词库。关闭后首次使用输入法仍可自动启动服务。"/></span><CreeSwitch :aria-busy="autoBusy" label="开机自启动" :model-value="autoStart??false" :disabled="!isNative||autoBusy" @update:model-value="refreshAuto($event)"/></div><div v-if="autoError" role="alert"><small>{{autoError}}</small> <button class="primary" :disabled="autoBusy" @click="refreshAuto()">重试</button></div></div></section></template>
+</script>
+<template>
+<section class="page">
+ <h1>关于</h1>
+ <div class="hero">
+  <span class="brand-icon hero-icon">Cree</span>
+  <div><h2>Cree IME {{displayVersion}} Beta</h2><small>万象 Base 18.2.1 · librime 1.18.0</small></div>
+ </div>
+ <div class="panel">
+  <div class="setting">
+   <span class="field-label">开机自启动<HelpTip text="登录 Windows 时静默启动输入服务。关闭后，首次使用时仍可启动。"/></span>
+   <CreeSwitch :aria-busy="autoBusy" label="开机自启动" :model-value="autoStart??false" :disabled="!isNative||autoBusy" @update:model-value="refreshAuto($event)"/>
+  </div>
+  <div v-if="autoError" role="alert"><small>{{autoError}}</small> <button class="primary" :disabled="autoBusy" @click="refreshAuto()">重试</button></div>
+  <div class="setting">
+   <span class="field-label">重启输入法服务<HelpTip text="输入异常时可手动重启。请先确认或取消尚未上屏的内容。"/></span>
+   <button class="icon-button" aria-label="重启服务" title="重启服务" :disabled="!isNative||busy" @click="act('maintenance',{action:'restart'},'已请求重启')"><RotateCw :size="18"/></button>
+  </div>
+ </div>
+ <Diagnostics/>
+ <div class="panel">
+  <div class="setting folders">
+   <span class="field-label"><FolderOpen :size="18"/>打开目录</span>
+   <div class="row-actions">
+    <button class="primary" aria-label="打开用户目录" :disabled="!isNative||busy" @click="act('open_user_dir')">用户</button>
+    <button class="primary" aria-label="打开程序目录" :disabled="!isNative||busy" @click="act('maintenance',{action:'program'})">程序</button>
+    <button class="primary" aria-label="打开日志目录" :disabled="!isNative||busy" @click="act('maintenance',{action:'logs'})">日志</button>
+   </div>
+  </div>
+ </div>
+</section>
+</template>
+<style scoped>
+.folders,.folders .row-actions{flex-wrap:wrap}
+</style>

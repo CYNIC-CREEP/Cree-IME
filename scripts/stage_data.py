@@ -71,6 +71,9 @@ def stage():
                 for theme in obj.get('preset_color_schemes',{}).values():
                     if theme.get('name')=='淡白/weasel': theme['name']='淡白/Cree'
             write(dest,obj)
+            if name=='cree':
+                source=dest.read_text(encoding='utf-8').replace('# Weasel settings','# Cree IME settings',1)
+                dest.write_text(source,encoding='utf-8',newline='\n')
         # The English schema is already a dependency of wanxiang; do not change the default schema list.
         english=data/'wanxiang_english.schema.yaml'
         obj=read(english)

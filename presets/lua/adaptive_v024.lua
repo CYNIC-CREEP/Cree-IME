@@ -14,6 +14,27 @@ end
 local function allowed(env,ctx)
  return env.learning and ctx:get_property("client_type")=="tsf" and not ctx:get_option("ascii_mode")
 end
+-- Keep two alternatives per code. Score real choices only. A single
+-- exceptional selection should not erase an established local preference.
+local function strength(item,tick)
+ if not item then return 0 end
+ local age=tick-item.tick
+ if age>64 then return 0 end
+ return math.max(0,item.count-math.floor(age/24))
+end
+local function prefer(old,text,tick)
+ local a,b=old and old.first,old and old.second
+ if b and b.text==text then a,b=b,a end
+ if not a or a.text~=text then
+   if strength(b,tick)>strength(a,tick) then a=b end
+   b=a
+   a={text=text,count=1,tick=tick}
+ else
+   a={text=text,count=math.min(6,strength(a,tick)+1),tick=tick}
+ end
+ if strength(b,tick)>a.count then a,b=b,a end
+ return {first=a,second=b,tick=tick}
+end
 local function full(c,n) return c.start==0 and c._end==n end
 function M.init(env)
  local ctx=env.engine.context
@@ -26,14 +47,13 @@ function M.init(env)
    if not allowed(env,c) or code~=env.present_code or not env.present or not env.present[text] or not han(text) then return end
    env.tick=env.tick+1
    local old=env.recent[code]
-   if old and old.text==text then old.count=math.min(8,old.count+1);old.tick=env.tick;return end
    if not old and env.size>=128 then
       local key,oldest=nil,math.huge
       for k,v in pairs(env.recent) do if v.tick<oldest then key,oldest=k,v.tick end end
       if key then env.recent[key]=nil;env.size=env.size-1 end
    end
    if not old then env.size=env.size+1 end
-   env.recent[code]={text=text,count=1,tick=env.tick}
+   env.recent[code]=prefer(old,text,env.tick)
  end)
 end
 function M.fini(env)
@@ -57,11 +77,15 @@ function M.func(input,env)
  local desired=mixed[raw]
  local learn=allowed(env,ctx)
  local recent=learn and env.recent[raw] or nil
- if recent and (recent.count<2 or env.tick-recent.tick>64) then recent=nil end
+ if recent then
+   local a,b=recent.first,recent.second
+   recent=strength(b,env.tick)>strength(a,env.tick) and b or a
+   if strength(recent,env.tick)<2 then recent=nil end
+ end
  if learn then env.present_code=raw;env.present={} end
  local count=0
  local function remember(c)
-   if env.present and count<48 and full(c,#raw) and han(c.text) then env.present[c.text]=true;count=count+1 end
+   if env.present and count<48 and full(c,#raw) and #c.text>=6 and #c.text<=20 then env.present[c.text]=true;count=count+1 end
  end
  if not desired and not recent then for c in input:iter() do remember(c);yield(c) end;return end
  local it,state,var=input:iter()

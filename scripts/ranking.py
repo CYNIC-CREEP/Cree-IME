@@ -181,13 +181,22 @@ def build(data,presets):
     # Split the lookup into bounded buckets. Keeping tens of thousands
     # of Lua string keys alive makes each full GC walk the entire lexicon.
     buckets=[[] for _ in range(4093)]
+    # One 26-bit mask per (two preceding, one following) letter triple.
+    # Zero is the boundary. This is a lossless negative filter for edits.
+    masks=[0]*(27**3)
     for key,(weight,word) in sorted(correction.items()):
+        spelling=[0,0]+[ord(c)-96 for c in key]+[0]
+        for i in range(2,len(spelling)-1):
+            slot=(spelling[i-2]*27+spelling[i-1])*27+spelling[i+1]
+            masks[slot] |= 1 << (spelling[i]-1)
         h=0
         for byte in key.encode('ascii'):
             h=(31*h+byte)%len(buckets)
         buckets[h].append(f'{key}:{word}:{weight}')
     assert max(map(len,buckets))<48
     with (lua/'spell_index.lua').open('w',encoding='utf-8',newline='\n') as stream:
+        mask_bytes=b''.join(m.to_bytes(4,'little') for m in masks)
+        stream.write('local masks="'+''.join(f'\\{b:03d}' for b in mask_bytes)+'"\n')
         stream.write('local buckets={\n')
         for group in buckets:
             stream.write(lua_string('\n'+'\n'.join(group)+'\n')+',\n')
@@ -210,7 +219,13 @@ local function entries()
     end
   end
 end
-return {words=setmetatable({},{__index=lookup,__pairs=entries}),syllables={
+local function mask(s,i,skip)
+  local a=i>2 and s:byte(i-2)-96 or 0
+  local b=i>1 and s:byte(i-1)-96 or 0
+  local c=i+skip<=#s and s:byte(i+skip)-96 or 0
+  return (string.unpack("<I4",masks,1+4*((a*27+b)*27+c)))
+end
+return {mask=mask,words=setmetatable({},{__index=lookup,__pairs=entries}),syllables={
 ''')
         for key in sorted(syllables):
             char=single.get(key,(0,''))[1]

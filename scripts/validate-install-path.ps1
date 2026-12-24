@@ -1,6 +1,6 @@
 # The installer extracts this guard into its private plugin directory.
 param([Parameter(Mandatory=$true)][string]$Target,
-      [Parameter(Mandatory=$true)][ValidateSet('Fresh','Installed','Clean')][string]$Mode,
+      [Parameter(Mandatory=$true)][ValidateSet('Fresh','Installed','Clean','Retire')][string]$Mode,
       [string]$Report)
 $ErrorActionPreference='Stop'
 # Report is only supplied by NSIS in its private plugin directory.
@@ -83,6 +83,8 @@ try {
     # Enumerate without following reparse points; validate files as well as directories.
     $pending=[Collections.Generic.Stack[string]]::new()
     $pending.Push($full)
+    $inventory=[Collections.Generic.List[string]]::new()
+    $folders=[Collections.Generic.List[string]]::new()
     $seen=0
     while($pending.Count){
         $current=$pending.Pop()
@@ -90,11 +92,70 @@ try {
             $seen++
             if($seen -gt 50000){throw 'Program tree exceeds validation limit'}
             Assert-SafeItem $item.FullName $false ([bool]$item.PSIsContainer)
-            if($item.PSIsContainer){$pending.Push($item.FullName)}
+            if($item.PSIsContainer){$pending.Push($item.FullName);$folders.Add($item.FullName)}
+            else{$inventory.Add($item.FullName)}
         }
     }
     foreach($name in @('CreeIMESetup.exe','CreeIMEServer.exe','uninstall.exe')){
         if(!(Test-Path -LiteralPath (Join-Path $full $name) -PathType Leaf)){throw "Missing program identity file: $name"}
+    }
+    if($Mode -eq 'Retire'){
+        # Only the exact prior release payload, extracted from delivery 51348957189.
+        # Never enumerate siblings. A custom build, extra file, or failed check
+        # keeps the complete previous program directory for manual recovery.
+        if([IO.Path]::GetFileName($full) -notmatch '^ns[a-z0-9]+\.tmp\.cree-previous$'){throw 'Not an upgrade staging directory'}
+        $active=[Microsoft.Win32.Registry]::GetValue('HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\CreeIME','InstallLocation','')
+        if(!$active -or [IO.Path]::GetDirectoryName($active) -ne $parent -or $active -eq $full){throw 'Unrelated staging parent'}
+        if(!(Test-Path -LiteralPath (Join-Path $active 'creex64.dll') -PathType Leaf)){throw 'Missing new program'}
+        $expected=@{
+            'CreeBrand-v005.ico'='a6b81dee7bf905fa56e4b8958ae679e9a88eae8c9f962c06bfb163f46a95d018'
+            'CreeIMEDeployer.exe'='72bf55fa25596115e3d3b900a06284faee3c9631534768fcbdfa4e1c87f6c6ac'
+            'CreeIMEServer.exe'='9dd4d8e719b6404b2ebc6c0338761f860b40d02ad47c8a55354096ac9a7278d8'
+            'CreeIMESettings.exe'='2e514c799844c037035e9e4c0b1959ac574fc2d1e1d2d9ba80065ddc7058317c'
+            'CreeIMESetup.exe'='ff3500c5e4c91ebc102b87dd90499dc86dd1454a16b4dcb902f341d13c89fb26'
+            'LICENSE-librime.txt'='44c39955377bb15d825f8142de500ed832309178ce34624c5d1a1f00761bb1ee'
+            'LICENSE.txt'='0b383d5a63da644f628d99c33976ea6487ed89aaa59f0b3257992deac1171e6b'
+            'README.txt'='b8aa88d9c7231e9e56efdc9df61088106e97438a50bbb57b4bdc87128f810f11'
+            'rime.dll'='61f5793a3dffd532b06cd9aef4db0314c4abcbf75d007e4b4da813bd910c7e62'
+            'start_service.bat'='9346d5ef6f3d8ef69995924397b63dc46ff068b357069249cbe632407d4f7736'
+            'stop_service.bat'='3643790de46ec28ed17d3683b8b7e9a82f8ab6521f43907a467e83a903e755e8'
+            'weasel.dll'='b021b8552ded1bd1fa22abadbb9a03455b8e7815b1543924ca2e6a5639fd8432'
+            'weasel.ime'='86e8014a8965b092ea75ff83708a34c0cb7f89ce453624290fd01eb9390ce90d'
+            'weaselx64.dll'='74767be0a448493c155ed3cfa67b811535eae13e3fc4f4679db4206991535c7d'
+            'weaselx64.ime'='87d22b4802aa59235d5cb99c9b75acebdbe83824f8af429bfced6df73bcb7507'
+            'WinSparkle.dll'='f3c86101e041db5476c4d491ab1175bfac22a26ce41046551b283ad74df27718'
+            'data\cree-manifest.json'='4b9a7b87b28225852592adb7991219485be4f6ace366ae896ccbd0bf1385a98e'
+        }
+        $data=Join-Path $full 'data'
+        $manifest=Join-Path $data 'cree-manifest.json'
+        $sha=[Security.Cryptography.SHA256]::Create()
+        function Get-ReleaseHash([string]$path){
+            $stream=[IO.File]::OpenRead($path)
+            try{return [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-','')}
+            finally{$stream.Dispose()}
+        }
+        if((Get-ReleaseHash $manifest) -ne $expected['data\cree-manifest.json']){throw 'Changed release manifest'}
+        $m=Get-Content -LiteralPath $manifest -Raw -Encoding UTF8|ConvertFrom-Json
+        if($m.product -ne 'V0.36'){throw 'Unverified previous build'}
+        foreach($entry in $m.files.PSObject.Properties){$expected['data\'+$entry.Name.Replace('/','\')]=$entry.Value}
+        if($inventory.Count -ne ($expected.Count+2)){throw 'Nonstandard previous program files'}
+        foreach($file in $inventory){
+            $rel=$file.Substring($full.Length+1)
+            if($rel -in @('uninstall.exe','cree-install-stage.log')){continue}
+            if(!$expected.ContainsKey($rel) -or (Get-ReleaseHash $file) -ne $expected[$rel]){throw 'Unrecognized or modified file'}
+        }
+        $sha.Dispose()
+        foreach($dir in $folders){
+            if(!$dir.StartsWith($data+'\',[StringComparison]::OrdinalIgnoreCase) -and $dir -ne $data){throw 'Additional previous directory'}
+            if(!($inventory | Where-Object {$_.StartsWith($dir+'\',[StringComparison]::OrdinalIgnoreCase)} | Select-Object -First 1)){throw 'Additional empty directory'}
+        }
+        # All preconditions, including the access checks above, have passed.
+        # No recursive removal. Unexpected late arrivals remain in place.
+        foreach($file in $inventory){[IO.File]::Delete($file)}
+        foreach($dir in ($folders|Sort-Object Length -Descending)){[IO.Directory]::Delete($dir,$false)}
+        [IO.Directory]::Delete($full,$false)
+        Write-Success
+        exit 0
     }
     if($Mode -ne 'Clean'){Write-Success;exit 0}
     # Only delete manifest-owned unchanged shared assets. Unknown/modified files stay.

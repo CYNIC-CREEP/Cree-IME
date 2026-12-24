@@ -8,6 +8,7 @@ mod app_icons;
 mod system_input;
 mod window_trace;
 mod diagnostics;
+mod habits;
 mod native_audit;
 fn main() {
     #[cfg(windows)]
@@ -15,7 +16,7 @@ fn main() {
         if std::env::var("GITHUB_ACTIONS").as_deref()!=Ok("true") ||
            std::env::var("RUNNER_ENVIRONMENT").as_deref()!=Ok("github-hosted") ||
            std::env::var("RUNNER_OS").as_deref()!=Ok("Windows") {std::process::exit(2)}
-        let result=diagnostics::ci_smoke().and_then(|_|settings::ci_manage_rules());
+        let result=diagnostics::ci_smoke().and_then(|_|habits::ci_smoke()).and_then(|_|settings::ci_manage_rules());
         if let Err(e)=result {
             if let Some(dir)=std::env::var_os("RUNNER_TEMP"){
                 let _=std::fs::write(std::path::PathBuf::from(dir).join("cree-management-error.txt"),e);
@@ -61,6 +62,10 @@ fn main() {
     if std::env::args().nth(1).as_deref()==Some("--restore-system-default"){
         std::process::exit(if system_input::restore_for_uninstall().is_ok(){0}else{1});
     }
+    if std::env::args().nth(1).as_deref()==Some("--retire-frontend-cache"){
+        let result=platform::paths().and_then(|(_,user)|profile::retire_cache(&user));
+        std::process::exit(if result.is_ok(){0}else{1});
+    }
     if std::env::args().nth(1).as_deref()==Some("--merge-templates"){
         let old=std::env::args_os().nth(2).map(std::path::PathBuf::from);
         let result=settings::migrate_templates(old.as_deref());
@@ -91,7 +96,7 @@ fn main() {
         std::process::exit(if result.is_ok(){0}else{1});
     }
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![settings::read_status,settings::set_horizontal,settings::set_page_size,settings::deploy,settings::deploy_full,diagnostics::run_diagnostics,diagnostics::finish_diagnostics,diagnostics::copy_report_file,diagnostics::open_report_dir,native_audit::native_component_audit,settings::reset_learning,settings::deployment_progress,lexicon::inspect_pack,settings::open_user_dir,settings::copy_phrase,settings::set_app_rule,settings::app_preedit,settings::set_app_preedit,settings::app_english_completion,settings::set_app_english_completion,settings::read_phrases,settings::save_phrase,settings::maintenance,settings::remove_app_rule,settings::running_apps,app_icons::app_icons,app_icons::choose_exe_icon,settings::choose_exe,settings::remove_phrase,settings::set_candidate_style,settings::candidate_theme,settings::set_candidate_theme,settings::export_candidate_theme,settings::import_candidate_theme,settings::app_theme,settings::set_app_theme,settings::set_input_option,settings::read_candidate_rules,settings::edit_candidate_rule,settings::query_candidates,settings::read_pinyin_correction,settings::set_pinyin_correction,settings::panel_hotkey,settings::set_panel_hotkey,lexicon::inventory,lexicon::list_packs,lexicon::import_pack,lexicon::update_pack,lexicon::delete_pack,lexicon::personal_words,lexicon::read_import,lexicon::import_words,lexicon::export_words,lexicon::remove_word,lexicon::model_info,lexicon::import_model,lexicon::download_model,lexicon::model_progress,lexicon::cancel_model,lexicon::pause_model,lexicon::inspect_import,lexicon::preview_dictionary,lexicon::open_dictionary,lexicon::set_contextual,lexicon::open_model_source,lexicon::set_learning,lexicon::system_fonts,lexicon::search_dictionary,lexicon::search_pack,lexicon::edit_word,lexicon::dictionary_conflicts,lexicon::rename_pack,lexicon::export_pack,lexicon::backup_vocab,system_input::system_autostart_status,system_input::set_autostart])
+        .invoke_handler(tauri::generate_handler![settings::read_status,settings::set_horizontal,settings::set_page_size,settings::deploy,settings::deploy_full,diagnostics::run_diagnostics,habits::usage_report,diagnostics::finish_diagnostics,diagnostics::copy_report_file,diagnostics::open_report_dir,native_audit::native_component_audit,settings::reset_learning,settings::deployment_progress,lexicon::inspect_pack,settings::open_user_dir,settings::copy_phrase,settings::set_app_rule,settings::app_preedit,settings::set_app_preedit,settings::app_english_completion,settings::set_app_english_completion,settings::read_phrases,settings::save_phrase,settings::maintenance,settings::remove_app_rule,settings::running_apps,app_icons::app_icons,app_icons::choose_exe_icon,settings::choose_exe,settings::remove_phrase,settings::set_candidate_style,settings::candidate_theme,settings::set_candidate_theme,settings::export_candidate_theme,settings::import_candidate_theme,settings::app_theme,settings::set_app_theme,settings::set_input_option,settings::read_candidate_rules,settings::edit_candidate_rule,settings::query_candidates,settings::read_pinyin_correction,settings::set_pinyin_correction,settings::panel_hotkey,settings::set_panel_hotkey,lexicon::inventory,lexicon::list_packs,lexicon::import_pack,lexicon::update_pack,lexicon::delete_pack,lexicon::personal_words,lexicon::read_import,lexicon::import_words,lexicon::export_words,lexicon::remove_word,lexicon::model_info,lexicon::import_model,lexicon::download_model,lexicon::model_progress,lexicon::cancel_model,lexicon::pause_model,lexicon::inspect_import,lexicon::preview_dictionary,lexicon::open_dictionary,lexicon::set_contextual,lexicon::open_model_source,lexicon::set_learning,lexicon::system_fonts,lexicon::search_dictionary,lexicon::search_pack,lexicon::edit_word,lexicon::dictionary_conflicts,lexicon::rename_pack,lexicon::export_pack,lexicon::backup_vocab,system_input::system_autostart_status,system_input::set_autostart])
         .on_window_event(|_window,event| {
             if let tauri::WindowEvent::CloseRequested { api, .. }=event {
                 if lexicon::model_active(){api.prevent_close();}

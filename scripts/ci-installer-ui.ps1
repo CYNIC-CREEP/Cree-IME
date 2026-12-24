@@ -457,6 +457,8 @@ try{
     Set-Content -LiteralPath $marker -Value 'preserve V0.36 user data through upgrade'
     $hash=(Get-FileHash -LiteralPath $marker -Algorithm SHA256).Hash
     RunInteractive $true
+    $stages=Get-Content -LiteralPath (Join-Path $dir 'cree-install-stage.log')
+    if($stages -notcontains 'previous-program-retired | result=0'){throw 'Verified old release was not retired'}
     if(!(Test-Path -LiteralPath $marker -PathType Leaf) -or (Get-FileHash -LiteralPath $marker -Algorithm SHA256).Hash -ne $hash){throw 'Upgrade did not preserve V0.36 user marker'}
     Run-ActualUninstaller
     if(!(Test-Path -LiteralPath $marker -PathType Leaf) -or (Get-FileHash -LiteralPath $marker -Algorithm SHA256).Hash -ne $hash){throw 'Uninstall did not preserve V0.36 user marker'}
