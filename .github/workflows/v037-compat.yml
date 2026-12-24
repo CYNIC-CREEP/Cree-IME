@@ -1,0 +1,147 @@
+name: V0.37 additional upgrade and native choice checks
+on:
+  push:
+    branches: [ci/v037-compat]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  upgrade-v034:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: upgrade-input-V0.34
+          run-id: 51334061697
+          github-token: ${{ github.token }}
+          path: upgrade-old
+      - uses: actions/download-artifact@v7
+        with:
+          name: cree-v037-beta-staging-c24353d572e709352be14409ec2fcc88b091c43f
+          run-id: 51494885482
+          github-token: ${{ github.token }}
+          path: upgrade-new
+      - uses: actions/download-artifact@v7
+        with:
+          name: cree-ipc-benchmark-c24353d572e709352be14409ec2fcc88b091c43f
+          run-id: 51494885482
+          github-token: ${{ github.token }}
+          path: benchmark
+      - name: Test direct in-place upgrade from V0.34
+        shell: pwsh
+        run: ./scripts/ci-upgrade-smoke.ps1 -Baseline V0.34
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: cree-v037-extra-upgrade-V0.34
+          path: upgrade-diagnostics/
+          if-no-files-found: warn
+          retention-days: 7
+  selection:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: cree-v037-beta-staging-c24353d572e709352be14409ec2fcc88b091c43f
+          run-id: 51494885482
+          github-token: ${{ github.token }}
+          path: smoke-input
+      - name: Install on the disposable Windows desktop
+        shell: pwsh
+        run: |
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or (Test-Path "$env:APPDATA/CreeIME")) { throw 'Requires disposable runner' }
+          $p = Start-Process 'smoke-input/Cree-IME-V0.37-Setup.exe' -ArgumentList /S -WindowStyle Hidden -PassThru
+          if (!$p.WaitForExit(420000) -or $p.ExitCode) { throw 'Installation failed' }
+          python -m pip install psutil
+          if ($LASTEXITCODE) { throw 'Missing dependencies' }
+      - name: Set Chinese input for RichEdit
+        shell: powershell
+        run: |
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Requires disposable runner' }
+          $languages = New-WinUserLanguageList zh-CN
+          $languages.Add('en-US')
+          Set-WinUserLanguageList $languages -Force
+      - name: Win panel shortcut passthrough and subsequent RichEdit commits
+        shell: pwsh
+        env:
+          CREE_DISPOSABLE_TSF_TEST: '1'
+        run: |
+          $vs=& "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -property installationPath
+          Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+          Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments "-arch=x64 -host_arch=x64"
+          cl.exe /nologo /utf-8 /EHsc /std:c++17 /MT tests\choice_host.cpp
+          if ($LASTEXITCODE) { throw 'Host compilation failed' }
+          .\choice_host.exe --cree
+          if ($LASTEXITCODE) { throw 'RichEdit integration failed' }
+      - name: Check numeric and mouse positions, cancellation and isolation
+        if: success() || failure()
+        run: python tests/confirmed_choices.py
+  engine:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: 3e0cd00859cbbe99093eaeb04b873b5f58db5374
+          path: previous
+          persist-credentials: false
+      - uses: ilammy/msvc-dev-cmd@v1
+      - shell: pwsh
+        run: |
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Disposable runner only' }
+          python -m pip install -r requirements-build.txt
+          if ($LASTEXITCODE) { throw 'pip failed' }
+          python scripts/stage_data.py
+          if ($LASTEXITCODE) { throw 'stage failed' }
+          python previous/scripts/stage_data.py
+          if ($LASTEXITCODE) { throw 'baseline stage failed' }
+          python tests/generate_spelling_cases.py cases.tsv
+          if ($LASTEXITCODE) { throw 'fixtures failed' }
+          foreach ($release in @('1.18.0')) {
+            $sdk = if ($release -eq '1.13.1') {'1c23358'} else {$release}
+            $file = "rime-$sdk-Windows-msvc-x64.7z"
+            Invoke-WebRequest "https://github.com/rime/librime/releases/download/$release/$file" -OutFile $file
+            if ($sdk -eq '1.18.0' -and (Get-FileHash $file).Hash -ne 'a10f0adabbe4aff889ce9555f9ebea9857d2ce565e25246efe9c9d878d3cbad7') {throw 'digest'}
+            7z.exe x $file "-o$release" -y | Out-Host
+            if ($LASTEXITCODE) { throw 'extract failed' }
+            $header=Get-ChildItem "$release" -Recurse -Filter rime_api.h | Select-Object -First 1
+            $lib=Get-ChildItem "$release" -Recurse -Filter rime.lib | Select-Object -First 1
+            $dll=Get-ChildItem "$release" -Recurse -Filter rime.dll | Select-Object -First 1
+            Get-FileHash $dll.FullName
+            Copy-Item $dll.FullName "$release/rime.dll"
+            Copy-Item cree/output/cree-data "$release/data" -Recurse
+            cl.exe /nologo /utf-8 /O2 /MT /EHsc /std:c++17 "/I$($header.DirectoryName)" "/Fe$release/engine.exe" tests/engine_coverage.cpp /link $lib.FullName
+            if ($LASTEXITCODE) { throw 'build failed' }
+            Copy-Item previous/weasel/output/cree-data "previous/data" -Recurse
+            foreach ($sample in 'previous',$release) {
+              & "./$release/engine.exe" $sample --deploy
+              if ($LASTEXITCODE) { throw 'deployment failed' }
+              & "./$release/engine.exe" $sample --coverage | Tee-Object -FilePath "$sample/counts.txt"
+              if ($LASTEXITCODE) { throw 'coverage failed' }
+            }
+          }
+          $a=Get-FileHash -LiteralPath 'previous/result.tsv'
+          $b=Get-FileHash -LiteralPath '1.18.0/result.tsv'
+          if($a.Hash -ne $b.Hash){ throw 'Candidate hit position or top candidate changed' }
+          Write-Host 'Confirmed identical top text and expected candidate rank for all 2995 cases'
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: correction-coverage
+          path: |
+            previous/result.tsv
+            previous/counts.txt
+            1.18.0/result.tsv
+            1.18.0/counts.txt
+          if-no-files-found: error

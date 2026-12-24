@@ -1,0 +1,418 @@
+// Installed DLL and RichEdit probes. Use disposable profiles (commits learn).
+#define UNICODE
+#define _UNICODE
+#define NOMINMAX
+#include <windows.h>
+#include <msctf.h>
+#include <richedit.h>
+#include <wrl/client.h>
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <fstream>
+#include <filesystem>
+#include <atomic>
+#include <thread>
+#include <functional>
+#include <string>
+#include <vector>
+#pragma comment(lib, "ole32")
+#pragma comment(lib, "oleaut32")
+#pragma comment(lib, "user32")
+#pragma comment(lib, "uuid")
+using Microsoft::WRL::ComPtr;
+using Clock = std::chrono::steady_clock;
+static void check(bool ok, const char* phase) {
+  if (!ok) { std::printf("FAIL %s\n",phase); std::exit(1); }
+}
+static GUID guid(const wchar_t* text) {
+  GUID id{};
+  check(SUCCEEDED(CLSIDFromString(text,&id)), "GUID");
+  return id;
+}
+static const GUID cree = guid(L"{E2390AC5-899F-4F8C-9D15-B3F780B6A127}");
+static void factory(bool baseline) {
+  HMODULE dll=LoadLibraryExW(L"creeime.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
+  check(dll!=nullptr,"installed DLL");
+  auto unload=reinterpret_cast<HRESULT (STDAPICALLTYPE*)()>(GetProcAddress(dll,"DllCanUnloadNow"));
+  auto create=reinterpret_cast<HRESULT (STDAPICALLTYPE*)(REFCLSID,REFIID,void**)>(
+      GetProcAddress(dll,"DllGetClassObject"));
+  check(create && unload && unload()==S_OK,"clean DLL");
+  unsigned retained=0;
+  for (int i=0;i<1000;++i) {
+    ComPtr<IClassFactory> f;
+    check(create(cree,IID_PPV_ARGS(&f))==S_OK,"factory");
+    ITfTextInputProcessor* tip=nullptr;
+    check(f->CreateInstance(nullptr,IID_PPV_ARGS(&tip))==S_OK,"TSF instance");
+    if (tip->Release()!=0) ++retained;
+  }
+  std::printf("factory=1000 retained=%u can_unload=%d\n",retained,unload()==S_OK);
+  check(baseline || (!retained && unload()==S_OK),"COM reference balance");
+  if (unload()==S_OK) FreeLibrary(dll);
+}
+static void pump(int ms) {
+  auto end=Clock::now()+std::chrono::milliseconds(ms);
+  do {
+    MSG msg;
+    while (PeekMessageW(&msg,nullptr,0,0,PM_REMOVE)) {
+      check(msg.message!=WM_QUIT,"closed");
+      TranslateMessage(&msg);
+      DispatchMessageW(&msg);
+    }
+    if (ms) MsgWaitForMultipleObjects(0,nullptr,FALSE,1,QS_ALLINPUT);
+  } while (Clock::now()<end);
+}
+static void stats(const char* name,std::vector<long long> v) {
+  std::sort(v.begin(),v.end());
+  auto pct=[&](int p){return v[(v.size()*p+99)/100-1];};
+  auto over=[&](int ms){return int(v.end()-std::upper_bound(v.begin(),v.end(),ms*1000));};
+  std::printf("%s us n=%zu p50=%lld p95=%lld p99=%lld max=%lld >50ms=%d >100ms=%d >200ms=%d\n",
+    name,v.size(),pct(50),pct(95),pct(99),v.back(),over(50),over(100),over(200));
+}
+// Deliberate stalls and one service shutdown are confined to a disposable
+// test account. No external keyboard injection, only this thread's TSF manager.
+template<class I>
+class TestCom : public I {
+  LONG refs=1;
+protected:
+  virtual ~TestCom()=default;
+public:
+  STDMETHODIMP QueryInterface(REFIID riid,void** out) override {
+    if(!out)return E_POINTER;
+    *out=nullptr;
+    if(riid!=IID_IUnknown && riid!=__uuidof(I))return E_NOINTERFACE;
+    *out=static_cast<I*>(this);
+    AddRef();
+    return S_OK;
+  }
+  ULONG STDMETHODCALLTYPE AddRef() override {return ++refs;}
+  ULONG STDMETHODCALLTYPE Release() override {
+    const ULONG left=--refs;
+    if(!left)delete this;
+    return left;
+  }
+};
+
+class ReadLock : public TestCom<ITfEditSession> {
+  std::function<void()> action;
+public:
+  bool ran=false;
+  explicit ReadLock(std::function<void()> fn):action(std::move(fn)){}
+  STDMETHODIMP DoEditSession(TfEditCookie) override {
+    ran=true;
+    action();
+    Sleep(75); // Test-only host read lock. Never runs in the shipping DLL.
+    return S_OK;
+  }
+};
+class UIReceiver : public TestCom<ITfUIElementSink> {
+public:
+  int begun=0,ended=0,updates=0;
+  STDMETHODIMP BeginUIElement(DWORD,BOOL* show) override {
+    if(!show)return E_POINTER;
+    *show=FALSE;
+    ++begun;
+    return S_OK;
+  }
+  STDMETHODIMP EndUIElement(DWORD) override {++ended;return S_OK;}
+  STDMETHODIMP UpdateUIElement(DWORD) override {++updates;return S_OK;}
+};
+
+static void signal_reconnect(){
+  std::ofstream("paused.flag") << "idle";
+  const auto t=Clock::now();
+  while(GetFileAttributesW(L"ready.flag")==INVALID_FILE_ATTRIBUTES) {
+    check(Clock::now()-t<std::chrono::seconds(90),"restart handshake");
+    pump(20);
+  }
+}
+static BOOL CALLBACK findPanel(HWND h,LPARAM arg){
+  if(IsWindowVisible(h) && GetPropW(h,L"CreeIME.CandidateWindow")){
+    *reinterpret_cast<HWND*>(arg)=h;
+    return FALSE;
+  }
+  return TRUE;
+}
+
+// Exercise the DLL's real window hit-test and Win32 menu on an isolated
+// desktop. Only generate navigation keys after finding our own active menu.
+static void menuProbe(HWND root,HWND edit,ITfKeystrokeMgr* keys){
+  check(std::getenv("RUNNER_ENVIRONMENT") &&
+        std::string(std::getenv("RUNNER_ENVIRONMENT"))=="github-hosted","hosted menu fixture");
+  auto send=[&](UINT vk){
+    LPARAM lp=1|(MapVirtualKeyW(vk,MAPVK_VK_TO_VSC)<<16);
+    BOOL eat=FALSE;
+    check(keys->TestKeyDown(vk,lp,&eat)==S_OK && eat && keys->KeyDown(vk,lp,&eat)==S_OK && eat,
+          "probe key accepted");
+    lp|=0xc0000000u;
+    if(keys->TestKeyUp(vk,lp,&eat)==S_OK && eat)keys->KeyUp(vk,lp,&eat);
+    pump(30);
+  };
+  for(auto ch:std::wstring(L"TIJIAO"))send(ch);
+  HWND panel=nullptr;
+  DWORD tid=GetCurrentThreadId();
+  EnumThreadWindows(tid,findPanel,reinterpret_cast<LPARAM>(&panel));
+  check(panel!=nullptr,"shown TSF panel");
+  RECT rc{};
+  check(GetClientRect(panel,&rc)!=0,"candidate bounds");
+  std::printf("panel %ld x %ld\n",rc.right,rc.bottom);
+  const int x=MulDiv(38,GetDpiForWindow(panel),96);
+  const int y=rc.bottom/2;
+  std::atomic<bool> opened{false};
+  std::thread menu([&]{
+    for(int i=0;i<200;++i) {
+      GUITHREADINFO info{sizeof(info)};
+      if(GetGUIThreadInfo(tid,&info) && (info.flags&GUI_INMENUMODE) &&
+         info.hwndMenuOwner==panel && GetForegroundWindow()==root) {
+        opened=true;
+        for (WORD key:{VK_DOWN,VK_DOWN,VK_DOWN,VK_RETURN}) {
+          INPUT input[2]{};
+          input[0].type=input[1].type=INPUT_KEYBOARD;
+          input[0].ki.wVk=input[1].ki.wVk=key;
+          input[1].ki.dwFlags=KEYEVENTF_KEYUP;
+          check(SendInput(2,input,sizeof(INPUT))==2,"menu navigation");
+          Sleep(35);
+        }
+        return;
+      }
+      Sleep(10);
+    }
+    PostMessageW(panel,WM_CANCELMODE,0,0);
+  });
+  SendMessageW(panel,WM_RBUTTONDOWN,MK_RBUTTON,MAKELPARAM(x,y));
+  SendMessageW(panel,WM_RBUTTONUP,0,MAKELPARAM(x,y));
+  menu.join();
+  pump(80);
+  check(opened && GetFocus()==edit,"right-click focus retention");
+  std::filesystem::path path(_wgetenv(L"APPDATA"));
+  std::ifstream file(path/L"CreeIME"/L"cree-candidates-v036.tsv",std::ios::binary);
+  std::string line;
+  std::getline(file,line);
+  std::printf("synthetic fixture: opened=%d stored=%d value=%s\n",
+       opened.load()?1:0,file.is_open()?1:0,line.c_str());
+  check(line==u8"tijiao\t提交\thide","hide clicked word");
+  send(VK_ESCAPE);
+  check(GetWindowTextLengthW(edit)==0,"rule change did not commit");
+  std::puts("PASS: real candidate menu, hit target, retained focus and Esc");
+}
+
+static int host(const std::wstring& mode) {
+  bool microsoft=mode==L"--pinyin";
+  GUID cls=microsoft?guid(L"{81D4E9C9-1D3B-41BC-9E6C-4B40BF79E35E}"):cree;
+  GUID profile=guid(microsoft?L"{FA550B04-5AD7-411F-A5AC-CA038EC515D7}":
+                               L"{A9F405E1-6325-4B2D-87AF-BA2981D4E730}");
+  ComPtr<ITfThreadMgr> manager;
+  ComPtr<ITfInputProcessorProfileMgr> profiles;
+  ComPtr<ITfKeystrokeMgr> keys;
+  TfClientId client;
+  check(SUCCEEDED(CoCreateInstance(CLSID_TF_ThreadMgr,nullptr,CLSCTX_INPROC_SERVER,
+        IID_PPV_ARGS(&manager))) && SUCCEEDED(manager->Activate(&client)) &&
+        SUCCEEDED(manager.As(&keys)),"TSF manager");
+  check(SUCCEEDED(CoCreateInstance(CLSID_TF_InputProcessorProfiles,nullptr,
+        CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&profiles))),"profiles");
+  ComPtr<ITfInputProcessorProfiles> languages;
+  check(SUCCEEDED(profiles.As(&languages)),"TSF language profiles");
+  HRESULT enable=languages->EnableLanguageProfile(cls,0x804,profile,TRUE);
+  HRESULT change=languages->ChangeCurrentLanguage(0x804);
+  std::printf("enable=%08lx language=%08lx\n",enable,change);
+  pump(200);
+  HRESULT hr=profiles->ActivateProfile(TF_PROFILETYPE_INPUTPROCESSOR,0x804,cls,profile,
+      nullptr,TF_IPPMF_ENABLEPROFILE|TF_IPPMF_FORPROCESS);
+  pump(500);
+  TF_INPUTPROCESSORPROFILE active{};
+  if (FAILED(hr) || profiles->GetActiveProfile(GUID_TFCAT_TIP_KEYBOARD,&active)!=S_OK ||
+      active.clsid!=cls || active.guidProfile!=profile) {
+    std::printf("UNAVAILABLE profile activation hr=0x%08lx\n",hr);
+    return 2;
+  }
+  std::printf("active=%s\n",microsoft?"Microsoft Pinyin":"Cree");
+  check(LoadLibraryW(L"msftedit.dll")!=nullptr,"RichEdit");
+  HWND root=CreateWindowW(L"STATIC",L"Cree TSF test",WS_OVERLAPPEDWINDOW|WS_VISIBLE,
+      CW_USEDEFAULT,CW_USEDEFAULT,600,240,nullptr,nullptr,GetModuleHandle(nullptr),nullptr);
+  HWND edits[2]{};
+  for (int i=0;i<2;++i) {
+    edits[i]=CreateWindowW(L"RICHEDIT50W",L"",WS_VISIBLE|WS_CHILD|WS_BORDER|ES_MULTILINE,
+        8,8+90*i,550,80,root,nullptr,GetModuleHandle(nullptr),nullptr);
+    check(edits[i]!=nullptr,"RichEdit control");
+    SendMessageW(edits[i],EM_SETEDITSTYLE,SES_USECTF,SES_USECTF);
+    const auto opts=SendMessageW(edits[i],EM_GETLANGOPTIONS,0,0);
+    SendMessageW(edits[i],EM_SETLANGOPTIONS,0,opts & ~IMF_AUTOKEYBOARD);
+    std::printf("ctf style=%d\n",!!(SendMessageW(edits[i],EM_GETEDITSTYLE,0,0)&SES_USECTF));
+  }
+  SetForegroundWindow(root);
+  SetFocus(edits[0]);
+  pump(200);
+  hr=languages->ActivateLanguageProfile(cls,0x804,profile);
+  std::printf("language profile hr=%08lx\n",hr);
+  pump(400);
+  ComPtr<ITfCompartmentMgr> modes;
+  check(SUCCEEDED(manager.As(&modes)),"compartment manager");
+  for (auto id : {GUID_COMPARTMENT_KEYBOARD_OPENCLOSE, GUID_COMPARTMENT_KEYBOARD_INPUTMODE_CONVERSION}) {
+    ComPtr<ITfCompartment> mode;
+    check(SUCCEEDED(modes->GetCompartment(id,&mode)),"input mode");
+    VARIANT value{};
+    mode->GetValue(&value);
+    // Cree treats an OPEN notification as a language toggle, even on a
+    // redundant SetValue. Only request conversion if it is actually off.
+    bool ready=value.vt==VT_I4 && (value.lVal & 1);
+    VariantClear(&value);
+    if (ready) continue;
+    value.vt=VT_I4;
+    value.lVal=1;
+    hr=mode->SetValue(client,&value);
+    std::printf("mode hr=%08lx\n",hr);
+  }
+  pump(200);
+  CLSID current{};
+  hr=keys->GetForeground(&current);
+  std::printf("foreground hr=%08lx match=%d thread=%d layout=%04x\n",hr,current==cls,
+      GetForegroundWindow()==root,LOWORD(GetKeyboardLayout(0)));
+  if (hr!=S_OK || current!=cls) {
+    std::printf("UNAVAILABLE wrong foreground TIP %08lx\n",current.Data1);
+    return 2;
+  }
+  ComPtr<UIReceiver> receiver;
+  ComPtr<ITfSource> source;
+  DWORD cookie=TF_INVALID_COOKIE;
+  if(mode==L"--host-ui"){
+    receiver.Attach(new UIReceiver);
+    check(SUCCEEDED(manager.As(&source)) && SUCCEEDED(source->AdviseSink(IID_ITfUIElementSink,
+      static_cast<ITfUIElementSink*>(receiver.Get()),&cookie)),"advise UI sink");
+  }
+  std::wstring expected[2];
+  std::vector<long long> latency,commit;
+  auto text=[&](int n){
+    wchar_t data[256]{};
+    GetWindowTextW(edits[n],data,256);
+    return std::wstring(data);
+  };
+  for (int i=0;i<40;++i) {
+    if(i==20 && mode==L"--reconnect")signal_reconnect();
+    int target=i%2;
+    HWND box=edits[target];
+    SetFocus(box);
+    pump(10);
+    ComPtr<ITfDocumentMgr> doc;
+    ComPtr<ITfContext> top;
+    if (GetFocus()!=box || manager->GetFocus(&doc)!=S_OK || !doc ||
+        doc->GetTop(&top)!=S_OK || !top) {
+      std::puts("UNAVAILABLE focused RichEdit TSF context");
+      return 2;
+    }
+    if (i<2) {
+      ComPtr<ITfContextView> view;
+      HWND attached=nullptr;
+      if (SUCCEEDED(top->GetActiveView(&view)) && view) view->GetWnd(&attached);
+      std::printf("context view match=%d\n",attached==box);
+      ComPtr<ITfCompartmentMgr> cm;
+      if (SUCCEEDED(top.As(&cm))) {
+        for (auto id:{GUID_COMPARTMENT_KEYBOARD_DISABLED,GUID_COMPARTMENT_EMPTYCONTEXT}) {
+          ComPtr<ITfCompartment> c;
+          VARIANT v{};
+          if (SUCCEEDED(cm->GetCompartment(id,&c)) && c) c->GetValue(&v);
+          std::printf("disabled/empty vt=%d val=%ld\n",v.vt,v.lVal);
+          VariantClear(&v);
+        }
+      }
+    }
+    if (i==0 && !microsoft) {
+      BYTE saved[256]{},mock[256]{};
+      check(GetKeyboardState(saved)!=FALSE,"snapshot thread keys");
+      for (int side:{VK_LWIN,VK_RWIN}) {
+        for (UINT vk:{VK_OEM_PERIOD,VK_OEM_1}) {
+          std::copy(saved,saved+256,mock);
+          mock[side]=0x80;
+          check(SetKeyboardState(mock)!=FALSE,"set thread Win key");
+          const LPARAM data=1|(MapVirtualKeyW(vk,MAPVK_VK_TO_VSC)<<16);
+          BOOL eaten=TRUE;
+          const HRESULT status=keys->TestKeyDown(vk,data,&eaten);
+          check(SetKeyboardState(saved)!=FALSE,"restore thread keys");
+          check(SUCCEEDED(status) && !eaten,"reserved Windows panel key intercepted");
+          check(text(0).empty() && text(1).empty(),"unexpected panel shortcut output");
+        }
+      }
+      std::puts("PASS Win+period and Win+semicolon TSF passthrough on both sides");
+    }
+
+    if (i==0 && mode==L"--menu")menuProbe(root,box,keys.Get());
+    const bool typo=mode!=L"--cree" && !microsoft && i%4==1;
+    const std::wstring sequence=typo?L"TIJAIAO ":i%4<2 ? L"NIHAO " : L"NIHX\bAO ";
+    Clock::time_point last;
+    unsigned index=0;
+    const bool hold=mode==L"--lock" && i%5==4;
+    auto send=[&]{
+     for (WPARAM vk : sequence) {
+      ++index;
+      check(GetFocus()==box,"unexpected focus change");
+      LPARAM down=1|(MapVirtualKeyW(static_cast<UINT>(vk),MAPVK_VK_TO_VSC)<<16);
+      LPARAM up=down|0xc0000000u;
+      BOOL eat=FALSE;
+      last=Clock::now();
+      HRESULT tested=keys->TestKeyDown(vk,down,&eat);
+      BOOL testedEat=eat;
+      HRESULT handled=(SUCCEEDED(tested) && eat)?keys->KeyDown(vk,down,&eat):S_FALSE;
+      if (tested!=S_OK || !testedEat || handled!=S_OK || !eat) {
+        std::printf("iteration=%d step=%u test=%08lx/%d key=%08lx/%d\n",
+                    i,index,tested,testedEat,handled,eat);
+        check(false,"TSF key down");
+      }
+      if (keys->TestKeyUp(vk,up,&eat)==S_OK && eat)
+        check(keys->KeyUp(vk,up,&eat)==S_OK,"TSF key up");
+      if (i>=4) latency.push_back(std::chrono::duration_cast<std::chrono::microseconds>(Clock::now()-last).count());
+      if (!hold && vk!=VK_SPACE) pump(i%2 ? 0 : 8);
+     }
+    };
+    if (hold){
+      ComPtr<ReadLock> session;
+      session.Attach(new ReadLock(send));
+      HRESULT result=E_FAIL;
+      HRESULT requested=top->RequestEditSession(client,session.Get(),TF_ES_SYNC|TF_ES_READ,&result);
+      std::printf("read-lock request=%08lx result=%08lx ran=%d\n",requested,result,session->ran);
+      check(requested==S_OK && result==S_OK && session->ran,"read lock");
+      pump(10);
+    } else send();
+    expected[target]+=typo?L"提交":L"\u4f60\u597d";
+    while(text(target)!=expected[target] && Clock::now()-last<std::chrono::seconds(2)) pump(1);
+    check(text(target)==expected[target] && text(1-target)==expected[1-target],"commit order or focus isolation");
+    if (i>=4) commit.push_back(std::chrono::duration_cast<std::chrono::microseconds>(Clock::now()-last).count());
+  }
+  stats("key-pair",latency);
+  stats("space-to-observed-text",commit);
+  pump(100);
+  if(receiver) {
+    std::printf("UI begun=%d updates=%d ended=%d\n",receiver->begun,receiver->updates,receiver->ended);
+    check(receiver->begun>0 && receiver->begun==receiver->ended && receiver->updates>0,"balanced host UI");
+    check(SUCCEEDED(source->UnadviseSink(cookie)),"unadvise UI sink");
+  }
+  HANDLE h=OpenFileMappingW(FILE_MAP_READ,FALSE,
+      (std::wstring(L"Local\\CreeIME.Perf.v035.")+std::to_wstring(GetCurrentProcessId())).c_str());
+  if(!microsoft){
+    check(h!=nullptr,"new TSF statistics");
+    auto data=static_cast<const LONG64*>(MapViewOfFile(h,FILE_MAP_READ,0,0,704*8));
+    check(data && data[0]==37,"TSF revision");
+    std::printf("reconnects=%lld pending=%lld peak=%lld merged=%lld abandoned=%lld rejected=%lld commits=%lld frames=%lld queue_max_us=%lld latest_max_us=%lld\n",
+       data[13],data[14],data[15],data[16],data[17],data[18],data[19],data[20],data[162],data[482]);
+    check(data[14]==0 && !data[17] && !data[18] && data[19]==40,"write session balance");
+    if (mode==L"--lock")check(data[162]>=75000,"observed deferred queue");
+    if (mode==L"--reconnect")check(data[13]>=2,"observed TSF reconnection");
+    UnmapViewOfFile(data);
+  }
+  if (h)CloseHandle(h);
+  DestroyWindow(root);
+  manager->Deactivate();
+  return 0;
+}
+int wmain(int argc,wchar_t** argv) {
+  if (argc!=2) return 3;
+  // Changes language on the disposable account only.
+  if (!GetEnvironmentVariableW(L"CREE_DISPOSABLE_TSF_TEST",nullptr,0)) return 3;
+  std::wstring mode=argv[1];
+  check(SUCCEEDED(CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED)),"STA");
+  int result=0;
+  if (mode==L"--factory" || mode==L"--baseline") factory(mode==L"--baseline");
+  else if (mode==L"--cree" || mode==L"--pinyin" || mode==L"--lock" ||
+           mode==L"--menu" || mode==L"--host-ui" || mode==L"--reconnect") result=host(mode);
+  else result=3;
+  CoUninitialize();
+  return result;
+}
