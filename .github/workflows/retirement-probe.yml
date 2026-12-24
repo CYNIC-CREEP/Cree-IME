@@ -1,0 +1,47 @@
+name: Verify V0.36 retirement on an interactive Windows upgrade
+on:
+  push:
+    branches: [draft/v0.37-review]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  check:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: Cree IME V0.36
+          run-id: 51348957189
+          github-token: ${{ github.token }}
+          path: upgrade-old
+      - uses: actions/download-artifact@v7
+        with:
+          name: cree-native-compile-only-c24353d572e709352be14409ec2fcc88b091c43f
+          run-id: 51494885482
+          github-token: ${{ github.token }}
+          path: compiled
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - name: Exercise the fixed NSIS upgrade on the exact compiled inputs
+        shell: pwsh
+        run: |
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Disposable runner only' }
+          python -m pip install -r requirements-build.txt
+          if ($LASTEXITCODE) { throw 'pip failed' }
+          python scripts/make_installer_art.py
+          if ($LASTEXITCODE) { throw 'artwork failed' }
+          Copy-Item compiled/*.exe,compiled/*.ime,compiled/*.dll cree/output/
+          Copy-Item compiled/cree-data cree/output/cree-data -Recurse
+          New-Item -ItemType Directory -Path smoke-input,cree/output/archives | Out-Null
+          & "${env:ProgramFiles(x86)}\NSIS\Bin\makensis.exe" cree/output/install-cree.nsi
+          if ($LASTEXITCODE) { throw 'NSIS failed' }
+          Copy-Item cree/output/archives/Cree-IME-V0.37-Setup.exe smoke-input/
+      - name: Upgrade UI and original program cleanup
+        shell: powershell
+        run: ./scripts/ci-installer-ui.ps1 -Scenario upgrade
