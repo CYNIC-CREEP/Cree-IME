@@ -4,6 +4,8 @@
 #define NOMINMAX
 #include <windows.h>
 #include <msctf.h>
+#include <ctfutb.h>
+#pragma comment(lib,"gdi32")
 #include <richedit.h>
 #include <wrl/client.h>
 #include <algorithm>
@@ -196,6 +198,79 @@ static void menuProbe(HWND root,HWND edit,ITfKeystrokeMgr* keys){
   std::puts("PASS: real candidate menu, hit target, retained focus and Esc");
 }
 
+// Read the actual TSF mode button immediately before the first Chinese key.
+// Compare rendered pixels with the system-selected size of the installed icons.
+static std::vector<DWORD> pixels(HICON icon) {
+  check(icon!=nullptr,"mode icon");
+  const int w=GetSystemMetrics(SM_CXSMICON),h=GetSystemMetrics(SM_CYSMICON);
+  HDC dc=CreateCompatibleDC(nullptr);
+  BITMAPINFO info{};
+  info.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);
+  info.bmiHeader.biWidth=w;info.bmiHeader.biHeight=-h;
+  info.bmiHeader.biPlanes=1;info.bmiHeader.biBitCount=32;
+  void* bits=nullptr;
+  HBITMAP bmp=CreateDIBSection(dc,&info,DIB_RGB_COLORS,&bits,nullptr,0);
+  check(dc && bmp && bits,"icon DIB");
+  HGDIOBJ prev=SelectObject(dc,bmp);
+  auto first=static_cast<DWORD*>(bits);
+  std::fill(first,first+w*h,0xffffffffu);
+  check(DrawIconEx(dc,0,0,icon,w,h,0,nullptr,DI_NORMAL)!=FALSE,"draw mode icon");
+  GdiFlush();
+  std::vector<DWORD> result(first,first+w*h);
+  SelectObject(dc,prev);DeleteObject(bmp);DeleteDC(dc);DestroyIcon(icon);
+  return result;
+}
+
+static void punctuationProbe(ITfThreadMgr* manager,ITfKeystrokeMgr* keys,HWND edit,bool englishPunct){
+  ComPtr<ITfLangBarItemMgr> items;
+  check(SUCCEEDED(manager->QueryInterface(IID_PPV_ARGS(&items))),"language bar manager");
+  ComPtr<ITfLangBarItem> item;
+  auto mode=guid(L"{2C77A81E-41CC-4178-A3A7-5F8A987568E6}");
+  check(SUCCEEDED(items->GetItem(mode,&item)) && item,"input mode item");
+  ComPtr<ITfLangBarItemButton> button;
+  check(SUCCEEDED(item.As(&button)),"input mode button");
+  auto icon=[&](){
+    HICON h=nullptr;
+    check(button->GetIcon(&h)==S_OK,"read icon");
+    return pixels(h);
+  };
+  auto reference=[](const wchar_t* name){
+    wchar_t program[MAX_PATH]{};
+    check(GetEnvironmentVariableW(L"ProgramFiles",program,MAX_PATH)>0,"program directory");
+    auto file=std::filesystem::path(program)/L"Cree IME"/L"data"/L"icons"/name;
+    return pixels((HICON)LoadImageW(nullptr,file.c_str(),IMAGE_ICON,GetSystemMetrics(SM_CXSMICON),
+                                  GetSystemMetrics(SM_CYSMICON),LR_LOADFROMFILE));
+  };
+  const auto cn=reference(L"cree_cn.ico"),en=reference(L"cree_en.ico");
+  check(cn!=en && icon()==cn,"initial Chinese icon");
+  auto tap=[&](WPARAM vk) {
+    LPARAM down=1|(MapVirtualKeyW(static_cast<UINT>(vk),MAPVK_VK_TO_VSC)<<16),up=down|0xc0000000u;
+    BOOL eat=FALSE;
+    if(keys->TestKeyDown(vk,down,&eat)==S_OK && eat)
+      check(keys->KeyDown(vk,down,&eat)==S_OK,"key down");
+    if(keys->TestKeyUp(vk,up,&eat)==S_OK && eat)
+      check(keys->KeyUp(vk,up,&eat)==S_OK,"key up");
+    pump(75);
+  };
+  auto toggle=[&](){RECT area{};check(button->OnClick(TF_LBI_CLK_LEFT,POINT{},&area)==S_OK,"toggle mode");};
+  toggle();check(icon()==en,"English icon");
+  tap(VK_ESCAPE); // a normal response while in the English schema
+  check(icon()==en,"English icon after response");
+  toggle();
+  const auto immediately=icon();
+  pump(100);
+  const auto idle=icon();
+  std::printf("before first key: immediate CN=%d idle CN=%d idle EN=%d\n",immediately==cn,idle==cn,idle==en);
+  check(GetWindowTextLengthW(edit)==0,"no text on mode change");
+  tap(VK_OEM_COMMA);
+  wchar_t text[8]{};
+  GetWindowTextW(edit,text,8);
+  std::printf("after key: CN=%d comma U+%04x\n",icon()==cn,unsigned(text[0]));
+  check(immediately==cn && idle==cn && icon()==cn,"Chinese icon must precede first key");
+  check(text[0]==(englishPunct ? L',' : L'，') && !text[1],"actual per-app punctuation");
+  std::puts("PASS: mode button pixels and independent punctuation");
+}
+
 static int host(const std::wstring& mode) {
   bool microsoft=mode==L"--pinyin";
   GUID cls=microsoft?guid(L"{81D4E9C9-1D3B-41BC-9E6C-4B40BF79E35E}"):cree;
@@ -270,6 +345,10 @@ static int host(const std::wstring& mode) {
   if (hr!=S_OK || current!=cls) {
     std::printf("UNAVAILABLE wrong foreground TIP %08lx\n",current.Data1);
     return 2;
+  }
+  if (mode==L"--western" || mode==L"--chinese"){
+    punctuationProbe(manager.Get(),keys.Get(),edits[0],mode==L"--western");
+    DestroyWindow(root);manager->Deactivate();return 0;
   }
   ComPtr<UIReceiver> receiver;
   ComPtr<ITfSource> source;
@@ -391,7 +470,7 @@ int wmain(int argc,wchar_t** argv) {
   check(SUCCEEDED(CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED)),"STA");
   int result=0;
   if (mode==L"--factory" || mode==L"--baseline") factory(mode==L"--baseline");
-  else if (mode==L"--cree" || mode==L"--pinyin" || mode==L"--lock" ||
+  else if (mode==L"--western" || mode==L"--chinese" || mode==L"--cree" || mode==L"--pinyin" || mode==L"--lock" ||
            mode==L"--menu" || mode==L"--host-ui" || mode==L"--reconnect") result=host(mode);
   else result=3;
   CoUninitialize();

@@ -1,0 +1,56 @@
+name: V0.37 input mode and upgrade baseline
+on:
+  push:
+    branches: [ci/v038-repro]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  original:
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [icons, update]
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: Cree IME V0.37
+          run-id: 51498261021
+          github-token: ${{ github.token }}
+          path: prev
+      - uses: actions/download-artifact@v7
+        if: matrix.test == 'update'
+        with:
+          name: Cree IME V0.36
+          run-id: 51348957189
+          github-token: ${{ github.token }}
+          path: older
+      - name: Reproduce running settings upgrade refusal
+        if: matrix.test == 'update'
+        shell: pwsh
+        run: |
+          if($env:RUNNER_ENVIRONMENT -ne 'github-hosted'){throw 'Disposable runner only'}
+          $p=Start-Process 'older/Cree-IME-V0.36-Setup.exe' -ArgumentList /S -PassThru -WindowStyle Hidden
+          if(!$p.WaitForExit(420000) -or $p.ExitCode){throw 'Old install failed'}
+          $settings=Start-Process "$env:ProgramFiles/Cree IME/CreeIMESettings.exe" -PassThru
+          $p=Start-Process 'prev/Cree-IME-V0.37-Setup.exe' -ArgumentList /S -PassThru -WindowStyle Hidden
+          if(!$p.WaitForExit(420000)){throw 'Timeout'}
+          Write-Host "Upgrade result $($p.ExitCode), settings still open $(!$settings.HasExited)"
+          if($p.ExitCode -ne 4 -or $settings.HasExited){throw 'Failed to reproduce refusal'}
+      - name: Configure Chinese for RichEdit
+        if: matrix.test == 'icons'
+        shell: powershell
+        run: |
+          if($env:RUNNER_ENVIRONMENT -ne 'github-hosted'){throw 'Disposable runner only'}
+          $languages=New-WinUserLanguageList zh-CN
+          $languages.Add('en-US')
+          Set-WinUserLanguageList $languages -Force
+      - name: Observe V0.37 language button before typing
+        if: matrix.test == 'icons'
+        shell: pwsh
+        run: ./scripts/ci-mode-probe.ps1 -Installer prev/Cree-IME-V0.37-Setup.exe
