@@ -11,6 +11,8 @@ class CCandidateList : public ITfIntegratableCandidateListUIElement,
   CCandidateList(com_ptr<CreeTSF> pTextService);
   ~CCandidateList();
   void DisconnectService();
+  void SchedulePreparation();
+  void CancelPreparation();
   void OpenMenu(HWND owner,size_t index,POINT point);
   unsigned long menuGeneration=0;
 
@@ -75,6 +77,9 @@ class CCandidateList : public ITfIntegratableCandidateListUIElement,
   cree::UIStyle& style();
 
  private:
+  HWND preparationWindow_=nullptr;
+  bool prepared_=false;
+  static LRESULT CALLBACK OnPrepare(HWND,UINT,WPARAM,LPARAM,UINT_PTR,DWORD_PTR);
   // void _UpdateOwner();
   bool RecordInputPosition(RECT const& rc, HWND view);
   HWND _GetActiveWnd();

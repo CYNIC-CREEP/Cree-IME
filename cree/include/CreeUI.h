@@ -39,6 +39,7 @@ class UI {
 
   // 创建输入法界面
   bool Create(HWND parent);
+  void PrepareText(HWND focus);
 
   // 销毁界面
   void Destroy(bool full = false);

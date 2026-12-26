@@ -25,7 +25,7 @@ int wmain(int argc,wchar_t** argv){
   traits.prebuilt_data_dir=traits.shared_data_dir;
   traits.distribution_name="Cree performance probe";
   traits.distribution_code_name="cree-performance";
-  traits.distribution_version="0.0.38";
+  traits.distribution_version="0.0.39";
   traits.app_name="rime.cree-compare";
   traits.log_dir=logs.c_str();
   auto* api=rime_get_api();

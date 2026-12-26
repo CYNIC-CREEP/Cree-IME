@@ -16,7 +16,8 @@ enum Counter {
   TargetLost, Shown, Hidden, OwnerMismatch, NoReply, Callback, TargetReleased,
   Software, DefaultRenderer, Position, Accepted, EngineDestroyed, EngineMissing,
   SpareEngines, SpareSwitches,
-  ChoiceFirst, ChoiceSecond, ChoiceThird, ChoiceRest, ChoiceLaterPage
+  ChoiceFirst, ChoiceSecond, ChoiceThird, ChoiceRest, ChoiceLaterPage,
+  Preparations, PreparationMicros
 };
 static_assert(ChoiceFirst == 41 && ChoiceLaterPage == 45, "Local report ABI");
 enum Phase {
@@ -38,7 +39,7 @@ struct Page {
     mapping=CreateFileMappingW(INVALID_HANDLE_VALUE,nullptr,PAGE_READWRITE,0,bytes,name);
     if (!mapping || GetLastError()==ERROR_ALREADY_EXISTS) return;
     data=static_cast<volatile LONG64*>(MapViewOfFile(mapping,FILE_MAP_WRITE,0,0,bytes));
-    if (data) InterlockedExchange64(data+Revision,38);
+    if (data) InterlockedExchange64(data+Revision,39);
   }
   ~Page() {
     if (data) UnmapViewOfFile(const_cast<LONG64*>(data));

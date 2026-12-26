@@ -37,6 +37,17 @@ class AtomicPanel(unittest.TestCase):
     self.assertIn('!m_hasFramePosition || !pDWR',P)
     self.assertIn('if (!m_refreshing) Refresh();',P)
     self.assertIn('if (renderOk && !drawn)',P)
+ def test_creation_defers_unpositioned_bitmap(self):
+    create=P.split("LRESULT CreePanel::OnCreate(",1)[1].split("LRESULT CreePanel::OnShowWindow",1)[0]
+    self.assertNotIn("Refresh();",create)
+    self.assertIn("m_hasDrawableFrame=false",create)
+    self.assertNotIn("CreePanel::ptimer",P)
+    self.assertIn("MESSAGE_HANDLER(WM_TIMER, OnBarTimer)",H)
+    cand=(ROOT/'cree/CreeTSF/CandidateList.cpp').read_text(encoding='utf-8-sig')
+    for action in ['DisconnectService','DestroyAll','StartUI']:
+      self.assertIn("CancelPreparation();",cand.split("void CCandidateList::"+action+"()",1)[1].split("}",1)[0])
+    self.assertIn("RemoveWindowSubclass",cand)
+    self.assertNotIn("std::thread",cand.split("void CCandidateList::SchedulePreparation",1)[1].split("void CCandidateList::DisconnectService",1)[0])
  def test_first_frame_gate(self):
     ui=(ROOT/'cree/CreeUI/CreeUI.cpp').read_text(encoding='utf-8-sig')
     self.assertIn('m_status.composing && !m_hasAnchor',P)

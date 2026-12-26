@@ -63,6 +63,9 @@ class Stage(unittest.TestCase):
   insertion=nl+PROBE.replace(b'\n',nl)
   self.assertEqual(generated.count(insertion),1)
   self.assertEqual(generated.replace(insertion,b'',1),original)
+  for schema in ('wanxiang.schema.yaml','wanxiang_english.schema.yaml'):
+   self.assertEqual(read(OUT/schema)['wanxiang_english']['english_spacing'],'off')
+  self.assertTrue((OUT/'lua/cree/english_format.lua').is_file())
   eng=read(OUT/'wanxiang_english.schema.yaml')['engine']
   self.assertIn('lua_filter@*cree.rank',eng['filters'])
   self.assertEqual(eng['filters'].count('lua_filter@*cree.english_boundary'),1)
@@ -170,7 +173,7 @@ class Stage(unittest.TestCase):
   self.assertIn('CreeIMENamedPipe',(root/'include/CreeIPC.h').read_text(encoding='utf-8-sig'))
   n=(root/'output/install-cree.nsi').read_text(encoding='utf-8-sig')
   self.assertNotIn('/CREE-TEST',n)
-  self.assertIn('Cree-IME-V0.38-Setup.exe',n)
+  self.assertIn('Cree-IME-V0.39-Setup.exe',n)
   self.assertIn('File "CreeIMESettings.exe"',n)
   self.assertIn('IfFileExists "$INSTDIR" existing',n)
   self.assertIn('Function un.onInit',n)

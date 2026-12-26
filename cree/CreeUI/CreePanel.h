@@ -29,6 +29,7 @@ class CreePanel
   BEGIN_MSG_MAP(CreePanel)
   MESSAGE_HANDLER(WM_CREATE, OnCreate)
   MESSAGE_HANDLER(WM_DESTROY, OnDestroy)
+  MESSAGE_HANDLER(WM_TIMER, OnBarTimer)
   MESSAGE_HANDLER(WM_SHOWWINDOW, OnShowWindow)
   MESSAGE_HANDLER(WM_DPICHANGED, OnDpiChanged)
   MESSAGE_HANDLER(WM_MOUSEACTIVATE, OnMouseActivate)
@@ -62,7 +63,8 @@ class CreePanel
   LRESULT OnMouseMove(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled);
   LRESULT OnMouseLeave(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled);
 
-  CreePanel(cree::UI& ui);
+  CreePanel(cree::UI& ui, HWND focus);
+  void PrimeText();
   ~CreePanel();
 
   void MoveTo(RECT const& rc);
@@ -74,12 +76,8 @@ class CreePanel
   void RedrawWindow();
   bool CanShowFrame() const { return m_hasDrawableFrame && m_dpiReady && m_hasFramePosition && !m_frameDirty && (!m_status.composing || m_hasAnchor) && !hide_candidates; }
 
-  static VOID CALLBACK OnTimer(_In_ HWND hwnd,
-                               _In_ UINT uMsg,
-                               _In_ UINT_PTR idEvent,
-                               _In_ DWORD dwTime);
+  LRESULT OnBarTimer(UINT, WPARAM, LPARAM, BOOL&);
   static const int AUTOREV_TIMER = 20240315;
-  static UINT_PTR ptimer;
 
  private:
   template <typename T>

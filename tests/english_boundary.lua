@@ -1,9 +1,9 @@
 -- Same sequence as the installed repeated-toggle regression, including
--- the adjacent case where consecutive words must retain smart spacing.
+-- the adjacent case where the underlying formatter is explicitly customized.
 local run="1"
 local ctx={get_property=function() return run end}
 local env={engine={context=ctx}}
-package.loaded["wanxiang/super_english"]={F={
+package.loaded["cree.english_format"]={F={
   init=function(e)e.prev_commit_is_eng=false;e.memory={}end,
   func=function(word,e)return (e.prev_commit_is_eng and " " or "")..word end,
   fini=function(e)e.done=true end
@@ -20,4 +20,4 @@ env.prev_commit_is_eng=true
 assert(f.func("world",env)==" world")
 f.fini(env)
 assert(env.done)
-print("PASS: preserve smart spacing within a run, clear it across Shift boundaries")
+print("PASS: preserve explicit formatter behavior, clear cached prefixes on Shift")

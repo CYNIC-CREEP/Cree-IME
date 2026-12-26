@@ -1,6 +1,6 @@
--- Preserve Wanxiang's spacing within a continuous English run. A cached
--- engine must not apply a previous run's word boundary to the next one.
-local original=require("wanxiang/super_english").F
+-- A cached English engine must not reuse the previous run's partial words.
+-- The staged formatter preserves explicit spaces and skips automatic ones.
+local original=require("cree.english_format").F
 local M={}
 function M.init(env)
   original.init(env)

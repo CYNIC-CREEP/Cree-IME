@@ -607,6 +607,7 @@ pub fn migrate_templates(old_path:Option<&Path>)->Result<(),String>{
  let old=if let Some(p)=old_path{check_regular(p,false)?;fs::read_to_string(p).map_err(err)?}else{new.clone()};
  if old.len()>4*1024*1024||new.len()>4*1024*1024||!old.lines().any(|l|l.trim()=="...")||!new.lines().any(|l|l.trim()=="..."){return Err("内置模板迁移源无效".into())}
  crate::profile::migrate(&user)?;
+ restore_builtin_spelling(&user)?;
  let hist=user.join("cree-template-index.json");
  let mut history:std::collections::BTreeSet<String>=if hist.exists(){check_regular(&hist,false)?;if fs::metadata(&hist).map_err(err)?.len()>1024*1024{return Err("模板历史过大".into())}serde_json::from_slice(&fs::read(&hist).map_err(err)?).map_err(err)?}else{Default::default()};
  let path=user.join("custom_phrase.dict.yaml");
@@ -962,26 +963,47 @@ fn correction_mode(value:Option<Value>)->String{
             .map(|mode|(*mode).to_owned()).unwrap_or_else(||"custom".into()),
     }
 }
-#[tauri::command]
-pub fn read_pinyin_correction()->Result<String,String>{
-    let(_,user)=platform::paths()?;
-    let path=user.join("wanxiang.custom.yaml");
-    // Do not claim control of an independently enabled native corrector.
-    if patch_value(&path,"translator/enable_correction")?.and_then(|v|v.as_bool())==Some(true){
-        return Ok("custom".into())
-    }
-    Ok(correction_mode(patch_value(&path,"speller/algebra")?))
-}
-#[tauri::command]
-pub fn set_pinyin_correction(mode:String)->Result<(),String>{
-    if !matches!(mode.as_str(),"off"|"basic"|"enhanced"){return Err("不支持的纠错档位".into())}
-    if read_pinyin_correction()?=="custom"{return Err("检测到手动配置的拼写代数或原生纠错；不自动覆盖".into())}
-    let(_,user)=platform::paths()?;
-    safe_patch(&user,"wanxiang.custom.yaml","speller/algebra",correction_patch(&mode))
+// Only retire the old switch's exact "off" patch. Leave hand-written
+// spelling rules, explicit native correction and enhanced profiles intact.
+// Caller owns WRITE_LOCK. Preserve comments, BOM, newlines and unrelated keys.
+fn restore_builtin_spelling(user:&Path)->Result<(),String>{
+    let file=user.join("wanxiang.custom.yaml");
+    if !file.try_exists().map_err(err)?{return Ok(())}
+    check_regular(&file,false)?;
+    let original=fs::read_to_string(&file).map_err(err)?;
+    let old="cree_pinyin_algebra:/off";
+    if !original.contains(old){return Ok(())}
+    let mut expected:Value=serde_yaml::from_str(original.trim_start_matches('\u{feff}')).map_err(err)?;
+    let patch=&expected["patch"];
+    if patch.get("translator/enable_correction").is_some() ||
+        correction_mode(patch.get("speller/algebra").cloned())!="off" {return Ok(())}
+    expected["patch"]["speller/algebra"]=correction_patch("basic");
+    if original.matches(old).count()!=1 {return Ok(())}
+    let updated=original.replacen(old,"cree_pinyin_algebra:/basic",1);
+    let check:Value=serde_yaml::from_str(updated.trim_start_matches('\u{feff}')).map_err(err)?;
+    if check!=expected{return Ok(())}
+    replace_with_backup(user,&file,updated.as_bytes())
 }
 #[cfg(test)]
 mod correction_mode_tests{
     use super::*;
+    #[test] fn retire_only_old_off_switch(){
+        let temp=tempfile::tempdir().unwrap();
+        let user=temp.path();
+        let path=user.join("wanxiang.custom.yaml");
+        let source="\u{feff}patch:\r\n  # preserve\r\n  speller/algebra:\r\n    __patch:\r\n      - cree_pinyin_algebra:/off\r\n  other: true\r\n";
+        fs::write(&path,source).unwrap();
+        restore_builtin_spelling(user).unwrap();
+        restore_builtin_spelling(user).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(),source.replace(":/off",":/basic"));
+        assert_eq!(fs::read_to_string(user.join(".cree-recovery/wanxiang.custom.yaml")).unwrap(),source);
+        for untouched in [source.replace(":/off",":/enhanced"),format!("{source}  translator/enable_correction: true\r\n"),
+                        source.replace("__patch:","__append:")]{
+            fs::write(&path,&untouched).unwrap();
+            restore_builtin_spelling(user).unwrap();
+            assert_eq!(fs::read_to_string(&path).unwrap(),untouched);
+        }
+    }
     #[test] fn profiles_roundtrip(){
         assert_eq!(correction_mode(None),"basic");
         for mode in ["off","basic","enhanced"]{

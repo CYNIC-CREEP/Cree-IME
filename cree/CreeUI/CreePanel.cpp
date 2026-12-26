@@ -52,7 +52,7 @@ static inline void ReconfigRoundInfo(IsToRoundStruct& rd,
   }
 }
 
-CreePanel::CreePanel(cree::UI& ui)
+CreePanel::CreePanel(cree::UI& ui, HWND focus)
     : m_layout(NULL),
       m_ctx(ui.ctx()),
       m_octx(ui.octx()),
@@ -61,7 +61,7 @@ CreePanel::CreePanel(cree::UI& ui)
       m_ostyle(ui.ostyle()),
       m_candidateCount(0),
       m_current_zhung_icon(),
-      m_inputPos(CRect()),
+      m_inputPos(0,0,0,0),
       m_sticky(false),
       dpi(96),
       hide_candidates(false),
@@ -82,7 +82,10 @@ CreePanel::CreePanel(cree::UI& ui)
   // for gdi+ drawings, initialization
   GdiplusStartup(&_m_gdiplusToken, &_m_gdiplusStartupInput, NULL);
 
-  HMONITOR hMonitor = MonitorFromRect(m_inputPos, MONITOR_DEFAULTTONEAREST);
+  // Initial text resources only. StagePosition always validates actual
+  // caret monitor and DPI before the first visible bitmap.
+  HMONITOR hMonitor = focus ? MonitorFromWindow(focus, MONITOR_DEFAULTTONEAREST)
+                            : MonitorFromRect(m_inputPos, MONITOR_DEFAULTTONEAREST);
   UINT dpiX = 96, dpiY = 96;
   if (hMonitor) {
     GetDpiForMonitor(hMonitor, MDT_EFFECTIVE_DPI, &dpiX, &dpiY);
@@ -92,6 +95,17 @@ CreePanel::CreePanel(cree::UI& ui)
   dpi = dpiX;
   _InitFontRes();
   m_ostyle = m_style;
+}
+
+void CreePanel::PrimeText() {
+  if (!pDWR || !pDWR->pDWFactory || !pDWR->pTextFormat) return;
+  // Resolve fallback fonts using a constant glyph pair. Never render a
+  // dummy frame or include user input in the preparation.
+  if (SUCCEEDED(pDWR->CreateTextLayout(L"\u4e2dA",2,pDWR->pTextFormat.Get(),256,128))) {
+    DWRITE_TEXT_METRICS metrics{};
+    pDWR->GetLayoutMetrics(&metrics);
+    pDWR->ResetLayout();
+  }
 }
 
 CreePanel::~CreePanel() {
@@ -318,7 +332,7 @@ LRESULT CreePanel::OnLeftClickedUp(UINT uMsg,
                                      WPARAM wParam,
                                      LPARAM lParam,
                                      BOOL& bHandled) {
-  if (hide_candidates) {
+  if (!m_layout || hide_candidates) {
     bHandled = true;
     return 0;
   }
@@ -328,7 +342,6 @@ LRESULT CreePanel::OnLeftClickedUp(UINT uMsg,
 
   ::KillTimer(m_hWnd, AUTOREV_TIMER);
   bar_scale_ = 1.0;
-  ptimer = 0;
   {
     // select by click
     CRect rect = m_layout->GetCandidateRect((int)m_ctx.cinfo.highlighted);
@@ -356,7 +369,7 @@ LRESULT CreePanel::OnLeftClickedDown(UINT uMsg,
                                        WPARAM wParam,
                                        LPARAM lParam,
                                        BOOL& bHandled) {
-  if (hide_candidates) {
+  if (!m_layout || hide_candidates) {
     bHandled = true;
     return 0;
   }
@@ -454,8 +467,7 @@ LRESULT CreePanel::OnLeftClickedDown(UINT uMsg,
         } else {
           RedrawWindow();
         }
-        ptimer = UINT_PTR(this);
-        ::SetTimer(m_hWnd, AUTOREV_TIMER, 1000, &CreePanel::OnTimer);
+        ::SetTimer(m_hWnd, AUTOREV_TIMER, 1000, nullptr);
         bHandled = true;
         return 0;
       }
@@ -465,25 +477,24 @@ LRESULT CreePanel::OnLeftClickedDown(UINT uMsg,
   return 0;
 }
 
-UINT_PTR CreePanel::ptimer = 0;
-VOID CALLBACK CreePanel::OnTimer(_In_ HWND hwnd,
-                                   _In_ UINT uMsg,
-                                   _In_ UINT_PTR idEvent,
-                                   _In_ DWORD dwTime) {
-  ::KillTimer(hwnd, idEvent);
-  CreePanel* self = (CreePanel*)ptimer;
-  ptimer = 0;
-  if (self) {
-    self->bar_scale_ = 1.0;
-    self->RedrawWindow();
+// Keep the pressed marker with its HWND. A process-wide pointer could
+// redraw a different panel or point at a destroyed composition.
+LRESULT CreePanel::OnBarTimer(UINT, WPARAM id, LPARAM, BOOL& handled) {
+  if (id!=AUTOREV_TIMER) { handled=FALSE; return 0; }
+  ::KillTimer(m_hWnd,AUTOREV_TIMER);
+  handled=TRUE;
+  if (bar_scale_!=1.0f) {
+    bar_scale_=1.0f;
+    if (m_layout && IsWindowVisible()) RedrawWindow();
   }
+  return 0;
 }
 
 LRESULT CreePanel::OnMouseMove(UINT uMsg,
                                  WPARAM wParam,
                                  LPARAM lParam,
                                  BOOL& bHandled) {
-  if (m_style.hover_type == UIStyle::NONE)
+  if (!m_layout || m_style.hover_type == UIStyle::NONE)
     return 0;
   if (m_mouse_entry == false) {
     TRACKMOUSEEVENT tme;
@@ -1263,7 +1274,10 @@ LRESULT CreePanel::OnCreate(UINT uMsg,
   m_traceWindow=GetEnvironmentVariableW(L"CREE_IME_WINDOW_TRACE",trace,4)==1 && trace[0]==L'1';
   m_mouse_entry = false;
   m_hoverIndex = -1;
-  Refresh();
+  // WM_CREATE runs before the current TSF response has supplied the caret
+  // and candidates. UI::Update or MoveTo will publish the first real frame.
+  m_frameDirty=true;
+  m_hasDrawableFrame=false;
   return TRUE;
 }
 
@@ -1287,6 +1301,8 @@ LRESULT CreePanel::OnDestroy(UINT uMsg,
       static_cast<unsigned long long>(c.resizes),static_cast<unsigned long long>(c.failures));
     OutputDebugStringW(line);
   }
+  ::KillTimer(m_hWnd,AUTOREV_TIMER);
+  bar_scale_=1.0f;
   RemovePropW(m_hWnd,L"CreeIME.CandidateWindow");
   ReleasePaintSurface();
   m_popupPlacement.reset();

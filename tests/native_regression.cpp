@@ -108,7 +108,7 @@ static std::vector<std::wstring> candidate_page(TestPipe& p,DWORD id,const char*
   return list;
 }
 static void candidate_edits(){
-  const std::wstring hello=L"action=session\nsession.client_app=cree-rules.exe\nsession.client_type=tsf\nsession.client_revision=38\n.\n";
+  const std::wstring hello=L"action=session\nsession.client_app=cree-rules.exe\nsession.client_type=tsf\nsession.client_revision=39\n.\n";
   TestPipe p,other;
   std::wstring r;
   DWORD id=p.request(CREE_IPC_START_SESSION,0,0,&r,hello);
@@ -266,9 +266,20 @@ static void ipc_tests(bool completion=true){
   require(!mor.empty() && mor.front()==L"默认","Chinese mor must prefer 默认 on a clean profile");
   for(const auto& word:mor) require(word!=L"mor"&&word!=L"mor ","hidden mor must not appear in clean first page");
   require(candidate("nihao",L"你好"),"Initial Chinese session: nihao");
+  auto select_exact=[&](const char* code,const wchar_t* word) {
+    auto words=candidate_page(p,id,code,true);
+    auto hit=std::find(words.begin(),words.end(),word);
+    require(hit!=words.end() && hit-words.begin()<9,"exact unpadded candidate");
+    auto number=static_cast<unsigned>('1'+(hit-words.begin()));
+    p.request(CREE_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(cree::KeyEvent(number,0)),id,&r);
+    require(r.find(std::wstring(L"commit=")+word+L"\n")!=std::wstring::npos,"unaltered English selection");
+  };
   require(candidate("python",L"Python"),"Chinese exact Python name candidate");
   require(candidate("github",L"GitHub"),"Chinese exact GitHub name candidate");
   require(candidate("chatgpt",L"ChatGPT"),"Chinese exact ChatGPT name candidate");
+  select_exact("python",L"Python");
+  select_exact("github",L"GitHub");
+  std::cout<<"PASS: Chinese-mode Latin selections without automatic spaces\n";
   require(candidate("zzbiggamma",L"Γ"),"Expanded Greek alphabet");
   require(candidate("zzrustlet",L"let mut value = 0;"),"Rust template");
   require(ordered("t",{L"他",L"她",L"它"}),"Single-initial high-frequency order t");
@@ -355,6 +366,9 @@ static void ipc_tests(bool completion=true){
   require(ordered("hell",{L"hello",L"hell"}),"English common completion hello");
   require(candidate("impor",L"import"),"English common import");
   require(candidate("hell",L"hell"),"Exact typed word retained");
+  select_exact("hell",L"hello");
+  select_exact("hell",L"hello");
+  std::cout<<"PASS: consecutive English completions without automatic spaces\n";
   shift(ibus::Shift_L);
   require(r.find(L"status.schema_id=wanxiang\n")!=std::wstring::npos,"Shift returns to Pinyin");
   require(candidate("nihao",L"你好"),"Pinyin candidate after English mode");
@@ -487,7 +501,7 @@ static void window_delete_regression(){
   InterlockedExchange(capture.words+2,static_cast<LONG>(GetTickCount()));
   InterlockedExchange(capture.words+1,1);
   TestPipe p;std::wstring r;
-  DWORD id=p.request(CREE_IPC_START_SESSION,0,0,&r,L"action=session\nsession.client_app=cree-window-regression.exe\nsession.client_type=imm\nsession.client_revision=38\n.\n");
+  DWORD id=p.request(CREE_IPC_START_SESSION,0,0,&r,L"action=session\nsession.client_app=cree-window-regression.exe\nsession.client_type=imm\nsession.client_revision=39\n.\n");
   require(id!=0,"window test session");
   POINT point{0,0};const auto monitor=MonitorFromPoint(point,MONITOR_DEFAULTTOPRIMARY);
   MONITORINFO mi{};mi.cbSize=sizeof(mi);
@@ -544,7 +558,7 @@ static void window_delete_regression(){
     const LONG type=load(slot+2);
     if(type==Frame&&load(slot+8)==1)++frames;
     if(type==ActualFrame&&load(slot+8)==1)++actual;
-    if(type==ServerKeyPath){++serverKeys;if(load(slot+3)==38&&load(slot+4)==38)++revisionEvents;}
+    if(type==ServerKeyPath){++serverKeys;if(load(slot+3)==39&&load(slot+4)==39)++revisionEvents;}
     if(type==PhaseDuration && load(slot+3)>=1 && load(slot+3)<=12 && load(slot+4)>=0)++phaseEvents;
   }
   require(serverKeys>0,"installed server key-path diagnostic received");
@@ -557,7 +571,7 @@ static void window_delete_regression(){
 // and repeated focus transitions. Real GPU/driver long-run validation is separate.
 static void resource_soak(){
   TestPipe p;std::wstring r;
-  const std::wstring hello=L"action=session\nsession.client_app=cree-resource-soak.exe\nsession.client_type=tsf\nsession.client_revision=38\n.\n";
+  const std::wstring hello=L"action=session\nsession.client_app=cree-resource-soak.exe\nsession.client_type=tsf\nsession.client_revision=39\n.\n";
   const DWORD id=p.request(CREE_IPC_START_SESSION,0,0,&r,hello);
   require(id!=0,"resource soak session");
   POINT point{0,0};MONITORINFO mi{};mi.cbSize=sizeof(mi);

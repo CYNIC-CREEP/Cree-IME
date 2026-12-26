@@ -99,6 +99,7 @@ STDAPI CreeTSF::Deactivate() {
   if (!_pThreadMgr || _deactivating) return S_OK;
   com_ptr<CreeTSF> keepAlive(this);
   _deactivating=true;
+  _cand->CancelPreparation();
   _positionReads.cancel();
   ++_editEpoch;
   _pendingResponse.reset();
@@ -207,6 +208,7 @@ STDMETHODIMP CreeTSF::OnSetThreadFocus() {
   return S_OK;
 }
 STDMETHODIMP CreeTSF::OnKillThreadFocus() {
+  if (_cand) _cand->CancelPreparation();
   _AbortComposition();
   return S_OK;
 }
@@ -252,6 +254,8 @@ bool CreeTSF::_RefreshStatus() {
   if (!m_client.GetResponseData(std::ref(parser))) return false;
   _status = status;
   _UpdateLanguageBar(_status);
+  if (_cand && !_deactivating && !_status.disabled && !_status.composing && !_status.ascii_mode)
+    _cand->SchedulePreparation();
   return true;
 }
 void CreeTSF::_Reconnect() {

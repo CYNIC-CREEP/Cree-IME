@@ -9,7 +9,7 @@ class cree::UIImpl {
  public:
   CreePanel panel;
 
-  UIImpl(cree::UI& ui) : panel(ui), shown(false) {}
+  UIImpl(cree::UI& ui, HWND focus) : panel(ui,focus), shown(false) {}
   ~UIImpl() {}
   void Refresh() {
     if (!panel.IsWindow())
@@ -89,6 +89,16 @@ VOID CALLBACK UIImpl::OnTimer(_In_ HWND hwnd,
   self->Hide();
 }
 
+// Only the owning thread may prepare or use a panel. No candidate HWND,
+// layout of user text, or presentation occurs during idle preparation.
+void UI::PrepareText(HWND focus) {
+  if (pimpl_ || !focus) return;
+  CreeDpiScope dpiScope;
+  auto prepared=std::make_unique<UIImpl>(*this,focus);
+  prepared->panel.PrimeText();
+  if (!pimpl_) pimpl_=prepared.release();
+}
+
 bool UI::Create(HWND parent) {
   CreeDpiScope dpiScope;
   if (pimpl_) {
@@ -100,7 +110,7 @@ bool UI::Create(HWND parent) {
     return true;
   }
 
-  pimpl_ = new UIImpl(*this);
+  pimpl_ = new UIImpl(*this,parent);
   if (!pimpl_)
     return false;
 

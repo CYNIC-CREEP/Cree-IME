@@ -283,6 +283,93 @@ static void punctuationProbe(ITfThreadMgr* manager,ITfKeystrokeMgr* keys,HWND ed
   std::puts("PASS: mode button pixels, Shift and independent punctuation");
 }
 
+// Only in a disposable RichEdit host. No synthetic OS keyboard events.
+struct FrameProbeCounters {
+  HANDLE map=nullptr;
+  const LONG64* data=nullptr;
+  explicit FrameProbeCounters(DWORD pid) {
+    const auto name=std::wstring(L"Local\\CreeIME.Perf.v035.")+std::to_wstring(pid);
+    map=OpenFileMappingW(FILE_MAP_READ,FALSE,name.c_str());
+    if(map)data=static_cast<const LONG64*>(MapViewOfFile(map,FILE_MAP_READ,0,0,704*8));
+    check(data && data[0]>=38,"expected service and host counters");
+  }
+  long long total(int phase) const {return data[64+phase*20+19];}
+  ~FrameProbeCounters(){if(data)UnmapViewOfFile(data);if(map)CloseHandle(map);}
+};
+
+static void firstFrame(ITfKeystrokeMgr* keys,HWND edit){
+  wchar_t pid[32]{};
+  check(GetEnvironmentVariableW(L"CREE_TEST_PID",pid,32)>0,"service PID");
+  FrameProbeCounters local(GetCurrentProcessId()),server(wcstoul(pid,nullptr,10));
+  auto visible=[](){
+    HWND h=nullptr;
+    EnumThreadWindows(GetCurrentThreadId(),findPanel,reinterpret_cast<LPARAM>(&h));
+    RECT rect{};
+    return h && GetWindowRect(h,&rect) && !IsRectEmpty(&rect);
+  };
+  auto down=[&](UINT vk){
+    check(GetFocus()==edit,"first-key focus");
+    LPARAM lp=1|(MapVirtualKeyW(vk,MAPVK_VK_TO_VSC)<<16);
+    BOOL eat=FALSE;
+    check(keys->TestKeyDown(vk,lp,&eat)==S_OK && eat &&
+          keys->KeyDown(vk,lp,&eat)==S_OK && eat,"first-key accepted");
+  };
+  auto up=[&](UINT vk){
+    LPARAM lp=1|(MapVirtualKeyW(vk,MAPVK_VK_TO_VSC)<<16)|0xc0000000u;
+    BOOL eat=FALSE;
+    if(keys->TestKeyUp(vk,lp,&eat)==S_OK && eat)
+      check(keys->KeyUp(vk,lp,&eat)==S_OK,"first-key release");
+  };
+  auto waitFor=[&](const auto& done){
+    const auto end=Clock::now()+std::chrono::seconds(2);
+    while(!done() && Clock::now()<end){
+      pump(0);
+      if(!done())MsgWaitForMultipleObjectsEx(0,nullptr,1,QS_ALLINPUT,MWMO_INPUTAVAILABLE);
+    }
+    check(done(),"first frame or committed text missing");
+  };
+  auto take=[&](){
+    return std::vector<long long>{local.total(2),server.total(10),server.total(11),
+      local.total(3),local.total(6),local.total(8),local.total(9),local.total(27),
+      local.total(23),local.total(4),local.total(5),local.total(19),local.data[20],
+      local.data[25],local.total(7),local.total(21)};
+  };
+  std::printf("host revision=%lld targets before input=%lld prepared=%lld prepare_us=%lld\n",
+              local.data[0],local.data[25],local.data[46],local.data[47]);
+  check(local.data[46]<=1,"preparation is one-shot");
+  std::wstring expected;
+  std::vector<long long> warm;
+  for(int i=0;i<21;++i){
+    check(!visible(),"no old candidate frame");
+    auto delta=take();
+    auto start=Clock::now();
+    down('N');
+    auto key=Clock::now();
+    waitFor(visible);
+    auto end=Clock::now();
+    auto now=take();
+    for(size_t k=0;k<now.size();k++)now[k]-=delta[k];
+    auto elapsed=std::chrono::duration_cast<std::chrono::microseconds>(end-start).count();
+    if(i)warm.push_back(elapsed);
+    std::printf("first-frame sample=%d visible=%lld keydown=%lld",i,elapsed,
+      std::chrono::duration_cast<std::chrono::microseconds>(key-start).count());
+    const char* labels[]={"ipc","engine","reply","position","extent","refresh","paint","layout",
+                          "publish","queue","apply","parse","frames","targets","inline","ensure"};
+    for(size_t k=0;k<now.size();k++)std::printf(" %s=%lld",labels[k],now[k]);
+    std::puts("");
+    check(now[12]>0,"visible window must contain a newly published frame");
+    if(local.data[0]>=39)check(now[12]==1,"no duplicate frame before first visibility");
+    up('N');
+    for(auto k:std::wstring(L"IHAO ")){down(k);up(k);pump(0);}
+    expected+=L"你好";
+    waitFor([&](){wchar_t actual[128]{};GetWindowTextW(edit,actual,128);
+      return !visible() && expected==actual;});
+    pump(10);
+  }
+  stats("subsequent-first-frame",warm);
+  check(!local.data[21] && !local.data[17] && !local.data[18],"frame and edit balance");
+}
+
 static int host(const std::wstring& mode) {
   bool microsoft=mode==L"--pinyin";
   GUID cls=microsoft?guid(L"{81D4E9C9-1D3B-41BC-9E6C-4B40BF79E35E}"):cree;
@@ -357,6 +444,10 @@ static int host(const std::wstring& mode) {
   if (hr!=S_OK || current!=cls) {
     std::printf("UNAVAILABLE wrong foreground TIP %08lx\n",current.Data1);
     return 2;
+  }
+  if(mode==L"--first-frame"){
+    firstFrame(keys.Get(),edits[0]);
+    DestroyWindow(root);manager->Deactivate();return 0;
   }
   if (mode==L"--western" || mode==L"--chinese"){
     punctuationProbe(manager.Get(),keys.Get(),edits[0],mode==L"--western");
@@ -461,7 +552,7 @@ static int host(const std::wstring& mode) {
   if(!microsoft){
     check(h!=nullptr,"new TSF statistics");
     auto data=static_cast<const LONG64*>(MapViewOfFile(h,FILE_MAP_READ,0,0,704*8));
-    check(data && data[0]==38,"TSF revision");
+    check(data && data[0]==39,"TSF revision");
     std::printf("reconnects=%lld pending=%lld peak=%lld merged=%lld abandoned=%lld rejected=%lld commits=%lld frames=%lld queue_max_us=%lld latest_max_us=%lld\n",
        data[13],data[14],data[15],data[16],data[17],data[18],data[19],data[20],data[162],data[482]);
     check(data[14]==0 && !data[17] && !data[18] && data[19]==40,"write session balance");
@@ -482,7 +573,7 @@ int wmain(int argc,wchar_t** argv) {
   check(SUCCEEDED(CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED)),"STA");
   int result=0;
   if (mode==L"--factory" || mode==L"--baseline") factory(mode==L"--baseline");
-  else if (mode==L"--western" || mode==L"--chinese" || mode==L"--cree" || mode==L"--pinyin" || mode==L"--lock" ||
+  else if (mode==L"--first-frame" || mode==L"--western" || mode==L"--chinese" || mode==L"--cree" || mode==L"--pinyin" || mode==L"--lock" ||
            mode==L"--menu" || mode==L"--host-ui" || mode==L"--reconnect") result=host(mode);
   else result=3;
   CoUninitialize();

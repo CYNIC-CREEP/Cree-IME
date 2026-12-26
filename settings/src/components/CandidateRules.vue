@@ -80,7 +80,7 @@ async function save(row:Rule){
  </div>
  <template v-for="g in sections" :key="g.value">
    <button class="setting section-toggle" type="button" :disabled="busy" :aria-expanded="tab===g.value" @click="toggle(g.value)">
-    {{g.label}}<ChevronRight :size="16" :class="{open:tab===g.value}"/>
+    <span>{{g.label}}</span><ChevronRight :size="16" :class="{open:tab===g.value}"/>
    </button>
    <div v-if="tab===g.value" class="expanded">
      <input v-if="rows.some(r=>r.action===tab)" v-model="filter" aria-label="搜索候选词或拼音" placeholder="搜索候选词或拼音"/>
@@ -96,7 +96,8 @@ async function save(row:Rule){
 </template>
 <style scoped>
 .rule-heading,.section-toggle,.item{display:flex;align-items:center;gap:10px}
-.rule-heading{margin:18px 0 6px 8px}.rule-heading h2.section-label{margin:0}.rule-heading button{margin-left:auto}
+.rule-heading h2.section-label{margin:0}
+.rule-heading button{margin-left:auto;width:32px;height:32px}
 .section-toggle svg,.reading,.empty{color:var(--muted)}
 .open{transform:rotate(90deg)}.editor,.expanded{display:grid;gap:10px;padding:12px 0}
 .expanded{max-height:340px;overflow:auto}.item span{overflow-wrap:anywhere}.item button{margin-left:auto;flex-shrink:0}

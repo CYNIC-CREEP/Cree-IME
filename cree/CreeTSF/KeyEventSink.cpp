@@ -71,6 +71,7 @@ STDAPI CreeTSF::OnSetFocus(BOOL fForeground) {
       _RefreshStatus();
     }
   } else {
+    if (_cand) _cand->CancelPreparation();
     _AbortComposition();
     m_client.FocusOut();
   }

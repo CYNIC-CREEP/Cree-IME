@@ -1,5 +1,8 @@
 #include "stdafx.h"
+#include <commctrl.h>
+#pragma comment(lib,"comctl32.lib")
 #include <CreeNativeWindowTrace.h>
+#include <CreePerfCounters.h>
 
 #include "CreeTSF.h"
 #include "CandidateList.h"
@@ -16,9 +19,69 @@ CCandidateList::CCandidateList(com_ptr<CreeTSF> pTextService)
   DllAddRef();
 }
 
-CCandidateList::~CCandidateList() { DllRelease(); }
+CCandidateList::~CCandidateList() {
+  CancelPreparation();
+  DllRelease();
+}
+
+// A single low-priority WM_TIMER on the TSF owner thread. This is a
+// message-only window, never an input/candidate surface. A first key
+// arriving sooner takes the normal synchronous path with no waiting.
+void CCandidateList::SchedulePreparation() {
+  if (!_tsf || prepared_ || preparationWindow_ || _uiElementBegun ||
+      _style.font_point<=0 || !GetFocus()) return;
+  com_ptr<CCandidateList> hold(this);
+  HWND h=CreateWindowExW(0,L"STATIC",nullptr,0,0,0,0,0,HWND_MESSAGE,nullptr,nullptr,nullptr);
+  if (!h) return;
+  if (!_tsf || prepared_ || preparationWindow_ ||
+      !SetWindowSubclass(h,OnPrepare,1,reinterpret_cast<DWORD_PTR>(this))) {
+    DestroyWindow(h);
+    return;
+  }
+  preparationWindow_=h;
+  if (!SetTimer(h,1,60,nullptr)) CancelPreparation();
+}
+
+void CCandidateList::CancelPreparation() {
+  HWND h=preparationWindow_;
+  if (!h) return;
+  preparationWindow_=nullptr;
+  KillTimer(h,1);
+  RemoveWindowSubclass(h,OnPrepare,1);
+  DestroyWindow(h);
+}
+
+LRESULT CALLBACK CCandidateList::OnPrepare(HWND h,UINT message,WPARAM id,LPARAM lp,
+                                          UINT_PTR subclass,DWORD_PTR data) {
+  auto* self=reinterpret_cast<CCandidateList*>(data);
+  if (message==WM_NCDESTROY) {
+    if (self->preparationWindow_==h) self->preparationWindow_=nullptr;
+    RemoveWindowSubclass(h,OnPrepare,subclass);
+  }
+  if (message!=WM_TIMER || id!=1 || self->preparationWindow_!=h)
+    return DefSubclassProc(h,message,id,lp);
+  com_ptr<CCandidateList> hold(self);
+  self->CancelPreparation();
+  HWND focus=GetFocus();
+  if (!self->_tsf || self->prepared_ || self->_uiElementBegun || !focus ||
+      !IsWindowVisible(focus) || GetAncestor(focus,GA_ROOT)!=GetForegroundWindow() ||
+      GetInputState()) return 0;
+  self->prepared_=true;
+  try {
+    const auto start=cree_perf::Clock::now();
+    self->_ui->style()=self->_style;
+    self->_ui->PrepareText(focus);
+    cree_perf::add(cree_perf::PreparationMicros,std::chrono::duration_cast<std::chrono::microseconds>(
+        cree_perf::Clock::now()-start).count());
+    cree_perf::add(cree_perf::Preparations);
+  } catch (...) {
+    // A failed optimization must never stop ordinary candidate creation.
+  }
+  return 0;
+}
 
 void CCandidateList::DisconnectService() {
+  CancelPreparation();
   ++menuGeneration;
   _ui->candidateMenu={};
   _tsf.Release();
@@ -332,6 +395,7 @@ void CCandidateList::Destroy() {
 }
 
 void CCandidateList::DestroyAll() {
+  CancelPreparation();
   // EndUI();
   Show(FALSE);
   _DisposeUIWindowAll();
@@ -384,6 +448,8 @@ HRESULT CCandidateList::_UpdateUIElement() {
 }
 
 void CCandidateList::StartUI() {
+  CancelPreparation();
+  prepared_=true;
   if (_uiElementBegun || !_tsf) return;
   com_ptr<CCandidateList> keepAlive(this);
   _visibility.reset();

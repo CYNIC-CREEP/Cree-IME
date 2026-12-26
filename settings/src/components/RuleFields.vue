@@ -42,7 +42,7 @@ const theme=[inherit,{label:'浅色',value:'cree_light'},{label:'深色',value:'
  </div>
 </template>
 <style scoped>
-.fields .setting{min-height:54px;padding-block:7px;font-size:14px}
+.fields .setting{min-height:56px;padding-block:7px;font-size:14px}
 .fields .setting:last-child{border-bottom:0}
 .fields .segment,.fields .cree-select{flex-basis:158px;width:158px;max-width:100%}
 .editor-actions{justify-content:flex-end;gap:10px;margin-top:12px}

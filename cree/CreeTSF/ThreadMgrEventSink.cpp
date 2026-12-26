@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "CreeTSF.h"
+#include "CandidateList.h"
 
 STDAPI CreeTSF::OnInitDocumentMgr(ITfDocumentMgr* pDocMgr) {
   return S_OK;
@@ -16,6 +17,11 @@ STDAPI CreeTSF::OnSetFocus(ITfDocumentMgr* pDocMgrFocus,
     _AbortComposition();
   }
   _InitTextEditSink(pDocMgrFocus);
+  if (_cand && !_deactivating) {
+    if (!pDocMgrFocus) _cand->CancelPreparation();
+    else if (!_status.disabled && !_status.ascii_mode && !_status.composing)
+      _cand->SchedulePreparation();
+  }
 
   com_ptr<ITfDocumentMgr> pCandidateListDocumentMgr;
   com_ptr<ITfContext> pTfContext = _GetUIContextDocument();

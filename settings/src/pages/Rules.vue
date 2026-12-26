@@ -118,12 +118,12 @@ async function del(){
 <style scoped>
 .rule-group:not(:last-child){border-bottom:1px solid var(--line)}
 .rule-group>.setting{border:0;gap:8px}
-.rule-editor{padding:8px 16px 14px;margin:0 0 12px;border:1px solid var(--line);border-radius:20px;scroll-margin:12px;background:color-mix(in srgb,var(--bg) 62%,var(--paper))}
+.rule-editor{--panel-gutter:16px;--radius-card:20px;padding:8px var(--panel-gutter) 14px;margin:0 0 12px;border:1px solid var(--line);border-radius:20px;scroll-margin:12px;background:color-mix(in srgb,var(--bg) 62%,var(--paper))}
 .editor-heading,.editor-field{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;min-width:0;overflow-wrap:anywhere}
 .editor-heading{color:var(--muted);font-size:13px}
 .editor-heading span,.editor-field span{min-width:0;flex:1}
 .new-rule>.segment{flex-wrap:wrap}
 .new-rule .search input{border:0;background:transparent;padding:0;box-shadow:none}
 .new-rule .search:focus-within{border-color:var(--accent)}
-@media(max-width:610px){.rule-editor{padding-inline:12px}.rule-app{min-width:105px}.rule-group>.setting>.row-actions{margin-left:auto}}
+@media(max-width:610px){.rule-editor{--panel-gutter:12px}.rule-app{min-width:105px}.rule-group>.setting>.row-actions{margin-left:auto}}
 </style>

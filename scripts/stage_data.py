@@ -8,6 +8,7 @@ from ranking import build as build_ranking
 from sequence_overlay import install_sequence_overlay
 from pinyin_correction import build_profiles
 from ruamel.yaml import YAML
+from ruamel.yaml.scalarstring import DoubleQuotedScalarString
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = ROOT / 'wanxiang'
@@ -17,6 +18,23 @@ Y = YAML(typ='rt')
 Y.preserve_quotes = True
 Y.allow_duplicate_keys = False
 Y.width = 4096
+
+def install_english_format(data):
+    # The upstream switch only covers spaces *between* commits. The English
+    # formatter also reconstructs sentences and appends fallback suffixes.
+    # Gate both insertions in the staged copy, never strip candidate text.
+    source=(data/'lua/wanxiang/super_english.lua').read_text(encoding='utf-8')
+    changes=[
+        ('if env.schema_id == "wanxiang_english" then\n            final_text = restore_sentence_spacing_text(',
+         'if env.schema_id == "wanxiang_english" and env.english_spacing_mode ~= "off" then\n            final_text = restore_sentence_spacing_text('),
+        ('if has_spacing or last_len > 3 then',
+         'if env.english_spacing_mode ~= "off" and (has_spacing or last_len > 3) then')
+    ]
+    for old,new in changes:
+        if source.count(old)!=1:
+            raise ValueError('Unexpected upstream English formatter')
+        source=source.replace(old,new)
+    (data/'lua/cree/english_format.lua').write_text(source,encoding='utf-8',newline='\n')
 
 def read(path):
     with path.open(encoding='utf-8-sig') as f:
@@ -80,6 +98,7 @@ def stage():
         obj['schema']['icon']='icons/cree_en.ico'
         obj['schema']['ascii_icon']='icons/cree_en.ico'
         obj['translator']['enable_completion']=True
+        obj['wanxiang_english']['english_spacing']=DoubleQuotedScalarString('off')
         obj['cree_rank']={'high_frequency':True,'common_only':False}
         filters=obj['engine']['filters']
         english_filter=filters.index('lua_filter@*wanxiang.super_english*F')
@@ -87,12 +106,14 @@ def stage():
         filters.insert(english_filter,'lua_filter@*cree.rank')
         write(english,obj)
         ranking=build_ranking(data,PRESETS)
+        install_english_format(data)
         eng_dict=data/'wanxiang_english.dict.yaml'
         obj=read(eng_dict);obj['import_tables']=['cree_english_core','cree_english_extension'];write(eng_dict,obj)
         zh=data/'wanxiang.schema.yaml'
         build_profiles(data,read,write)
         obj=read(zh);filters=obj['engine']['filters']
         obj['speller']['algebra']={'__patch':['cree_pinyin_algebra:/basic']}
+        obj['wanxiang_english']['english_spacing']=DoubleQuotedScalarString('off')
         obj['cree_rank']={'chinese':True}
         obj['cree_extras']={'emoji':True,'kaomoji':True,'count':2}
         obj['engine']['translators'].append('lua_translator@*cree.extras')
@@ -137,7 +158,7 @@ def stage():
             if tuple(row[:2]) not in keys:
                 new.append(row); keys.add(tuple(row[:2]))
         with dest.open('a',encoding='utf-8',newline='\n') as f:
-            f.write('\n\n# Cree IME V0.38 bundled phrases\n')
+            f.write('\n\n# Cree IME V0.39 bundled phrases\n')
             for row in new: f.write('\t'.join(row)+'\n')
         # verify all 107 exact records; fail closed before replacing prior stage
         actual=records(dest)
@@ -145,7 +166,7 @@ def stage():
         assert all(row in actual for row in existing)
         assert read(data/'default.yaml')['menu']['page_size']==6
         assert len(list(data.rglob('*.dict.yaml')))==24
-        manifest={'product':'V0.38','base':'18.2.1','phrase_count':len(additions),'added':len(new),'professional_added':count,'ranking':ranking,'files':{f.relative_to(data).as_posix():digest(f) for f in sorted(data.rglob('*')) if f.is_file()}}
+        manifest={'product':'V0.39','base':'18.2.1','phrase_count':len(additions),'added':len(new),'professional_added':count,'ranking':ranking,'files':{f.relative_to(data).as_posix():digest(f) for f in sorted(data.rglob('*')) if f.is_file()}}
         (data/'cree-manifest.json').write_text(json.dumps(manifest,indent=2),encoding='utf-8')
         if OUT.exists():
             # only replace our own previous stage, never an arbitrary folder
