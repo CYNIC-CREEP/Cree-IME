@@ -9,8 +9,11 @@ $lockPath=Join-Path $root 'cree-model-transfer.lock'
 New-Item -ItemType Directory -Path $root | Out-Null
 if([IO.Path]::GetDirectoryName((Resolve-Path -LiteralPath $root).ProviderPath) -ne $base){throw 'Invalid fixture root'}
 $code=[IO.File]::ReadAllText((Join-Path $repo 'scripts\idle-settings.cs'))
-Add-Type -TypeDefinition $code -ReferencedAssemblies 'System.dll','System.Management.dll'
-Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $repo 'tests\idle_settings_fixture.cs'))) -OutputAssembly $fixture -OutputType WindowsApplication
+# NSIS extracts its native System.dll next to this script. Use
+# absolute .NET assembly locations, independent of the working directory.
+$assemblies=@([Diagnostics.Process].Assembly.Location,[System.Management.ManagementObjectSearcher].Assembly.Location)
+Add-Type -TypeDefinition $code -ReferencedAssemblies $assemblies
+Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $repo 'tests\idle_settings_fixture.cs'))) -OutputAssembly $fixture -OutputType WindowsApplication -ReferencedAssemblies ([Diagnostics.Process].Assembly.Location)
 $session=[Diagnostics.Process]::GetCurrentProcess().SessionId
 $watch=[CreeIdleSettings]::new($root,$session,$root)
 $other=[CreeIdleSettings]::new($repo,$session,$root)

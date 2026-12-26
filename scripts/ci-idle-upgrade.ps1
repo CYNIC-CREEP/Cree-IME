@@ -26,7 +26,7 @@ $before=(Get-FileHash -LiteralPath $custom).Hash
 if((Resolve-Path -LiteralPath $dir).ProviderPath -ne $dir -or ((Get-Item -LiteralPath $dir).Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Unexpected program directory'}
 Move-Item -LiteralPath $exe -Destination (Join-Path $dir 'original-settings.exe')
 $source=Join-Path $root 'tests\idle_settings_fixture.cs'
-Add-Type -TypeDefinition ([IO.File]::ReadAllText($source)) -OutputAssembly $exe -OutputType WindowsApplication
+Add-Type -TypeDefinition ([IO.File]::ReadAllText($source)) -OutputAssembly $exe -OutputType WindowsApplication -ReferencedAssemblies ([Diagnostics.Process].Assembly.Location)
 $loop=Start-Process -FilePath $exe -WindowStyle Hidden -PassThru
 Start-Sleep -Milliseconds 1000
 if($loop.HasExited -or $loop.MainWindowHandle -ne [IntPtr]::Zero){throw 'Did not reproduce windowless settings'}

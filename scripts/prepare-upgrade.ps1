@@ -52,7 +52,10 @@ try {
                             try{
                                 Import-Module ([IO.Path]::Combine($env:PSModulePath,'Microsoft.PowerShell.Utility','Microsoft.PowerShell.Utility.psd1'))
                                 $code=[IO.File]::ReadAllText([IO.Path]::Combine($PSScriptRoot,'idle-settings.cs'))
-                                Add-Type -TypeDefinition $code -ReferencedAssemblies 'System.dll','System.Management.dll'
+                                # NSIS extracts its native System.dll next to this script. Use
+                                # absolute .NET assembly locations, independent of the working directory.
+                                $assemblies=@([Diagnostics.Process].Assembly.Location,[System.Management.ManagementObjectSearcher].Assembly.Location)
+                                Add-Type -TypeDefinition $code -ReferencedAssemblies $assemblies
                                 $idleHelper='ready'
                             }catch{$idleHelper='unavailable';continue}
                         }
@@ -91,6 +94,7 @@ try {
     }
     $left=@(Get-CreeRunning 'CreeIMESettings')
     foreach($app in $left){if($app.MainWindowHandle -ne [IntPtr]::Zero){exit 11}}
+    if($left.Count -and $idleHelper -eq 'unavailable'){exit 15}
     if($left.Count){exit 14}
     exit 12
 } catch {

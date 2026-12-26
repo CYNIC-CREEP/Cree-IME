@@ -725,6 +725,8 @@ prepare_running:
   StrCpy $R1 "无法确认旧程序状态。请关闭 Cree IME 后重试。"
   StrCmp $R0 "11" 0 +2
   StrCpy $R1 "设置窗口仍在使用。请保存编辑内容，等待下载或部署结束，关闭设置后重试。"
+  StrCmp $R0 "15" 0 +2
+  StrCpy $R1 "无法加载后台退出检查。请先保存工作，注销并重新登录 Windows 后直接更新。"
   StrCmp $R0 "14" 0 +2
   StrCpy $R1 "设置窗口已关闭，但后台进程尚未退出。请等待任务结束后重试。若仍未退出，请保存工作，注销并重新登录 Windows 后再更新。"
   StrCmp $R0 "12" 0 +2
