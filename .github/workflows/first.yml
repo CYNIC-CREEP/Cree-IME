@@ -1,0 +1,36 @@
+name: Measure V0.38 candidate first paint in RichEdit
+on:
+  push:
+    branches: [ci/v039-first]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  baseline:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: Cree IME V0.38
+          run-id: 51881045824
+          github-token: ${{ github.token }}
+          path: baseline
+      - name: Enable Chinese for the disposable RichEdit user
+        shell: powershell
+        run: |
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Disposable runner only' }
+          $languages=New-WinUserLanguageList zh-CN
+          $languages.Add('en-US')
+          Set-WinUserLanguageList $languages -Force
+      - name: First-frame fixture
+        shell: pwsh
+        run: ./scripts/ci-first-frame.ps1 -Baseline baseline/Cree-IME-V0.38-Setup.exe
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: first-frame-samples
+          path: frames/
