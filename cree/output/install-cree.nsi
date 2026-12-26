@@ -714,6 +714,7 @@ path_validated:
   InitPluginsDir
   SetOutPath "$PLUGINSDIR"
   File /oname=cree-prepare-upgrade.ps1 "..\..\scripts\prepare-upgrade.ps1"
+  File /oname=idle-settings.cs "..\..\scripts\idle-settings.cs"
 prepare_running:
   nsExec::Exec /TIMEOUT=45000 '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\cree-prepare-upgrade.ps1" -Target "$INSTDIR"'
   Pop $R0
@@ -724,6 +725,8 @@ prepare_running:
   StrCpy $R1 "无法确认旧程序状态。请关闭 Cree IME 后重试。"
   StrCmp $R0 "11" 0 +2
   StrCpy $R1 "设置窗口仍在使用。请保存编辑内容，等待下载或部署结束，关闭设置后重试。"
+  StrCmp $R0 "14" 0 +2
+  StrCpy $R1 "设置窗口已关闭，但后台进程尚未退出。请等待任务结束后重试。若仍未退出，请保存工作，注销并重新登录 Windows 后再更新。"
   StrCmp $R0 "12" 0 +2
   StrCpy $R1 "输入服务尚未退出。请等待它完成启动或当前任务，然后重试。"
   MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$R1" IDRETRY prepare_running
@@ -1262,15 +1265,15 @@ wrong_path:
 FunctionEnd
 
 Section "Uninstall"
-  ; Do not force-close a settings window that may be saving a file.
-  nsExec::ExecToStack 'tasklist.exe /FI "IMAGENAME eq CreeIMESettings.exe" /FO CSV /NH'
+  ; Keep visible settings open during uninstall. Use the same scoped check
+  ; for a closed window whose message pump remained alive.
+  InitPluginsDir
+  SetOutPath "$PLUGINSDIR"
+  File /oname=cree-prepare-upgrade.ps1 "..\..\scripts\prepare-upgrade.ps1"
+  File /oname=idle-settings.cs "..\..\scripts\idle-settings.cs"
+  nsExec::Exec /TIMEOUT=45000 '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\cree-prepare-upgrade.ps1" -Target "$INSTDIR" -SettingsOnly'
   Pop $R0
-  Pop $R1
-  ${If} $R0 != 0
-    Goto settings_open
-  ${EndIf}
-  ${UnStrStr} $R2 $R1 "CreeIMESettings.exe"
-  StrCmp $R2 "" 0 settings_open
+  StrCmp $R0 "0" 0 settings_open
   ; Restore only a default override explicitly managed by Cree for this user.
   ClearErrors
   ReadRegStr $R0 HKCU "Software\CreeIME\SystemInput" "PreviousOverride"
@@ -1337,9 +1340,13 @@ skip_default_restore:
   Goto finished
 settings_open:
   StrCpy $R1 24
+  StrCpy $R2 "请先关闭 Cree IME 设置窗口，再卸载。"
+  StrCmp $R0 "11" +2
+  StrCpy $R2 "设置后台进程尚未退出或无法验证。请保存工作，等待任务结束后再卸载。"
   IfSilent +2
-  MessageBox MB_OK|MB_ICONINFORMATION "请先关闭 Cree IME 设置窗口，再卸载。"
-  Goto report_failed
+  MessageBox MB_OK|MB_ICONINFORMATION "$R2"
+  SetErrorLevel $R1
+  Quit
 default_restore_failed:
   StrCpy $R1 25
   Goto report_failed

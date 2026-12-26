@@ -111,6 +111,9 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+      - name: Exercise orphan message pump, live model lock and CLI exclusions
+        shell: powershell
+        run: ./scripts/test-idle-settings.ps1
       - name: Execute production NSIS path guard in actual silent processes
         shell: pwsh
         run: ./scripts/ci-path-guard.ps1
@@ -412,6 +415,27 @@ jobs:
           path: smoke-diagnostics/
           if-no-files-found: warn
           retention-days: 7
+  idle-upgrade:
+    needs: native
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: Cree IME V0.38
+          run-id: 51881045824
+          github-token: ${{ github.token }}
+          path: previous
+      - uses: actions/download-artifact@v7
+        with:
+          name: cree-v039-beta-staging-${{ github.sha }}
+          path: update
+      - name: Upgrade a real installation with no visible settings window
+        shell: powershell
+        run: ./scripts/ci-idle-upgrade.ps1
   first-frame:
     needs: native
     runs-on: windows-2022
@@ -585,7 +609,7 @@ jobs:
             reconnect.txt
           if-no-files-found: error
   delivery:
-    needs: [install, upgrade, coexistence, installer-ui, performance, input-mode, first-frame]
+    needs: [install, upgrade, coexistence, installer-ui, performance, input-mode, first-frame, idle-upgrade]
     runs-on: windows-2022
     timeout-minutes: 10
     steps:

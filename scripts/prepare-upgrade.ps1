@@ -1,6 +1,6 @@
 # Installer only. Run after the protected installed path and deployment guard
 # have both been checked. Never terminate a process or launch a user-supplied path.
-param([Parameter(Mandatory=$true)][string]$Target)
+param([Parameter(Mandatory=$true)][string]$Target,[switch]$SettingsOnly)
 $ErrorActionPreference='Stop'
 try {
     $env:PSModulePath=[IO.Path]::Combine($PSHOME,'Modules')
@@ -27,25 +27,46 @@ try {
     # A window may appear well after process creation. Ask each window once
     # through WM_CLOSE. The settings app can refuse a close while saving.
     $requested=@{}
+    $idleChecks=@{}
+    $idleHelper='pending'
+    $nextProbe=1000
     $timer=[Diagnostics.Stopwatch]::StartNew()
     $lastQuit=-2000
     $quiet=0
     while($timer.ElapsedMilliseconds -lt 30000){
         $settings=@(Get-CreeRunning 'CreeIMESettings')
         if($settings.Count){
+            $probe=$timer.ElapsedMilliseconds -ge $nextProbe
+            if($probe){$nextProbe=$timer.ElapsedMilliseconds+800}
             foreach($app in $settings){
                 try {
                     $app.Refresh()
                     $window=$app.MainWindowHandle
-                    if($window -ne [IntPtr]::Zero -and !$requested.ContainsKey($app.Id)){
-                        if($app.CloseMainWindow()){$requested[$app.Id]=$true}
+                    $key="$($app.Id)/$($app.StartTime.Ticks)"
+                    if($window -ne [IntPtr]::Zero){
+                        $idleChecks.Remove($key)
+                        if($SettingsOnly){exit 11}
+                        if(!$requested.ContainsKey($key) -and $app.CloseMainWindow()){$requested[$key]=$true}
+                    }elseif($probe -and $idleHelper -ne 'unavailable'){
+                        if($idleHelper -eq 'pending'){
+                            try{
+                                Import-Module ([IO.Path]::Combine($env:PSModulePath,'Microsoft.PowerShell.Utility','Microsoft.PowerShell.Utility.psd1'))
+                                $code=[IO.File]::ReadAllText([IO.Path]::Combine($PSScriptRoot,'idle-settings.cs'))
+                                Add-Type -TypeDefinition $code -ReferencedAssemblies 'System.dll','System.Management.dll'
+                                $idleHelper='ready'
+                            }catch{$idleHelper='unavailable';continue}
+                        }
+                        if(!$idleChecks.ContainsKey($key)){
+                            $idleChecks[$key]=[CreeIdleSettings]::new($Target,$desktop,[IO.Path]::Combine($env:APPDATA,'CreeIME'))
+                        }
+                        [void]$idleChecks[$key].Observe($app)
                     }
                 } catch {
                     if(!$app.HasExited){throw}
                 }
             }
             $quiet=0
-        } elseif(@(Get-CreeRunning 'CreeIMEServer').Count){
+        } elseif(!$SettingsOnly -and @(Get-CreeRunning 'CreeIMEServer').Count){
             $quiet=0
             # A successful /quit can mean the old pipe did not yet exist.
             # Require the actual old instance to leave before taking a snapshot.
@@ -68,7 +89,9 @@ try {
         }
         [Threading.Thread]::Sleep(150)
     }
-    if(@(Get-CreeRunning 'CreeIMESettings').Count){exit 11}
+    $left=@(Get-CreeRunning 'CreeIMESettings')
+    foreach($app in $left){if($app.MainWindowHandle -ne [IntPtr]::Zero){exit 11}}
+    if($left.Count){exit 14}
     exit 12
 } catch {
     [Console]::Error.WriteLine($_.Exception.Message)

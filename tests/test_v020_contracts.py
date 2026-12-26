@@ -221,7 +221,7 @@ class Contracts(unittest.TestCase):
  def test_upgrade_gates(self):
     w=read(".github/workflows/cree-windows.yml")
     s=read("scripts/ci-upgrade-smoke.ps1")
-    self.assertIn("needs: [install, upgrade, coexistence, installer-ui, performance, input-mode, first-frame]",w)
+    self.assertIn("needs: [install, upgrade, coexistence, installer-ui, performance, input-mode, first-frame, idle-upgrade]",w)
     self.assertIn("scenario: [fresh, upgrade]",w)
     self.assertIn("ci-first-frame.ps1 -Baseline baseline/Cree-IME-V0.38-Setup.exe -Update update/Cree-IME-V0.39-Setup.exe",w)
     self.assertIn("tests/spacing_regression.lua",w)
