@@ -1,0 +1,59 @@
+name: Check the packaged idle settings recovery
+on:
+  push:
+    branches: [ci/v039-setup-check]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  upgrade:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: Cree IME V0.38
+          run-id: 51881045824
+          github-token: ${{ github.token }}
+          path: previous
+      - uses: actions/download-artifact@v7
+        with:
+          name: Cree IME V0.39
+          run-id: 51888538081
+          github-token: ${{ github.token }}
+          path: verified
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - name: Package only the updated installer scripts against the verified native payload
+        shell: pwsh
+        run: |
+          if($env:RUNNER_ENVIRONMENT -ne 'github-hosted'){throw 'Disposable runner required'}
+          $archive=Resolve-Path 'verified/Cree-IME-V0.39-Setup.exe'
+          if((Get-FileHash -LiteralPath $archive).Hash -ne 'C3106029C363DA1043DE73B554BD5714522524A0D8A7D4835EFD904C25E55A4D'){throw 'Unexpected release hash'}
+          7z.exe x "$archive" -opayload -y | Out-Host
+          if($LASTEXITCODE){throw 'Extraction'}
+          $src=Get-ChildItem payload -Directory | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'CreeIMESettings.exe') }
+          if(!$src -or $src.Count -ne 1){throw 'Missing payload'}
+          $src=$src.FullName
+          foreach($name in 'CreeIMESettings.exe','cree.dll','creex64.dll','cree.ime','creex64.ime','rime.dll','WinSparkle.dll'){
+            Copy-Item -LiteralPath (Join-Path $src $name) -Destination 'cree/output/'
+          }
+          foreach($tool in 'Deployer','Setup','Server'){
+            Copy-Item -LiteralPath (Join-Path $src "CreeIME$tool.exe") -Destination "cree/output/Cree$tool.exe"
+          }
+          Copy-Item -LiteralPath (Join-Path $src 'data') -Destination cree/output/cree-data -Recurse
+          python -m pip install -r requirements-build.txt
+          if($LASTEXITCODE){throw 'Artwork dependencies'}
+          python scripts/make_installer_art.py
+          if($LASTEXITCODE){throw 'Artwork'}
+          New-Item -ItemType Directory -Path update,cree/output/archives -Force|Out-Null
+          & "${env:ProgramFiles(x86)}\NSIS\Bin\makensis.exe" cree/output/install-cree.nsi
+          if($LASTEXITCODE){throw 'NSIS'}
+          Copy-Item -LiteralPath 'cree/output/archives/Cree-IME-V0.39-Setup.exe' -Destination update/
+      - name: Run the actual NSIS update with a closed GUI and surviving message loop
+        shell: powershell
+        run: ./scripts/ci-idle-upgrade.ps1
