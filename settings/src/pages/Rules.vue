@@ -71,18 +71,18 @@ async function del(){
 <div class="search"><Search :size="17"/><input v-model="query" placeholder="搜索应用"/></div>
 <div v-if="editing&&!original" class="panel phrase-edit new-rule">
  <div class="segment">
-  <button :class="{selected:mode==='running'}" @click="mode='running';load()">正在运行</button>
-  <button @click="pick"><FolderOpen :size="16"/>选择 EXE</button>
-  <button :class="{selected:mode==='manual'}" @click="mode='manual'">手动</button>
+  <button :class="{selected:mode==='running'}" :disabled="busy" @click="if(mode!=='running'){name='';appQuery='';mode='running';load()}">正在运行</button>
+  <button :disabled="busy" @click="pick"><FolderOpen :size="16"/>选择 EXE</button>
+  <button :disabled="busy" :class="{selected:mode==='manual'}" @click="mode='manual'">手动</button>
  </div>
  <div v-if="mode==='running'">
-  <div class="search"><Search :size="16"/><input v-model="appQuery" placeholder="筛选进程"/></div>
+  <div class="search"><Search :size="16"/><input v-model="appQuery" aria-label="筛选进程" placeholder="筛选进程" :disabled="busy" @input="name=''"/></div>
   <div class="process-list">
    <button v-for="a in matches" :key="a.name" :class="{selected:name===a.name}" :title="a.path" :disabled="busy" @click="name=a.name"><img v-if="icons[a.name]" :src="icons[a.name]" class="app-icon" alt=""/><AppWindow v-else :size="18"/>{{a.name}}</button>
    <small v-if="loading">正在读取…</small><small v-else-if="!matches.length">没有匹配进程</small>
   </div>
  </div>
- <input v-model="name" aria-label="进程名" placeholder="进程名，例如 code.exe" :disabled="busy"/>
+ <input v-if="mode==='manual'" v-model="name" aria-label="进程名" placeholder="进程名，例如 code.exe" :disabled="busy"/>
  <span v-if="duplicate" class="danger">规则已存在，请编辑原规则。</span>
  <RuleFields v-model="draft" :disabled="!name.trim()||duplicate" @save="save" @cancel="close"/>
 </div>
@@ -123,5 +123,7 @@ async function del(){
 .editor-heading{color:var(--muted);font-size:13px}
 .editor-heading span,.editor-field span{min-width:0;flex:1}
 .new-rule>.segment{flex-wrap:wrap}
+.new-rule .search input{border:0;background:transparent;padding:0;box-shadow:none}
+.new-rule .search:focus-within{border-color:var(--accent)}
 @media(max-width:610px){.rule-editor{padding-inline:12px}.rule-app{min-width:105px}.rule-group>.setting>.row-actions{margin-left:auto}}
 </style>
