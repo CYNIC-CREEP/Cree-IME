@@ -1,4 +1,4 @@
-name: V0.37 input mode and upgrade baseline
+name: Check update coordination and confirm V0.37 icon baseline
 on:
   push:
     branches: [ci/v038-repro]
@@ -42,6 +42,14 @@ jobs:
           if(!$p.WaitForExit(420000)){throw 'Timeout'}
           Write-Host "Upgrade result $($p.ExitCode), settings still open $(!$settings.HasExited)"
           if($p.ExitCode -ne 4 -or $settings.HasExited){throw 'Failed to reproduce refusal'}
+          $dir=Join-Path $env:ProgramFiles 'Cree IME'
+          $ps=Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
+          & $ps -NoProfile -NonInteractive -File scripts/prepare-upgrade.ps1 -Target $dir
+          if($LASTEXITCODE -ne 0 -or !$settings.HasExited){throw "Prepare failed $LASTEXITCODE"}
+          $old=Start-Process "$dir/CreeIMEServer.exe" -ArgumentList /ensure -PassThru -WindowStyle Hidden
+          & $ps -NoProfile -NonInteractive -File scripts/prepare-upgrade.ps1 -Target $dir
+          if($LASTEXITCODE -ne 0 -or !$old.HasExited){throw "Prepare during startup failed $LASTEXITCODE"}
+          Write-Host 'PASS: running settings and starting service gracefully drained'
       - name: Configure Chinese for RichEdit
         if: matrix.test == 'icons'
         shell: powershell

@@ -1,0 +1,76 @@
+# Installer only. Run after the protected installed path and deployment guard
+# have both been checked. Never terminate a process or launch a user-supplied path.
+param([Parameter(Mandatory=$true)][string]$Target)
+$ErrorActionPreference='Stop'
+try {
+    $env:PSModulePath=[IO.Path]::Combine($PSHOME,'Modules')
+    $PSModuleAutoLoadingPreference='None'
+    Import-Module ([IO.Path]::Combine($env:PSModulePath,'Microsoft.PowerShell.Management','Microsoft.PowerShell.Management.psd1'))
+    if(![Environment]::Is64BitProcess -or $PSVersionTable.PSEdition -ne 'Desktop'){throw 'Native Windows PowerShell required'}
+    $installed=[Microsoft.Win32.Registry]::GetValue('HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\CreeIME','InstallLocation','')
+    if(!$installed -or $installed -ne $Target -or [IO.Path]::GetFullPath($Target) -ne $Target){throw 'Registration changed'}
+    $desktop=[Diagnostics.Process]::GetCurrentProcess().SessionId
+    function Get-CreeRunning([string]$Image) {
+        $expected=[IO.Path]::Combine($Target,$Image+'.exe')
+        foreach($process in [Diagnostics.Process]::GetProcessesByName($Image)){
+            try {
+                if($process.SessionId -ne $desktop -or $process.HasExited){continue}
+                $imagePath=$process.MainModule.FileName
+                if(!$imagePath){throw 'Cannot verify process image'}
+                if([string]::Equals($imagePath,$expected,[StringComparison]::OrdinalIgnoreCase)){$process}
+            } catch {
+                if(!$process.HasExited){throw}
+            }
+        }
+    }
+
+    # A window may appear well after process creation. Ask each window once
+    # through WM_CLOSE. The settings app can refuse a close while saving.
+    $requested=@{}
+    $timer=[Diagnostics.Stopwatch]::StartNew()
+    $lastQuit=-2000
+    $quiet=0
+    while($timer.ElapsedMilliseconds -lt 30000){
+        $settings=@(Get-CreeRunning 'CreeIMESettings')
+        if($settings.Count){
+            foreach($app in $settings){
+                try {
+                    $app.Refresh()
+                    $window=$app.MainWindowHandle
+                    if($window -ne [IntPtr]::Zero -and !$requested.ContainsKey($app.Id)){
+                        if($app.CloseMainWindow()){$requested[$app.Id]=$true}
+                    }
+                } catch {
+                    if(!$app.HasExited){throw}
+                }
+            }
+            $quiet=0
+        } elseif(@(Get-CreeRunning 'CreeIMEServer').Count){
+            $quiet=0
+            # A successful /quit can mean the old pipe did not yet exist.
+            # Require the actual old instance to leave before taking a snapshot.
+            if($timer.ElapsedMilliseconds-$lastQuit -ge 1200){
+                $lastQuit=$timer.ElapsedMilliseconds
+                $psi=[Diagnostics.ProcessStartInfo]::new()
+                $psi.FileName=[IO.Path]::Combine($Target,'CreeIMEServer.exe')
+                $psi.WorkingDirectory=$Target
+                $psi.Arguments='/quit'
+                $psi.UseShellExecute=$false
+                $psi.CreateNoWindow=$true
+                $quit=[Diagnostics.Process]::Start($psi)
+                try {
+                    if(!$quit.WaitForExit(5000) -or $quit.ExitCode -ne 0){exit 12}
+                }finally{$quit.Dispose()}
+            }
+        } else {
+            $quiet++
+            if($quiet -ge 3){exit 0}
+        }
+        [Threading.Thread]::Sleep(150)
+    }
+    if(@(Get-CreeRunning 'CreeIMESettings').Count){exit 11}
+    exit 12
+} catch {
+    [Console]::Error.WriteLine($_.Exception.Message)
+    exit 13
+}

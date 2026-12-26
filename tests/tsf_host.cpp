@@ -246,8 +246,17 @@ static void punctuationProbe(ITfThreadMgr* manager,ITfKeystrokeMgr* keys,HWND ed
   auto tap=[&](WPARAM vk) {
     LPARAM down=1|(MapVirtualKeyW(static_cast<UINT>(vk),MAPVK_VK_TO_VSC)<<16),up=down|0xc0000000u;
     BOOL eat=FALSE;
-    if(keys->TestKeyDown(vk,down,&eat)==S_OK && eat)
+    HRESULT tested=keys->TestKeyDown(vk,down,&eat);
+    check(SUCCEEDED(tested),"test key down");
+    if(tested==S_OK && eat) {
       check(keys->KeyDown(vk,down,&eat)==S_OK,"key down");
+    } else if (vk==VK_OEM_COMMA) {
+      // English punctuation deliberately passes through the TIP. A real
+      // message loop translates that unconsumed key for the focused control.
+      MSG msg{edit,WM_KEYDOWN,vk,down};
+      check(TranslateMessage(&msg)!=FALSE,"translate unconsumed comma");
+      DispatchMessageW(&msg);
+    }
     if(keys->TestKeyUp(vk,up,&eat)==S_OK && eat)
       check(keys->KeyUp(vk,up,&eat)==S_OK,"key up");
     pump(75);
@@ -266,9 +275,12 @@ static void punctuationProbe(ITfThreadMgr* manager,ITfKeystrokeMgr* keys,HWND ed
   wchar_t text[8]{};
   GetWindowTextW(edit,text,8);
   std::printf("after key: CN=%d comma U+%04x\n",icon()==cn,unsigned(text[0]));
-  check(immediately==cn && idle==cn && icon()==cn,"Chinese icon must precede first key");
   check(text[0]==(englishPunct ? L',' : L'，') && !text[1],"actual per-app punctuation");
-  std::puts("PASS: mode button pixels and independent punctuation");
+  check(icon()==cn,"Chinese icon after punctuation");
+  tap(VK_SHIFT);check(icon()==en,"Shift enters English");
+  tap(VK_SHIFT);check(icon()==cn,"Shift returns to Chinese before input");
+  check(immediately==cn && idle==cn,"Chinese icon must precede first key");
+  std::puts("PASS: mode button pixels, Shift and independent punctuation");
 }
 
 static int host(const std::wstring& mode) {
@@ -449,7 +461,7 @@ static int host(const std::wstring& mode) {
   if(!microsoft){
     check(h!=nullptr,"new TSF statistics");
     auto data=static_cast<const LONG64*>(MapViewOfFile(h,FILE_MAP_READ,0,0,704*8));
-    check(data && data[0]==37,"TSF revision");
+    check(data && data[0]==38,"TSF revision");
     std::printf("reconnects=%lld pending=%lld peak=%lld merged=%lld abandoned=%lld rejected=%lld commits=%lld frames=%lld queue_max_us=%lld latest_max_us=%lld\n",
        data[13],data[14],data[15],data[16],data[17],data[18],data[19],data[20],data[162],data[482]);
     check(data[14]==0 && !data[17] && !data[18] && data[19]==40,"write session balance");
