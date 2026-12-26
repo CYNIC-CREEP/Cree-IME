@@ -114,7 +114,7 @@ fn read_counts() -> Result<Counts, String> {
         let revision = load(0);
         let bins = [load(41), load(42), load(43), load(44), load(45)];
         UnmapViewOfFile(view);
-        if revision != 37 || bins.iter().any(|x| !(0..=1_000_000_000_000).contains(x)) {
+        if revision != 38 || bins.iter().any(|x| !(0..=1_000_000_000_000).contains(x)) {
             return Err("输入服务版本或统计数据不匹配".into());
         }
         Ok(bins.map(|n| n as u64))

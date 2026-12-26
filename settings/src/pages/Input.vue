@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {ref,onMounted} from 'vue'
+import {ChevronDown} from 'lucide-vue-next'
 import {invoke} from '@tauri-apps/api/core'
 import CreeSelect from '../components/CreeSelect.vue'
 import CreeSwitch from '../components/CreeSwitch.vue'
@@ -23,7 +24,8 @@ const panelKeys=[{value:'Control+grave',label:'Ctrl + `'},...['F9','F10','F11'].
 async function loadPanel(){if(isNative)try{panelKey.value=await invoke<string>('panel_hotkey')}catch{}}
 onMounted(loadPanel)
 async function savePanel(key:string){if(await act('set_panel_hotkey',{key},'已保存，请应用部署'))await loadPanel()}
-async function resetKeys(){await savePanel('Control+grave');await act('set_input_option',{key:'Shift_L',value:'commit_code'},'已恢复，请应用部署');await act('set_input_option',{key:'Shift_R',value:'temporary'},'已恢复，请应用部署')}
+async function resetKeys(){if(await act('reset_shortcuts',{},'快捷键已恢复，请点击应用'))await loadPanel()}
+const showShortcuts=ref(false)
 const keys=[{name:'中英文标点',keys:['Ctrl','Shift','3']},{name:'候选翻页',keys:['-','=']},{name:'声调筛选',keys:['7','8','9','0']}]
 function save(key:string,value:string|boolean|number){void act('set_input_option',{key,value},'已保存，请应用部署')}
 </script><template><section class="page input-page"><div class="page-heading"><h1>输入</h1></div>
@@ -43,5 +45,5 @@ function save(key:string,value:string|boolean|number){void act('set_input_option
 <div class="setting"><span>颜文字</span><CreeSwitch label="颜文字" :model-value="status?.cree_kaomoji??true" :disabled="!isNative||busy||!status" @update:model-value="save('cree_kaomoji',$event)"/></div>
 <div class="setting"><span class="field-label">额外候选数量<HelpTip text="控制 Cree 新增表情候选的数量，不改变普通汉字候选数量。"/></span><CreeSelect label="额外候选数量" :model-value="status?.cree_extra_count??2" :options="[{label:'1 个',value:1},{label:'2 个',value:2}]" :disabled="!isNative||busy||!status" @update:model-value="save('cree_extra_count',Number($event))"/></div>
 </div>
-<h2 class="section-label">兼容性</h2><div class="panel"><div class="setting"><span class="field-label">Typora 行内预编辑<HelpTip text="多行上屏异常时可尝试关闭，不影响其他应用。"/></span><CreeSwitch :model-value="status?.typora_inline??true" label="Typora 行内预编辑" :disabled="!isNative||busy||!status" @update:model-value="save('typora_inline',$event)"/></div></div>
-<h2 class="section-label">快捷键</h2><div class="panel"><div class="setting"><span class="field-label">状态面板<HelpTip text="通过该快捷键打开输入状态与方案菜单，修改快捷键后需要应用部署。"/></span><CreeSelect :model-value="panelKey" :options="panelKeys" label="状态面板快捷键" :disabled="!isNative||busy" @update:model-value="savePanel(String($event))"/></div><div class="setting"><span>恢复快捷键默认值</span><button class="primary" :disabled="!isNative||busy" @click="resetKeys">恢复</button></div><div v-for="item in keys" :key="item.name" class="setting"><span>{{item.name}}</span><span class="keycaps"><kbd v-for="key in item.keys" :key="key">{{key}}</kbd></span></div></div></section></template>
+<h2 class="section-label">快捷键</h2><div class="panel"><div class="setting"><span class="field-label">状态面板<HelpTip text="通过该快捷键打开输入状态与方案菜单，修改快捷键后需要应用部署。"/></span><CreeSelect :model-value="panelKey" :options="panelKeys" label="状态面板快捷键" :disabled="!isNative||busy" @update:model-value="savePanel(String($event))"/></div><div class="setting"><span class="field-label">恢复默认快捷键<HelpTip text="恢复左右 Shift 和状态面板的默认快捷键，保留其他自定义按键。"/></span><button class="primary" :disabled="!isNative||busy" @click="resetKeys">恢复</button></div><button type="button" class="setting section-toggle" :aria-expanded="showShortcuts" @click="showShortcuts=!showShortcuts">常用快捷键<ChevronDown :size="16" :class="{flipped:showShortcuts}"/></button>
+<template v-if="showShortcuts"><div v-for="item in keys" :key="item.name" class="setting"><span>{{item.name}}</span><span class="keycaps"><kbd v-for="key in item.keys" :key="key">{{key}}</kbd></span></div></template></div></section></template>

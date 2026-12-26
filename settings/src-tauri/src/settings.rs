@@ -6,7 +6,7 @@ pub(crate) static WRITE_LOCK: Mutex<()> = Mutex::new(());
 #[derive(Serialize)]
 pub struct Status { installed:bool,horizontal:bool,page_size:u32,font_point:u32,corner_radius:u32,font_face:String,label_font_face:String,comment_font_face:String,label_font_point:u32,comment_font_point:u32,round_corner:u32,candidate_spacing:u32,margin_x:u32,margin_y:u32,shadow_radius:u32,shift_l:String,shift_r:String,global_ascii:bool,remember_app_language:bool,english_completion:bool,cree_emoji:bool,cree_kaomoji:bool,cree_extra_count:u32,typora_inline:bool,rules:BTreeMap<String,bool>,user_dir:String }
 fn err(e:impl std::fmt::Display)->String{e.to_string()}
-fn yaml(path:&Path)->Result<Value,String>{
+pub(crate) fn yaml(path:&Path)->Result<Value,String>{
     let text=fs::read_to_string(path).map_err(err)?;
     serde_yaml::from_str(text.trim_start_matches('\u{feff}')).map_err(err)
 }
@@ -90,7 +90,10 @@ pub fn read_status()->Result<Status,String>{
 pub(crate) fn safe_patch(user:&Path,file:&str,key:&str,value:Value)->Result<(),String>{
     safe_patch_many(user,file,vec![(key.to_owned(),value)])
 }
-fn safe_patch_many(user:&Path,file:&str,updates:Vec<(String,Value)>)->Result<(),String>{
+pub(crate) fn safe_patch_many(user:&Path,file:&str,updates:Vec<(String,Value)>)->Result<(),String>{
+    edit_patch(user,file,updates,Vec::new())
+}
+pub(crate) fn edit_patch(user:&Path,file:&str,updates:Vec<(String,Value)>,remove:Vec<String>)->Result<(),String>{
     let _lock=WRITE_LOCK.lock().map_err(err)?;
     if !user.is_dir(){return Err("用户目录不存在，请先部署".into())}
     let meta=fs::symlink_metadata(user).map_err(err)?;
@@ -108,6 +111,7 @@ fn safe_patch_many(user:&Path,file:&str,updates:Vec<(String,Value)>)->Result<(),
     let p=m.entry(Value::String("patch".into())).or_insert(Value::Mapping(Mapping::new()));
     let pm=p.as_mapping_mut().ok_or("patch 不是 YAML 对象")?;
     let mut changed=false;
+    for key in remove{changed |= pm.remove(Value::String(key)).is_some();}
     for (key,value) in updates{let key=Value::String(key);if pm.get(&key)!=Some(&value){pm.insert(key,value);changed=true;}}
     if !changed{return Ok(())}
     let contents=serde_yaml::to_string(&doc).map_err(err)?;
@@ -296,23 +300,10 @@ mod tests {
  #[test] fn refuses_invalid_patch(){let dir=tempfile::tempdir().unwrap();let p=dir.path().join("default.custom.yaml");fs::write(&p,"patch: false").unwrap();assert!(safe_patch(dir.path(),"default.custom.yaml","menu/page_size",Value::Bool(true)).is_err());assert_eq!(fs::read_to_string(p).unwrap(),"patch: false");}
 }
 
-fn app_name(name:&str)->Result<String,String>{
+pub(crate) fn app_name(name:&str)->Result<String,String>{
     let name=name.trim().to_lowercase();
     if name.len()>128 || name.len()<=4 || !name.ends_with(".exe") || !name.chars().all(|c|c.is_alphanumeric()||"._- +()".contains(c)) || name.contains(".."){return Err("请输入有效的 .exe 进程名".into())}
     Ok(name)
-}
-#[tauri::command]
-pub fn set_app_rule(name:String,english:bool)->Result<(),String>{
-    let name=app_name(&name)?;
-    let (_,u)=platform::paths()?;
-    safe_patch(&u,"cree.custom.yaml",&format!("app_options/{name}/ascii_mode"),Value::Bool(english))
-}
-#[tauri::command]
-pub fn remove_app_rule(name:String)->Result<(),String>{
-    let name=app_name(&name)?;
-    let (_,u)=platform::paths()?;
-    // Rime null patch disables only ascii_mode; retain unrelated app options.
-    safe_patch(&u,"cree.custom.yaml",&format!("app_options/{name}/ascii_mode"),Value::Null)
 }
 #[derive(Serialize)]
 pub struct RunningApp {name:String,path:String}
@@ -495,8 +486,9 @@ pub fn ci_config_test()->Result<(),String>{
     crate::lexicon::inspect_import(numeric.clone())?;
     crate::lexicon::import_words(numeric)?;
     crate::lexicon::set_learning(true)?;
-    set_app_rule("notepad++.exe".into(),false)?;
-    set_app_rule("cree-ci-check.exe".into(),true)?;
+    use crate::app_rules::{set_app_rule,remove_app_rule,Options};
+    set_app_rule("notepad++.exe".into(),false,Options{punctuation:Some("english".into()),..Default::default()})?;
+    set_app_rule("cree-ci-check.exe".into(),true,Options{punctuation:Some("chinese".into()),..Default::default()})?;
     set_page_size(8)?;
     set_input_option("Shift_L".into(),Value::String("commit_text".into()))?;
     set_input_option("Shift_R".into(),Value::String("noop".into()))?;
@@ -513,6 +505,13 @@ pub fn ci_config_test()->Result<(),String>{
     save_phrase("".into(),"".into(),"zzcreecitest".into(),"Cree CI".into(),100,"测试".into())?;
     deploy_once()?;
     crate::lexicon::ci_verify_word()?;
+    let compiled=config(&root,&user,"cree.yaml")?;
+    for (name,english,punctuation) in [("notepad++.exe",false,true),("cree-ci-check.exe",true,false)]{
+        let options=&compiled["app_options"][name];
+        if options["ascii_mode"].as_bool()!=Some(english)||options["ascii_punct"].as_bool()!=Some(punctuation){
+            return Err("应用语言或标点部署未生效".into())
+        }
+    }
     if read_status()?.shift_l!="commit_text" || read_status()?.shift_r!="noop" || read_status()?.typora_inline {return Err("输入设置读取不一致".into())}
     let extras=read_status()?;
     if !extras.remember_app_language{return Err("应用记忆设置读取不一致".into())}
@@ -528,6 +527,10 @@ pub fn ci_config_test()->Result<(),String>{
     remove_app_rule("notepad++.exe".into())?;
     remove_app_rule("cree-ci-check.exe".into())?;
     deploy_once()?;
+    let compiled=config(&root,&user,"cree.yaml")?;
+    if ["notepad++.exe","cree-ci-check.exe"].iter().any(|name|compiled["app_options"][*name]["ascii_punct"].as_bool().is_some()){
+       return Err("删除应用规则后标点设置仍然存在".into())
+    }
     if read_status()?.rules.contains_key("notepad++.exe")||read_status()?.rules.contains_key("cree-ci-check.exe"){return Err("规则删除未生效".into())}
     if read_phrases()?.iter().any(|p|p.code=="zzcreecitest"){return Err("短语删除未生效".into())}
     run_deploy(true)?;
@@ -560,37 +563,6 @@ pub fn ci_disable_english()->Result<(),String>{
  set_input_option("remember_app_language".into(),Value::Bool(false))?;
  run_deploy(false)?;
  Ok(())
-}
-
-#[tauri::command]
-pub fn app_preedit(name:String)->Result<String,String>{
- let name=app_name(&name)?;let(r,u)=platform::paths()?;let key=format!("app_options/{name}/inline_preedit");
- // An explicit null removes the per-app setting in the Rime patch, hence
- // follows global mode. Only an absent override inherits the bundled rule.
- let value=match patch_value(&u.join("cree.custom.yaml"),&key)?{
-    Some(v)=>v.as_bool(),
-    None=>yaml(&r.join("data/cree.yaml")).ok().and_then(|w|w["app_options"][name.as_str()]["inline_preedit"].as_bool())
- };
- Ok(match value{Some(true)=>"inline",Some(false)=>"external",None=>"default"}.into())
-}
-#[tauri::command]
-pub fn set_app_preedit(name:String,mode:String)->Result<(),String>{
- let name=app_name(&name)?;let(_,u)=platform::paths()?;
- let value=match mode.as_str(){"inline"=>Value::Bool(true),"external"=>Value::Bool(false),"default"=>Value::Null,_=>return Err("未知预编辑模式".into())};
- safe_patch(&u,"cree.custom.yaml",&format!("app_options/{name}/inline_preedit"),value)
-}
-
-#[tauri::command]
-pub fn app_english_completion(name:String)->Result<String,String>{
- let name=app_name(&name)?;let(_,u)=platform::paths()?;
- let v=patch_value(&u.join("cree.custom.yaml"),&format!("app_options/{name}/cree_english_completion"))?.and_then(|v|v.as_bool());
- Ok(match v{Some(true)=>"on",Some(false)=>"off",None=>"default"}.into())
-}
-#[tauri::command]
-pub fn set_app_english_completion(name:String,mode:String)->Result<(),String>{
- let name=app_name(&name)?;let(_,u)=platform::paths()?;
- let value=match mode.as_str(){"on"=>Value::Bool(true),"off"=>Value::Bool(false),"default"=>Value::Null,_=>return Err("未知英文补全模式".into())};
- safe_patch(&u,"cree.custom.yaml",&format!("app_options/{name}/cree_english_completion"),value)
 }
 
 // Installer-only additive migration: preserve local modifications and deletions.
@@ -701,10 +673,6 @@ pub async fn import_candidate_theme()->Result<Option<CandidateTheme>,String>{
  #[cfg(windows)] {let Some(f)=rfd::AsyncFileDialog::new().add_filter("Cree 主题",&["json"]).pick_file().await else{return Ok(None)};if fs::metadata(f.path()).map_err(err)?.len()>16384{return Err("主题文件过大".into())}let t:CandidateTheme=serde_json::from_slice(&fs::read(f.path()).map_err(err)?).map_err(err)?;valid_theme(&t)?;Ok(Some(t))}
  #[cfg(not(windows))] {Ok(None)}
 }
-#[tauri::command]
-pub fn app_theme(name:String)->Result<String,String>{let name=app_name(&name)?;let(_,u)=platform::paths()?;Ok(patch_value(&u.join("cree.custom.yaml"),&format!("app_options/{name}/cree_theme"))?.and_then(|v|v.as_str().map(str::to_owned)).unwrap_or("default".into()))}
-#[tauri::command]
-pub fn set_app_theme(name:String,mode:String)->Result<(),String>{let name=app_name(&name)?;let(_,u)=platform::paths()?;if !["default","cree_light","cree_dark","cree_custom"].contains(&mode.as_str()){return Err("应用主题无效".into())}safe_patch(&u,"cree.custom.yaml",&format!("app_options/{name}/cree_theme"),if mode=="default"{Value::Null}else{Value::String(mode)})}
 #[cfg(test)] mod theme_tests{use super::*;#[test]fn validates_palette(){let mut t=CandidateTheme::default();assert!(valid_theme(&t).is_ok());t.opacity=30;assert_eq!(palette(&t)["back_color"].as_str(),Some("0x4CFFFFFF"));t.background="bad".into();assert!(valid_theme(&t).is_err());}}
 
 const PANEL_KEYS:[&str;4]=["Control+grave","Control+Shift+F9","Control+Shift+F10","Control+Shift+F11"];
@@ -715,7 +683,10 @@ pub fn panel_hotkey()->Result<String,String>{
  Ok(current.as_ref().and_then(Value::as_sequence).and_then(|v|v.first()).and_then(Value::as_str).unwrap_or("Control+grave").to_owned())
 }
 #[tauri::command]
-pub fn set_panel_hotkey(key:String)->Result<(),String>{
+pub fn set_panel_hotkey(key:String)->Result<(),String>{write_shortcuts(key,false)}
+#[tauri::command]
+pub fn reset_shortcuts()->Result<(),String>{write_shortcuts("Control+grave".into(),true)}
+fn write_shortcuts(key:String,reset:bool)->Result<(),String>{
  if !PANEL_KEYS.contains(&key.as_str()){return Err("快捷键不在安全预设内，可能与输入、系统或应用按键冲突".into())}
  let(_,u)=platform::paths()?;
  // Preserve other custom bindings; reject a duplicate within known custom key-binder lists.
@@ -727,7 +698,14 @@ pub fn set_panel_hotkey(key:String)->Result<(),String>{
  let p=u.join("default.custom.yaml");let mut values=patch_value(&p,"switcher/hotkeys")?.and_then(|v|v.as_sequence().cloned()).unwrap_or_default();
  if values.iter().skip(1).any(|v|v.as_str()==Some(key.as_str())){return Err("快捷键重复".into())}
  if values.is_empty(){values.push(Value::String(key))}else{values[0]=Value::String(key)}
- safe_patch(&u,"default.custom.yaml","switcher/hotkeys",Value::Sequence(values))
+ let mut updates=vec![("switcher/hotkeys".into(),Value::Sequence(values))];
+ if reset{
+   for (side,mode) in [("Shift_L","commit_code"),("Shift_R","temporary")]{
+     updates.push((format!("cree_shift/{side}"),Value::String(mode.into())));
+     updates.push((format!("ascii_composer/switch_key/{side}"),Value::String(native_shift(mode).into())));
+   }
+ }
+ safe_patch_many(&u,"default.custom.yaml",updates)
 }
 
 #[cfg(test)]

@@ -100,7 +100,7 @@ try {
         if(!(Test-Path -LiteralPath (Join-Path $full $name) -PathType Leaf)){throw "Missing program identity file: $name"}
     }
     if($Mode -eq 'Retire'){
-        # Only the exact prior release payload, extracted from delivery 51348957189.
+        # Only exact prior payloads from delivery 51348957189 or 51498261021.
         # Never enumerate siblings. A custom build, extra file, or failed check
         # keeps the complete previous program directory for manual recovery.
         if([IO.Path]::GetFileName($full) -notmatch '^ns[a-z0-9]+\.tmp\.cree-previous$'){throw 'Not an upgrade staging directory'}
@@ -126,6 +126,25 @@ try {
             'WinSparkle.dll'='f3c86101e041db5476c4d491ab1175bfac22a26ce41046551b283ad74df27718'
             'data\cree-manifest.json'='4b9a7b87b28225852592adb7991219485be4f6ace366ae896ccbd0bf1385a98e'
         }
+        $v037=@{
+            'cree.dll'='a0121726e54baf922e195864658f72754360224246255f832e985f25bcb0c6dd'
+            'cree.ime'='4c8e8aae59e71e582b150d17ee4ef67920acb61ab3eb635629ef0f76e31784c8'
+            'CreeBrand-v005.ico'='a6b81dee7bf905fa56e4b8958ae679e9a88eae8c9f962c06bfb163f46a95d018'
+            'CreeIMEDeployer.exe'='e60854e78be6899fba4ffaf3b15cd22a2cbe18885705d326e7f9f36b37fe889b'
+            'CreeIMEServer.exe'='61dcea90d27065efa8305eb4b4e1c429f38221989e48f954f09781706750092a'
+            'CreeIMESettings.exe'='d571d6ff63dd69d7f6f43f33b47085a8d87d26b10fd51705ff44a886ead3228e'
+            'CreeIMESetup.exe'='90b8cfbd5bb4882385474c6fe07e044de8483700422766c53f0bedc45e57e272'
+            'creex64.dll'='e2afc1462927c40a7899b9766396f16e0fb8b5ba766541a6039d00f4b06745c7'
+            'creex64.ime'='efd5407cb248bc8129c9b5060da91ffdb7477c5aa277ef77394f059a7ae88438'
+            'LICENSE-librime.txt'='44c39955377bb15d825f8142de500ed832309178ce34624c5d1a1f00761bb1ee'
+            'LICENSE.txt'='0b383d5a63da644f628d99c33976ea6487ed89aaa59f0b3257992deac1171e6b'
+            'README.txt'='f0fd9dcc4d953aab5e42141588bed477cd5fdcc83d07c1e02a953117bbfe6fee'
+            'rime.dll'='61f5793a3dffd532b06cd9aef4db0314c4abcbf75d007e4b4da813bd910c7e62'
+            'start_service.bat'='9346d5ef6f3d8ef69995924397b63dc46ff068b357069249cbe632407d4f7736'
+            'stop_service.bat'='3643790de46ec28ed17d3683b8b7e9a82f8ab6521f43907a467e83a903e755e8'
+            'WinSparkle.dll'='f3c86101e041db5476c4d491ab1175bfac22a26ce41046551b283ad74df27718'
+            'data\cree-manifest.json'='ebf4a020fbec5d83f5ddadad133629fa38634dd670efe500938a2b65147b76ff'
+        }
         $data=Join-Path $full 'data'
         $manifest=Join-Path $data 'cree-manifest.json'
         $sha=[Security.Cryptography.SHA256]::Create()
@@ -134,9 +153,12 @@ try {
             try{return [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-','')}
             finally{$stream.Dispose()}
         }
-        if((Get-ReleaseHash $manifest) -ne $expected['data\cree-manifest.json']){throw 'Changed release manifest'}
+        $release='V0.36'
+        $manifestDigest=Get-ReleaseHash $manifest
+        if($manifestDigest -eq $v037['data\cree-manifest.json']){$expected=$v037;$release='V0.37'}
+        if($manifestDigest -ne $expected['data\cree-manifest.json']){throw 'Changed release manifest'}
         $m=Get-Content -LiteralPath $manifest -Raw -Encoding UTF8|ConvertFrom-Json
-        if($m.product -ne 'V0.36'){throw 'Unverified previous build'}
+        if($m.product -ne $release){throw 'Unverified previous build'}
         foreach($entry in $m.files.PSObject.Properties){$expected['data\'+$entry.Name.Replace('/','\')]=$entry.Value}
         # Before swapping directories, NSIS copies this exact file into the
         # old tree to allow a retry. A changed baseline must still be preserved.

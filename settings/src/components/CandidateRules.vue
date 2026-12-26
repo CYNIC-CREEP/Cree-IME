@@ -33,6 +33,7 @@ async function load(){
 onMounted(()=>{void load();window.addEventListener('focus',load)})
 onUnmounted(()=>{epoch++;window.removeEventListener('focus',load)})
 function toggle(value:string){
+ if(busy.value)return
  tab.value=tab.value===value?'':value
  filter.value='';editing.value=false
 }
@@ -78,7 +79,7 @@ async function save(row:Rule){
    </div>
  </div>
  <template v-for="g in sections" :key="g.value">
-   <button class="setting section-toggle" type="button" :aria-expanded="tab===g.value" @click="toggle(g.value)">
+   <button class="setting section-toggle" type="button" :disabled="busy" :aria-expanded="tab===g.value" @click="toggle(g.value)">
     {{g.label}}<ChevronRight :size="16" :class="{open:tab===g.value}"/>
    </button>
    <div v-if="tab===g.value" class="expanded">
@@ -96,8 +97,7 @@ async function save(row:Rule){
 <style scoped>
 .rule-heading,.section-toggle,.item{display:flex;align-items:center;gap:10px}
 .rule-heading{margin:18px 0 6px 8px}.rule-heading h2.section-label{margin:0}.rule-heading button{margin-left:auto}
-.section-toggle{width:100%;justify-content:space-between;border-radius:0;text-align:left}
-.section-toggle:hover:not(:disabled){transform:none}.section-toggle svg,.reading,.empty{color:var(--muted)}
+.section-toggle svg,.reading,.empty{color:var(--muted)}
 .open{transform:rotate(90deg)}.editor,.expanded{display:grid;gap:10px;padding:12px 0}
 .expanded{max-height:340px;overflow:auto}.item span{overflow-wrap:anywhere}.item button{margin-left:auto;flex-shrink:0}
 .choices{display:flex;flex-wrap:wrap;gap:6px;max-height:150px;overflow:auto}.choices button{padding:5px 10px;white-space:normal;overflow-wrap:anywhere}

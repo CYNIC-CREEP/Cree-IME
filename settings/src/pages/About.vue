@@ -14,7 +14,7 @@ onActivated(()=>{void refreshAuto()})
  <h1>关于</h1>
  <div class="hero">
   <span class="brand-icon hero-icon">Cree</span>
-  <div><h2>Cree IME {{displayVersion}} Beta</h2><small>万象 Base 18.2.1 · librime 1.18.0</small></div>
+  <div><h2>Cree IME {{displayVersion}} Beta</h2><small>万象 Base 18.2.1 / librime 1.18.0</small></div>
  </div>
  <div class="panel">
   <div class="setting">

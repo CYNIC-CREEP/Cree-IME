@@ -8,15 +8,15 @@
 !include "StrFunc.nsh"
 ${UnStrStr}
 ${StrStr}
-Name "Cree IME V0.37 Beta"
-OutFile "archives\Cree-IME-V0.37-Setup.exe"
+Name "Cree IME V0.38 Beta"
+OutFile "archives\Cree-IME-V0.38-Setup.exe"
 InstallDir "$PROGRAMFILES64\Cree IME"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
-VIProductVersion "0.0.37.0"
+VIProductVersion "0.0.38.0"
 VIAddVersionKey "ProductName" "Cree IME"
-VIAddVersionKey "FileVersion" "0.0.37.0"
-VIAddVersionKey "FileDescription" "Cree IME V0.37 Beta installer"
+VIAddVersionKey "FileVersion" "0.0.38.0"
+VIAddVersionKey "FileDescription" "Cree IME V0.38 Beta installer"
 !define MUI_ICON "cree-installer.ico"
 !define MUI_UNICON "cree-installer.ico"
 !define PRODUCTKEY "Software\CreeIME\InputMethod"
@@ -550,6 +550,7 @@ Function .onInit
   ReadRegStr $R0 HKLM "${UNINSTALLKEY}" "DisplayVersion"
   StrCmp $R0 "V0.33" upgrade_check
   StrCmp $R0 "V0.34" upgrade_check
+  StrCmp $R0 "V0.37" upgrade_check
   StrCmp $R0 "V0.36" upgrade_check
   StrCmp $R0 "V0.35" upgrade_check
   StrCmp $R0 "V0.32" upgrade_check
@@ -663,11 +664,11 @@ profile_conflict:
   Abort
 profile_ready:
   StrCmp $UpgradeFrom "" fresh_copy
-  StrCpy $WelcomeMessage "从 $UpgradeFrom 更新至 V0.37 Beta。$\r$\n$\r$\n将备份并保留词库、学习记录及个性化设置。请先关闭 Cree IME 设置窗口。"
+  StrCpy $WelcomeMessage "从 $UpgradeFrom 更新至 V0.38 Beta。$\r$\n$\r$\n将备份并保留词库、学习记录及个性化设置。更新时会自动关闭设置窗口，请先保存编辑内容。"
   StrCpy $FinishMessage "更新完成，输入服务已通过就绪检查。$\r$\n$\r$\nWin + Space 切换输入法。若旧应用仍加载旧组件，请重新打开该应用。"
   Return
 fresh_copy:
-  StrCpy $WelcomeMessage "安装 Cree IME V0.37 Beta。$\r$\n$\r$\n安装原生输入组件并部署输入方案。其他输入法的独立配置不受影响。"
+  StrCpy $WelcomeMessage "安装 Cree IME V0.38 Beta。$\r$\n$\r$\n安装原生输入组件并部署输入方案。其他输入法的独立配置不受影响。"
   StrCpy $FinishMessage "安装完成，输入服务已通过就绪检查。$\r$\n$\r$\nWin + Space 切换至 Cree IME，开始输入。"
 FunctionEnd
 
@@ -698,13 +699,6 @@ path_validated:
   !insertmacro CreeStage "正在更新" "备份用户数据并检查旧版本"
   Call BeginIndeterminate
   DetailPrint "检查旧版本及运行状态"
-  ; Do not force-close a GUI that may be saving user configuration.
-  nsExec::ExecToStack '"$SYSDIR\tasklist.exe" /FI "IMAGENAME eq CreeIMESettings.exe" /FO CSV /NH'
-  Pop $R0
-  Pop $R1
-  StrCmp $R0 "0" 0 upgrade_failed
-  ${StrStr} $R2 $R1 "CreeIMESettings.exe"
-  StrCmp $R2 "" 0 upgrade_failed
   ; Guard also recognized by V0.15 TSF clients during file replacement.
   System::Call 'kernel32::CreateMutexW(p 0, i 0, w "CreeIMEDeployerExclusiveMutex") p.r9 ?e'
   Pop $R8
@@ -712,23 +706,34 @@ path_validated:
   StrCpy $UpgradeGuard $9
   StrCmp $9 "0" upgrade_failed
   StrCmp $R8 "183" guard_busy
-  ClearErrors
-  ExecWait '"$INSTDIR\CreeIMEServer.exe" /quit' $R0
-  IfErrors upgrade_failed
-  StrCmp $R0 "0" 0 upgrade_failed
-  StrCpy $R7 50
-wait_old_service:
-  nsExec::ExecToStack /TIMEOUT=3000 '"$SYSDIR\tasklist.exe" /FI "IMAGENAME eq CreeIMEServer.exe" /FO CSV /NH'
+  ; The service can exist before it starts listening. Wait for exactly this
+  ; installation's settings and server in the current session, never kill them.
+  StrCpy $InstallStage "upgrade-close-apps"
+  DetailPrint "正在等待设置窗口及输入服务退出"
+  InitPluginsDir
+  SetOutPath "$PLUGINSDIR"
+  File /oname=cree-prepare-upgrade.ps1 "..\..\scripts\prepare-upgrade.ps1"
+prepare_running:
+  nsExec::Exec /TIMEOUT=45000 '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\cree-prepare-upgrade.ps1" -Target "$INSTDIR"'
   Pop $R0
-  Pop $R1
-  StrCmp $R0 "0" 0 upgrade_failed
-  ${StrStr} $R2 $R1 "CreeIMEServer.exe"
-  StrCmp $R2 "" old_service_stopped
-  IntOp $R7 $R7 - 1
-  StrCmp $R7 0 upgrade_failed
-  Sleep 200
-  Goto wait_old_service
+  StrCmp $R0 "0" old_service_stopped
+  StrCpy $ChildResult $R0
+  Call RecordInstallStage
+  IfSilent upgrade_cancel
+  StrCpy $R1 "无法确认旧程序状态。请关闭 Cree IME 后重试。"
+  StrCmp $R0 "11" 0 +2
+  StrCpy $R1 "设置窗口仍在使用。请保存编辑内容，等待下载或部署结束，关闭设置后重试。"
+  StrCmp $R0 "12" 0 +2
+  StrCpy $R1 "输入服务尚未退出。请等待它完成启动或当前任务，然后重试。"
+  MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$R1" IDRETRY prepare_running
+upgrade_cancel:
+  Call EndIndeterminate
+  Call ReleaseUpgradeGuard
+  SetErrorLevel 4
+  Abort
 old_service_stopped:
+  StrCpy $InstallStage "upgrade-stop-and-backup"
+  SetOutPath "$TEMP"
   IfFileExists "$APPDATA\CreeIME\*.*" 0 backup_done
   CreateDirectory "$LOCALAPPDATA\CreeIME-backups"
   GetTempFileName $R3 "$LOCALAPPDATA\CreeIME-backups"
@@ -755,6 +760,7 @@ backup_done:
   IfErrors upgrade_failed
   StrCmp $UpgradeFrom "V0.33" inplace_eligible
   StrCmp $UpgradeFrom "V0.34" inplace_eligible
+  StrCmp $UpgradeFrom "V0.37" inplace_eligible
   StrCmp $UpgradeFrom "V0.36" inplace_eligible
   StrCmp $UpgradeFrom "V0.35" inplace_eligible
   StrCmp $UpgradeFrom "V0.32" inplace_eligible
@@ -1019,8 +1025,8 @@ program_ready:
   SetRegView 64
   ; Existing ARP version stays old until readiness passes, permitting repair retry.
   StrCmp $InPlace "1" arp_common
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.37 Beta"
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.37"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.38 Beta"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.38"
 arp_common:
   WriteRegStr HKLM "${UNINSTALLKEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
   WriteRegStr HKLM "${UNINSTALLKEY}" "InstallLocation" "$INSTDIR"
@@ -1161,14 +1167,15 @@ native_audit_done:
   StrCpy $R0 "commit-version"
   ClearErrors
   SetRegView 64
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.37 Beta"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.38 Beta"
   IfErrors failed
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.37"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.38"
   IfErrors failed
   StrCmp $InPlace "1" 0 done
   Delete "$INSTDIR\cree-upgrade-baseline\custom_phrase.dict.yaml"
   RMDir "$INSTDIR\cree-upgrade-baseline"
   ; Scope cleanup to this transaction and the verified, pristine prior release.
+  StrCmp $UpgradeFrom "V0.37" +2
   StrCmp $UpgradeFrom "V0.36" 0 keep_previous
   Push $INSTDIR
   StrCpy $INSTDIR $PreviousDir

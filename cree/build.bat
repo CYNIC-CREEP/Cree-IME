@@ -10,7 +10,7 @@ if not defined CREE_ROOT set CREE_ROOT=%CD%
 
 if not defined VERSION_MAJOR set VERSION_MAJOR=0
 if not defined VERSION_MINOR set VERSION_MINOR=0
-if not defined VERSION_PATCH set VERSION_PATCH=37
+if not defined VERSION_PATCH set VERSION_PATCH=38
 
 if not defined CREE_VERSION set CREE_VERSION=%VERSION_MAJOR%.%VERSION_MINOR%.%VERSION_PATCH%
 if not defined CREE_BUILD set CREE_BUILD=0

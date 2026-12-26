@@ -91,3 +91,29 @@ main:has(.global-apply) .page>h1:first-child{
  position:sticky;top:0;z-index:8;background:var(--bg);
  box-shadow:0 -40px var(--bg),0 9px var(--bg)
 }
+
+/* Separate row dividers from the rounded hover/focus surface. The inset
+   leaves the text aligned with adjacent controls and never clips a menu. */
+button.setting.section-toggle{
+ position:relative;isolation:isolate;width:100%;justify-content:space-between;
+ text-align:left;border-radius:0;background:transparent;transform:none
+}
+button.setting.section-toggle:not(:disabled):hover{background:transparent;transform:none}
+button.setting.section-toggle::before{
+ content:"";position:absolute;inset:5px -10px;pointer-events:none;z-index:-1;
+ border-radius:15px;transition:background-color var(--speed)
+}
+button.setting.section-toggle:not(:disabled):hover::before{background:var(--hover)}
+button.setting.section-toggle[aria-expanded=true]::before{background:var(--selected)}
+button.setting.section-toggle[aria-expanded=true]{color:var(--accent)}
+button.setting.section-toggle:focus-visible{outline:none}
+button.setting.section-toggle:focus-visible::before{box-shadow:inset 0 0 0 2px var(--accent)}
+.section-toggle svg{color:var(--muted);flex:none}
+.section-toggle .flipped{transform:rotate(180deg)}
+:is(.process-list,.select-options) button:not(:disabled):hover,
+button:is(.dict-file,.pack-name,.more,.sidebar-task):not(:disabled):hover,
+aside nav button:not(:disabled):hover{transform:none}
+.process-list button,.pack-name{border-radius:13px;overflow-wrap:anywhere}
+.pack-name{margin-inline-start:-7px;padding:6px 7px}
+@media(max-width:680px){button.setting.section-toggle::before{inset-inline:-7px}}
+@media(prefers-reduced-motion:reduce){button.setting.section-toggle::before{transition:none}}

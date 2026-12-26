@@ -13,7 +13,7 @@ const rows=computed<GuideRow[]>(()=>{
  const unique=(p:GuideRow)=>{const k=p.code+'\u0000'+p.rime_text;if(seen.has(k))return false;seen.add(k);return true}
  const templates=livePhrases.value.map(p=>{
   const formula=Object.hasOwn(formulaTips,p.code)&&catalog.some(c=>c.code===p.code&&c.rime_text===p.rime_text)
-  const tip=formula?formulaTips[p.code]+' · 仅支持的 TSF 宿主生效。':undefined
+  const tip=formula?formulaTips[p.code]+'。仅支持的 TSF 宿主生效。':undefined
   return {...p,group:guideGroup(p.group),tip}
  })
  const reference=[...guideEntries,...emojiEntries].flatMap(g=>guideCodes(g.code).map(code=>({group:guideGroup(g.group),code,value:g.title,rime_text:g.title,weight:0,status:'内置指南',readonly:true,tip:g.tip})))

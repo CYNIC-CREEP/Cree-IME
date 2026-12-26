@@ -55,7 +55,7 @@ class AtomicPanel(unittest.TestCase):
     self.assertIn('void CreePanel::ResetAnchor()',P)
     self.assertIn('m_dpiPending=true;',P)
     comp=(ROOT/'cree/CreeTSF/Composition.cpp').read_text(encoding='utf-8-sig')
-    self.assertLess(comp.index('_cand->StageInputPosition(extent.position,currentView)'),comp.index('_UpdateUI(*response, _status)'))
+    self.assertLess(comp.index('_cand->StageInputPosition(extent.position,currentView)'),comp.index('_UpdateUI(*response, status)'))
     self.assertIn('if (!positioned && (clipped || !_cand->HoldInputPosition(currentView))) _cand->InvalidateInputPosition(true);',comp)
     self.assertIn('!_cand->DeferInputPosition(extent.position,currentView)',comp)
     self.assertIn('TF_ES_ASYNC | TF_ES_READ',comp)

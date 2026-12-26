@@ -480,9 +480,7 @@ HRESULT CreeTSF::_ApplyEditResponse(TfEditCookie ec, com_ptr<ITfContext> ctx,
     return E_FAIL;
   }
   struct Applying { bool& flag; explicit Applying(bool& v):flag(v){flag=true;} ~Applying(){flag=false;} } applying(_applyingResponse);
-  _status = status;
   _cand->style().inline_preedit=config.inline_preedit;
-  _UpdateLanguageBar(_status);
   HRESULT hr = S_OK;
   _committed = FALSE;
   if (!commit.empty()) {
@@ -531,14 +529,14 @@ HRESULT CreeTSF::_ApplyEditResponse(TfEditCookie ec, com_ptr<ITfContext> ctx,
     }
     if (moveCaret && templateRange) CreePlaceTemplateCaret(ec,ctx,templateRange,commit);
   }
-  const bool firstExternal=_status.composing && !_IsComposing() && !config.inline_preedit;
-  if (_status.composing && !_IsComposing()) {
+  const bool firstExternal=status.composing && !_IsComposing() && !config.inline_preedit;
+  if (status.composing && !_IsComposing()) {
     CStartCompositionEditSession start(this, ctx,
       _fCUASWorkaroundEnabled && !config.inline_preedit, config.inline_preedit);
     hr = start.DoEditSession(ec);
     if (FAILED(hr)) return hr;
     _cand->StartUI();
-  } else if (!_status.composing && _IsComposing()) {
+  } else if (!status.composing && _IsComposing()) {
     CEndCompositionEditSession finish(this, ctx, _pComposition, TRUE);
     hr = finish.DoEditSession(ec);
     _cand->EndUI();
@@ -560,7 +558,7 @@ HRESULT CreeTSF::_ApplyEditResponse(TfEditCookie ec, com_ptr<ITfContext> ctx,
   RECT firstFallback{};
   bool hasFirstFallback=false;
   HWND currentView=nullptr;
-  if (_status.composing) {
+  if (status.composing) {
     com_ptr<ITfContextView> view;
     if (ctx->GetActiveView(&view)==S_OK && view) {
       CGetTextExtentEditSession extent(this,ctx,view,_pComposition,
@@ -584,8 +582,8 @@ HRESULT CreeTSF::_ApplyEditResponse(TfEditCookie ec, com_ptr<ITfContext> ctx,
     }
     if (!positioned && (clipped || !_cand->HoldInputPosition(currentView))) _cand->InvalidateInputPosition(true);
   }
-  _UpdateUI(*response, _status);
-  if (!positioned && _status.composing && _IsComposing()) {
+  _UpdateUI(*response, status);
+  if (!positioned && status.composing && _IsComposing()) {
     const bool queued=_UpdateCompositionWindow(ctx)!=FALSE;
     // If the host rejects the asynchronous read entirely, preserve the
     // existing synchronous fallback rather than losing single-letter input.

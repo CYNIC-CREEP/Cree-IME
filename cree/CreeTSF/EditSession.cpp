@@ -65,6 +65,11 @@ void CreeTSF::_UpdateComposition(com_ptr<ITfContext> ctx) {
     cree_perf::Scope phase(cree_perf::Parse);
     if (!m_client.GetResponseData(std::ref(parser))) return;
   }
+  // Mode feedback belongs to the newest successful response. An older
+  // asynchronous text lock must not repaint the previous language icon.
+  _status=status;
+  _UpdateLanguageBar(_status);
+  if (!_pThreadMgr) return;
   if (_pEditSessionContext != ctx) {
     _positionReads.cancel();
     _pendingResponse.reset();

@@ -515,7 +515,7 @@ BOOL RimeWithCreeHandler::ProcessKeyEvent(KeyEvent keyEvent,
   RimeSessionId session_id = to_session_id(ipc_id);
   if (!session_id) return FALSE;
   auto& state = get_session_status(ipc_id);
-  cree_window_trace::record(cree_window_trace::ServerKeyPath,static_cast<LONG>(state.client_revision),37);
+  cree_window_trace::record(cree_window_trace::ServerKeyPath,static_cast<LONG>(state.client_revision),38);
   if (state.pending_ascii >= 0 && CreeIdle(session_id)) {
     CreeReconcileLanguage(state);
     // Do not consume a new Chinese key in the wrong schema if switching failed.
@@ -959,6 +959,15 @@ void RimeWithCreeHandler::SetOption(CreeSessionId ipc_id,
     if (opt == "ascii_mode") {
       it->second.temporary.reset();
       CreeRequestLanguage(it->second,val);
+      // The language button requests status only. Publish the new schema's
+      // icon pair now, even if no key response follows this menu command.
+      char schema[128]{};
+      if (rime_api->get_current_schema(sid,schema,sizeof(schema)) && schema[0] &&
+          it->second.loaded_schema_id!=schema && std::string(schema)!=".default") {
+        _LoadSchemaSpecificSettings(id,schema);
+        _LoadAppInlinePreeditSet(id,true);
+        _UpdateInlinePreeditStatus(id);
+      }
     } else rime_api->set_option(sid,opt.c_str(),val);
   };
   if (!ipc_id && m_global_ascii_mode && opt == "ascii_mode") {
@@ -972,6 +981,8 @@ void RimeWithCreeHandler::SetOption(CreeSessionId ipc_id,
     apply(target);
     if (opt=="ascii_mode") _SyncStableLanguage(target);
   }
+  if (opt=="ascii_mode" && m_active_session &&
+      (!ipc_id || ipc_id==m_active_session)) _UpdateUI(m_active_session);
 }
 
 void RimeWithCreeHandler::OnUpdateUI(std::function<void()> const& cb) {
@@ -994,7 +1005,10 @@ void RimeWithCreeHandler::_UpdateUI(CreeSessionId ipc_id) {
   if (!m_ui)
     return;
 
-  Status& cree_status = m_ui->status();
+  // UI::Update compares against its last rendered status. Mutating that
+  // object before comparison used to leave the previous notification visible.
+  Status cree_status = m_ui->status();
+  cree_status.type = SCHEMA;
   Context cree_context;
 
   RimeSessionId session_id = to_session_id(ipc_id);
@@ -1023,6 +1037,9 @@ void RimeWithCreeHandler::_UpdateUI(CreeSessionId ipc_id) {
     m_ui->Hide();
     m_ui->Update(cree_context, cree_status);
   }
+
+  // Keep tray state current even when no candidate window is shown.
+  m_ui->status()=cree_status;
 
   // Both AddSession and _GetStatus reach this refresh. A second delayed
   // thread could outlive CreeServerApp and dereference its tray callback.
@@ -1186,6 +1203,16 @@ bool RimeWithCreeHandler::_ShowMessage(Context& ctx, Status& status) {
     m_ui->Hide();
     m_ui->InvalidateInputPosition();
     return false;
+  } else if (!add_session && !status.disabled && !status.composing &&
+             status.ascii_mode!=m_ui->status().ascii_mode) {
+    // Restoring ascii_punct/full_shape may emit the last option callback.
+    // A language transition always takes precedence over that incidental tip.
+    tips.clear();
+    m_option_name="ascii_mode";
+    show_icon=true;
+    if (!m_show_notifications_time ||
+        (!m_show_notifications.count("always") && !m_show_notifications.count("ascii_mode")))
+      m_ui->Hide();
   } else if (m_message_type == "schema") {
     tips = /*L"【" + */ status.schema_name /* + L"】"*/;
   } else if (m_message_type == "option") {
@@ -2051,7 +2078,7 @@ void RimeWithCreeHandler::_GetStatus(Status& stat,
     stat.composing = !!status.is_composing;
     stat.disabled = !!status.is_disabled;
     stat.full_shape = !!status.is_full_shape;
-    if (schema_id != m_last_schema_id) {
+    if (schema_id != m_last_schema_id || session_status.loaded_schema_id!=schema_id) {
       session_status.__synced = false;
       m_last_schema_id = schema_id;
       if (schema_id != ".default") {  // don't load for schema select menu
