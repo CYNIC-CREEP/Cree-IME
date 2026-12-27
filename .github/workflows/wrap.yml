@@ -1,0 +1,31 @@
+name: V0.39 wrapped RichEdit baseline
+on:
+  push:
+    branches: [ci/v040-wrap]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  baseline:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: Cree IME V0.39
+          run-id: 51895733669
+          github-token: ${{ github.token }}
+          path: baseline
+      - name: Enable Chinese for the disposable RichEdit user
+        shell: powershell
+        run: |
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Disposable runner only' }
+          $languages=New-WinUserLanguageList zh-CN
+          $languages.Add('en-US')
+          Set-WinUserLanguageList $languages -Force
+      - name: Wrapped text and candidate geometry
+        shell: pwsh
+        run: ./scripts/ci-wrap.ps1 -Baseline baseline/Cree-IME-V0.39-Setup.exe
