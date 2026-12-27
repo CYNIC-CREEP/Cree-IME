@@ -411,7 +411,7 @@ static void wrapProbe(ITfKeystrokeMgr* keys,HWND edit,bool requireStable) {
     pump(70);
     auto base=text();
     auto initial=scroll(),prevScroll=initial;
-    int shifts=0,moves=0,miss=0,changed=0,rewrites=0;
+    int shifts=0,moves=0,miss=0,changed=0,rewrites=0,clamps=0;
     RECT prev{};bool positioned=false;
     std::wstring lastText=base;
     auto step=[&](UINT vk){
@@ -423,7 +423,14 @@ static void wrapProbe(ITfKeystrokeMgr* keys,HWND edit,bool requireStable) {
       lastText=now;
       HWND w=panel();RECT r{};
       if(!w || !GetWindowRect(w,&r)){++miss;return;}
-      if(positioned && (abs(r.top-prev.top)>8 || abs(r.left-prev.left)>50))++moves;
+      if(positioned && (abs(r.top-prev.top)>8 || abs(r.left-prev.left)>50)){
+        MONITORINFO m{};m.cbSize=sizeof(m);
+        check(GetMonitorInfoW(MonitorFromWindow(w,MONITOR_DEFAULTTONEAREST),&m)!=FALSE,"host display");
+        bool clamp=r.top==prev.top && r.left<prev.left &&
+          prev.left+(r.right-r.left)>m.rcWork.right && r.right<=m.rcWork.right+1;
+        std::printf("wrap reposition dx=%ld dy=%ld width=%ld clamp=%d\n",r.left-prev.left,r.top-prev.top,r.right-r.left,clamp);
+        if(clamp)++clamps;else ++moves;
+      }
       prev=r;positioned=true;
     };
     step('N');
@@ -433,8 +440,8 @@ static void wrapProbe(ITfKeystrokeMgr* keys,HWND edit,bool requireStable) {
       for(size_t i=0;i<tail.size();++i)step(VK_BACK);
     }
     send(VK_ESCAPE);pump(40);
-    std::printf("wrap trial=%d width=%ld scroll=%d jumps=%d gaps=%d changed=%d rewrites=%d cancel=%d\n",
-          j,length,shifts,moves,miss,changed,rewrites,text()==base);
+    std::printf("wrap trial=%d width=%ld scroll=%d jumps=%d gaps=%d changed=%d rewrites=%d clamps=%d cancel=%d\n",
+          j,length,shifts,moves,miss,changed,rewrites,clamps,text()==base);
     std::fflush(stdout);
     check(text()==base && !panel(),"escape preserves document and hides panel");
     if(requireStable)check(positioned && !shifts && !moves && !miss && !rewrites,"stable external preedit");
@@ -442,6 +449,48 @@ static void wrapProbe(ITfKeystrokeMgr* keys,HWND edit,bool requireStable) {
     pump(60);
     check(text()==base+L"你好" && !panel(),"wrapped line commits once");
   }
+}
+
+class EmptyRangeProbe : public TestCom<ITfCompositionSink>{
+public:
+ bool ended=false;
+ STDMETHODIMP OnCompositionTerminated(TfEditCookie,ITfComposition*) override {ended=true;return S_OK;}
+};
+class ProbeEmptyEdit : public TestCom<ITfEditSession>{
+public:
+ ITfContext* ctx;
+ EmptyRangeProbe* sink;
+ ComPtr<ITfComposition> comp;
+ bool finish=false;
+ STDMETHODIMP DoEditSession(TfEditCookie ec) override {
+   if(finish)return comp?comp->EndComposition(ec):S_FALSE;
+   ComPtr<ITfInsertAtSelection> sel;
+   ComPtr<ITfContextComposition> owner;
+   ComPtr<ITfRange> range;
+   ComPtr<ITfContextView> view;
+   check(SUCCEEDED(ctx->QueryInterface(IID_PPV_ARGS(&sel))) && SUCCEEDED(ctx->QueryInterface(IID_PPV_ARGS(&owner))),"probe interfaces");
+   check(SUCCEEDED(sel->InsertTextAtSelection(ec,TF_IAS_QUERYONLY,nullptr,0,&range)) && range,"probe range");
+   HRESULT hr=owner->StartComposition(ec,range.Get(),sink,&comp);
+   RECT r{}; BOOL clipped=FALSE;
+   check(SUCCEEDED(ctx->GetActiveView(&view)) && view,"view");
+   HRESULT loc=view->GetTextExt(ec,range.Get(),&r,&clipped);
+   std::printf("empty hr=%08lx comp=%d extent=%08lx height=%ld\n",hr,!!comp,loc,r.bottom-r.top);
+   return hr;
+ }
+};
+static void probeEmpty(ITfThreadMgr* m,TfClientId client) {
+ ComPtr<ITfDocumentMgr> doc;
+ ComPtr<ITfContext> ctx;
+ check(SUCCEEDED(m->GetFocus(&doc)) && doc && SUCCEEDED(doc->GetTop(&ctx)) && ctx,"probe focus");
+ ComPtr<ProbeEmptyEdit> session; session.Attach(new ProbeEmptyEdit);
+ ComPtr<EmptyRangeProbe> sink; sink.Attach(new EmptyRangeProbe);
+ session->ctx=ctx.Get();session->sink=sink.Get();
+ HRESULT hr=E_FAIL;HRESULT req=ctx->RequestEditSession(client,session.Get(),TF_ES_SYNC|TF_ES_READWRITE,&hr);
+ pump(60);std::printf("probe after lock req=%08lx hr=%08lx ended=%d\n",req,hr,sink->ended);
+ if(session->comp && !sink->ended){
+   session->finish=true;
+   ctx->RequestEditSession(client,session.Get(),TF_ES_SYNC|TF_ES_READWRITE,&hr);
+ }
 }
 
 static int host(const std::wstring& mode) {
@@ -520,6 +569,7 @@ static int host(const std::wstring& mode) {
     return 2;
   }
   if(mode==L"--wrap" || mode==L"--stable-wrap"){
+    probeEmpty(manager.Get(),client);
     wrapProbe(keys.Get(),edits[0],mode==L"--stable-wrap");
     DestroyWindow(root);manager->Deactivate();return 0;
   }
