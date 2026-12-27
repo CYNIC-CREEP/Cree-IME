@@ -1,0 +1,101 @@
+// Hosted, disposable account only. This is the Windows Server inbox
+// Notepad, not a claim of coverage of the Windows 11 Store version.
+#define NOMINMAX
+#include <windows.h>
+#include <msctf.h>
+#include <wrl/client.h>
+#include <string>
+#include <cstdio>
+#include <cstdlib>
+#pragma comment(lib,"ole32")
+#pragma comment(lib,"uuid")
+#pragma comment(lib,"user32")
+using Microsoft::WRL::ComPtr;
+void need(bool ok,const char* what){if(!ok){std::printf("UNAVAILABLE or failed: %s\n",what);std::exit(2);}}
+GUID id(const wchar_t* s){GUID g{};need(CLSIDFromString(s,&g)==S_OK,"guid");return g;}
+void pump(int ms){
+ const auto until=GetTickCount64()+ms;
+ do{MSG m;while(PeekMessageW(&m,nullptr,0,0,PM_REMOVE)){TranslateMessage(&m);DispatchMessageW(&m);}
+ MsgWaitForMultipleObjects(0,nullptr,FALSE,2,QS_ALLINPUT);
+ }while(GetTickCount64()<until);
+}
+DWORD process;
+HWND top,edit,candidate;
+BOOL CALLBACK enumerate(HWND wnd,LPARAM){
+ DWORD pid=0;GetWindowThreadProcessId(wnd,&pid);
+ if(pid!=process||!IsWindowVisible(wnd))return TRUE;
+ if(GetPropW(wnd,L"CreeIME.CandidateWindow"))candidate=wnd;
+ if(FindWindowExW(wnd,nullptr,L"Edit",nullptr))top=wnd;
+ return TRUE;
+}
+int main(){
+ auto runner=std::getenv("RUNNER_ENVIRONMENT"),confirm=std::getenv("CREE_DISPOSABLE_TSF_TEST");
+ if(!runner || std::string(runner)!="github-hosted" || !confirm || std::string(confirm)!="1" || !std::getenv("GITHUB_ACTIONS"))return 3;
+ need(SUCCEEDED(CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED)),"STA");
+ auto cls=id(L"{E2390AC5-899F-4F8C-9D15-B3F780B6A127}"),profile=id(L"{A9F405E1-6325-4B2D-87AF-BA2981D4E730}");
+ ComPtr<ITfThreadMgr> mgr;ComPtr<ITfInputProcessorProfileMgr> prof;
+ TfClientId client=0;
+ need(SUCCEEDED(CoCreateInstance(CLSID_TF_ThreadMgr,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&mgr)))&&SUCCEEDED(mgr->Activate(&client)),"manager");
+ need(SUCCEEDED(CoCreateInstance(CLSID_TF_InputProcessorProfiles,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&prof))),"profiles");
+ ComPtr<ITfInputProcessorProfiles> lang;
+ need(SUCCEEDED(prof.As(&lang)),"language");
+ lang->EnableLanguageProfile(cls,0x804,profile,TRUE);lang->ChangeCurrentLanguage(0x804);
+ pump(200);
+ auto activate=[&](){auto hr=prof->ActivateProfile(TF_PROFILETYPE_INPUTPROCESSOR,0x804,cls,profile,nullptr,TF_IPPMF_FORSESSION|TF_IPPMF_ENABLEPROFILE|TF_IPPMF_DONTCARECURRENTINPUTLANGUAGE);
+ printf("activation=%08lx\n",hr);need(hr==S_OK,"activate");pump(500);};
+ activate();
+ wchar_t sys[MAX_PATH]{};GetSystemDirectoryW(sys,MAX_PATH);
+ auto exe=std::wstring(sys)+L"\\notepad.exe";
+ STARTUPINFOW si{sizeof(si)};PROCESS_INFORMATION pi{};
+ need(CreateProcessW(exe.c_str(),nullptr,nullptr,nullptr,FALSE,0,nullptr,nullptr,&si,&pi),"notepad");
+ process=pi.dwProcessId;
+ WaitForInputIdle(pi.hProcess,10000);
+ for(int i=0;i<100&&!top;++i){pump(60);EnumWindows(enumerate,0);}
+ need(top,"classic Notepad");
+ edit=FindWindowExW(top,nullptr,L"Edit",nullptr);need(edit!=nullptr && SendMessageW(edit,WM_GETTEXTLENGTH,0,0)==0,"new blank buffer");
+ SetForegroundWindow(top);pump(150);activate();
+ auto ready=[&](){
+   DWORD pid=0;DWORD tid=GetWindowThreadProcessId(edit,&pid);
+   GUITHREADINFO g{};g.cbSize=sizeof(g);
+   return pid==process && GetForegroundWindow()==top && GetGUIThreadInfo(tid,&g) && g.hwndFocus==edit;
+ };
+ need(ready(),"focus");
+ auto read=[](){wchar_t s[4096]={}; SendMessageW(edit,WM_GETTEXT,4096,(LPARAM)s);return std::wstring(s);};
+ auto view=[](){return SendMessageW(edit,EM_GETFIRSTVISIBLELINE,0,0);};
+ auto tap=[&](WORD k){
+   need(ready(),"retained foreground");
+   INPUT keys[2]{};keys[0].type=keys[1].type=INPUT_KEYBOARD;
+   keys[0].ki.wVk=keys[1].ki.wVk=k;keys[1].ki.dwFlags=KEYEVENTF_KEYUP;
+   need(SendInput(2,keys,sizeof(INPUT))==2,"send to fixture");
+   pump(120);
+ };
+ MoveWindow(top,10,10,620,310,TRUE);
+ std::wstring rows;
+ for(int i=0;i<45;++i)rows+=L"test line\r\n";
+ rows.append(60,L'X');rows+=L' ';
+ SendMessageW(edit,WM_SETTEXT,0,(LPARAM)rows.c_str());SendMessageW(edit,EM_SETSEL,rows.size(),rows.size());SendMessageW(edit,EM_SCROLLCARET,0,0);pump(180);
+ need(read()==rows,"seed");
+ int shifts=0,writes=0,frames=0,jumps=0;
+ auto line=view();auto last=rows;RECT prev{};
+ auto step=[&](WORD k){
+   tap(k);auto content=read();if(content!=last)++writes;last=content;
+   if(view()!=line)++shifts;line=view();
+   candidate=nullptr;EnumWindows(enumerate,0);RECT rc{};
+   if(candidate && GetWindowRect(candidate,&rc)){
+     if(frames && (abs(prev.left-rc.left)>50||abs(prev.top-rc.top)>8)) ++jumps;
+     prev=rc;++frames;
+   }
+ };
+ step('N');
+ for(int i=0;i<2;i++){for(auto k:std::wstring(L"IHAOWOMEN"))step(k);for(int j=0;j<9;j++)step(VK_BACK);}
+ tap(VK_ESCAPE);
+ bool intact=read()==rows;
+ for(auto k:std::wstring(L"NIHAO "))tap(k);
+ bool committed=read()==rows+L"你好";
+ printf("Windows Server Notepad: observed_frames=%d transient_changes=%d scroll=%d jumps=%d intact=%d commit=%d\n",frames,writes,shifts,jumps,intact,committed);
+ need(ready(),"cleanup focus");
+ SendMessageW(edit,WM_SETTEXT,0,(LPARAM)L"");SendMessageW(edit,EM_SETMODIFY,FALSE,0);PostMessageW(top,WM_CLOSE,0,0);
+ WaitForSingleObject(pi.hProcess,5000);CloseHandle(pi.hThread);CloseHandle(pi.hProcess);
+ mgr->Deactivate();need(intact && committed && frames>0,"Notepad integration");
+ return 0;
+}
