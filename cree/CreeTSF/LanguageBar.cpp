@@ -9,29 +9,31 @@
 
 static const DWORD LANGBARITEMSINK_COOKIE = 0x42424242;
 
-static void HMENU2ITfMenu(HMENU hMenu, ITfMenu* pTfMenu) {
-  /* NOTE: Only limited functions are supported */
-  int N = GetMenuItemCount(hMenu);
-  for (int i = 0; i < N; i++) {
-    MENUITEMINFO mii;
-    mii.cbSize = sizeof(MENUITEMINFO);
-    mii.fMask = MIIM_FTYPE | MIIM_ID | MIIM_STRING;
-    mii.dwTypeData = NULL;
-    if (GetMenuItemInfo(hMenu, i, TRUE, &mii)) {
-      UINT id = mii.wID;
-      if (mii.fType == MFT_SEPARATOR)
-        pTfMenu->AddMenuItem(id, TF_LBMENUF_SEPARATOR, NULL, NULL, NULL, 0,
-                             NULL);
-      else if (mii.fType == MFT_STRING) {
-        mii.dwTypeData = (LPWSTR)malloc(sizeof(WCHAR) * (mii.cch + 1));
-        mii.cch++;
-        if (GetMenuItemInfo(hMenu, i, TRUE, &mii))
-          pTfMenu->AddMenuItem(id, 0, NULL, NULL, mii.dwTypeData, mii.cch,
-                               NULL);
-        free(mii.dwTypeData);
-      }
-    }
+static HMENU LoadLanguageBarMenu() {
+  const LANGID lang = get_language_id();
+  const UINT id = lang == TEXTSERVICE_LANGID_HANS ? IDR_MENU_POPUP_HANS
+                : lang == TEXTSERVICE_LANGID_HANT ? IDR_MENU_POPUP_HANT
+                                                  : IDR_MENU_POPUP;
+  return LoadMenuW(g_hInst, MAKEINTRESOURCEW(id));
+}
+
+static HRESULT HMENU2ITfMenu(HMENU menu, ITfMenu* target) {
+  const int count = GetMenuItemCount(menu);
+  if (count <= 0) return E_FAIL;
+  for (int i = 0; i < count; ++i) {
+    wchar_t label[128]{};
+    MENUITEMINFOW item{sizeof(item)};
+    item.fMask = MIIM_FTYPE | MIIM_ID | MIIM_STRING;
+    item.dwTypeData = label;
+    item.cch = _countof(label);
+    if (!GetMenuItemInfoW(menu, i, TRUE, &item)) return E_FAIL;
+    const bool separator = (item.fType & MFT_SEPARATOR) != 0;
+    const auto hr = target->AddMenuItem(
+        item.wID, separator ? TF_LBMENUF_SEPARATOR : 0, nullptr, nullptr,
+        separator ? nullptr : label, separator ? 0 : item.cch, nullptr);
+    if (FAILED(hr)) return hr;
   }
+  return S_OK;
 }
 
 static LPCWSTR GetCreeRegName() {
@@ -167,35 +169,45 @@ STDAPI CLangBarItemButton::OnClick(TfLBIClick click,
         ascii_mode ? ID_CREETRAY_DISABLE_ASCII : ID_CREETRAY_ENABLE_ASCII);
     // The text service refreshes the real server state, never flip optimistically.
   } else if (click == TF_LBI_CLK_RIGHT) {
-    /* Open menu */
-    HWND hwnd = _pTextService->_GetFocusedContextWindow();
-    if (hwnd != NULL) {
-      LANGID langid = get_language_id();
-      HMENU menu;
-      if (langid == TEXTSERVICE_LANGID_HANS) {
-        menu = LoadMenuW(g_hInst, MAKEINTRESOURCE(IDR_MENU_POPUP_HANS));
-      } else if (langid == TEXTSERVICE_LANGID_HANT) {
-        menu = LoadMenuW(g_hInst, MAKEINTRESOURCE(IDR_MENU_POPUP_HANT));
-      } else {
-        menu = LoadMenuW(g_hInst, MAKEINTRESOURCE(IDR_MENU_POPUP));
-      }
-      HMENU popupMenu = GetSubMenu(menu, 0);
-      UINT wID = TrackPopupMenuEx(
-          popupMenu, TPM_NONOTIFY | TPM_RETURNCMD | TPM_HORPOSANIMATION, pt.x,
-          pt.y, hwnd, NULL);
-      DestroyMenu(menu);
-      if (_pTextService) _pTextService->_HandleLangBarMenuSelect(wID);
+    // Tracking pumps messages and can deactivate this TIP.
+    com_ptr<CLangBarItemButton> self(this);
+    auto service = _pTextService;
+    HWND view = service->_GetFocusedContextWindow();
+    HWND owner = view ? GetAncestor(view, GA_ROOT) : nullptr;
+    // The taskbar can already have focus. Never attach the menu to Explorer
+    // or reactivate an unrelated document merely to get an owner window.
+    const bool temporary = !owner || owner != GetForegroundWindow() ||
+        GetWindowThreadProcessId(owner, nullptr) != GetCurrentThreadId();
+    if (temporary) {
+      owner = CreateWindowExW(WS_EX_TOOLWINDOW, L"STATIC", L"", WS_POPUP,
+                              pt.x, pt.y, 0, 0, nullptr, nullptr, g_hInst, nullptr);
+      if (!owner) return E_FAIL;
+      SetForegroundWindow(owner);
     }
+    HMENU menu = LoadLanguageBarMenu();
+    HMENU sub = menu ? GetSubMenu(menu, 0) : nullptr;
+    TPMPARAMS params{sizeof(params)};
+    if (prcArea) params.rcExclude = *prcArea;
+    const UINT command = sub ? TrackPopupMenuEx(
+        sub, TPM_NONOTIFY | TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_WORKAREA,
+        pt.x, pt.y, owner, prcArea ? &params : nullptr) : 0;
+    if (menu) DestroyMenu(menu);
+    if (temporary) DestroyWindow(owner);
+    else if (IsWindow(owner)) PostMessageW(owner, WM_NULL, 0, 0);
+    if (!sub) return E_FAIL;
+    if (command && _pTextService) service->_HandleLangBarMenuSelect(command);
   }
   return S_OK;
 }
 
 STDAPI CLangBarItemButton::InitMenu(ITfMenu* pMenu) {
-  HMENU menu = LoadMenuW(g_hInst, MAKEINTRESOURCE(IDR_MENU_POPUP));
-  HMENU popupMenu = GetSubMenu(menu, 0);
-  HMENU2ITfMenu(popupMenu, pMenu);
+  if (!pMenu) return E_POINTER;
+  if (!_pTextService) return TF_E_DISCONNECTED;
+  HMENU menu = LoadLanguageBarMenu();
+  if (!menu) return E_FAIL;
+  const HRESULT result = HMENU2ITfMenu(GetSubMenu(menu, 0), pMenu);
   DestroyMenu(menu);
-  return S_OK;
+  return result;
 }
 
 STDAPI CLangBarItemButton::OnMenuSelect(UINT wID) {
@@ -316,6 +328,20 @@ std::wstring CreeTSF::_GetRootDir() {
 void CreeTSF::_HandleLangBarMenuSelect(UINT wID) {
   std::wstring dir{};
   switch (wID) {
+    case ID_CREETRAY_SETTINGS: {
+      // Settings belongs to the installation. A stale composition session
+      // after a service restart must not block this independent command.
+      cree::Client command;
+      if (command.Connect()) {
+        command.TrayCommand(wID);
+      } else {
+        dir = _GetRootDir();
+        if (!dir.empty())
+          ShellExecuteW(nullptr, L"open", (dir + L"\\CreeIMESettings.exe").c_str(),
+                        nullptr, dir.c_str(), SW_SHOWNORMAL);
+      }
+      break;
+    }
     case ID_CREETRAY_RERUN_SERVICE:
     case ID_CREETRAY_INSTALLDIR:
       if (RegGetStringValue(HKEY_LOCAL_MACHINE, GetCreeRegName(),
@@ -365,6 +391,7 @@ void CreeTSF::_HandleLangBarMenuSelect(UINT wID) {
 
 HWND CreeTSF::_GetFocusedContextWindow() {
   HWND hwnd = NULL;
+  if (!_pThreadMgr) return nullptr;
   ITfDocumentMgr* pDocMgr;
   if (_pThreadMgr->GetFocus(&pDocMgr) == S_OK && pDocMgr != NULL) {
     ITfContext* pContext;
@@ -378,12 +405,6 @@ HWND CreeTSF::_GetFocusedContextWindow() {
       pContext->Release();
     }
     pDocMgr->Release();
-  }
-
-  if (hwnd == NULL) {
-    HWND hwndForeground = GetForegroundWindow();
-    if (GetWindowThreadProcessId(hwndForeground, NULL) == GetCurrentThreadId())
-      hwnd = hwndForeground;
   }
 
   return hwnd;

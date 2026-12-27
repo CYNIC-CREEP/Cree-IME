@@ -22,8 +22,6 @@ class CreeTrayIcon : public CSystemTray {
   LRESULT OnTrayNotification(WPARAM wParam, LPARAM lParam) override;
 
  protected:
-  virtual void CustomizeMenu(HMENU hMenu);
-
   cree::UIStyle& m_style;
   cree::Status& m_status;
   CreeTrayMode m_mode;

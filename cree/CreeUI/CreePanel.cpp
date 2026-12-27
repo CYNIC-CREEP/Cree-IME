@@ -2,6 +2,7 @@
 #include <CreeNativeWindowTrace.h>
 #include "CreePanel.h"
 #include <CreeInputPolicy.h>
+#include <CreePanelHighlight.h>
 #include "CreeDpiScope.h"
 
 #include <utility>
@@ -546,13 +547,25 @@ LRESULT CreePanel::OnMouseLeave(UINT uMsg,
 }
 
 void CreePanel::_HighlightText(CDCHandle& dc,
-                                 const CRect& rc,
+                                 const CRect& bounds,
                                  const COLORREF& color,
                                  const COLORREF& shadowColor,
                                  const int& radius,
                                  const BackType& type = BackType::TEXT,
                                  const IsToRoundStruct& rd = IsToRoundStruct(),
                                  const COLORREF& bordercolor = TRANS_COLOR) {
+  // External composition and the first candidate used to meet at a
+  // shared square edge. Keep a gutter between independently rounded fills.
+  const bool stacked = m_candidateCount && !m_ctx.preedit.str.empty() &&
+      !m_layout->IsInlinePreedit() && (m_style.layout_type == UIStyle::LAYOUT_HORIZONTAL ||
+                                     m_style.layout_type == UIStyle::LAYOUT_VERTICAL);
+  const bool separate = stacked && type != BackType::BACKGROUND;
+  const auto inset = CreePanelHighlightInsets(separate, DPI_SCALE(2),
+      DPI_SCALE(m_style.hilite_padding_x), DPI_SCALE(m_style.hilite_padding_y));
+  CRect rc(bounds);
+  rc.DeflateRect(inset.x, inset.y);
+  if (rc.IsRectEmpty()) return;
+
   // Graphics obj with SmoothingMode
   Gdiplus::Graphics g_back(dc);
   g_back.SetSmoothingMode(Gdiplus::SmoothingMode::SmoothingModeHighQuality);
@@ -562,7 +575,7 @@ void CreePanel::_HighlightText(CDCHandle& dc,
   int blurMarginY = m_layout->offsetY;
 
   GraphicsRoundRectPath* hiliteBackPath;
-  if (rd.Hemispherical && type != BackType::BACKGROUND &&
+  if (!separate && rd.Hemispherical && type != BackType::BACKGROUND &&
       NOT_FULLSCREENLAYOUT(m_style))
     hiliteBackPath = new GraphicsRoundRectPath(
         rc,
@@ -585,13 +598,16 @@ void CreePanel::_HighlightText(CDCHandle& dc,
     BYTE g = GetGValue(shadowColor);
     BYTE b = GetBValue(shadowColor);
     BYTE alpha = (BYTE)((shadowColor >> 24) & 255);
+    if (stacked) {
+      // Softer outer shadow; internal shading must not join adjacent rows.
+      alpha = static_cast<BYTE>(separate ? alpha / 3 : alpha * 3 / 4);
+    }
     Gdiplus::Color shadow_color = Gdiplus::Color::MakeARGB(alpha, r, g, b);
-    static Gdiplus::Bitmap* pBitmapDropShadow;
-    pBitmapDropShadow = new Gdiplus::Bitmap((INT)rc.Width() + blurMarginX * 2,
+    Gdiplus::Bitmap dropShadow((INT)rc.Width() + blurMarginX * 2,
                                             (INT)rc.Height() + blurMarginY * 2,
                                             PixelFormat32bppPARGB);
 
-    Gdiplus::Graphics g_shadow(pBitmapDropShadow);
+    Gdiplus::Graphics g_shadow(&dropShadow);
     g_shadow.SetSmoothingMode(Gdiplus::SmoothingModeHighQuality);
     // dropshadow, draw a roundrectangle to blur
     if (DPI_SCALE(m_style.shadow_offset_x) != 0 ||
@@ -612,15 +628,12 @@ void CreePanel::_HighlightText(CDCHandle& dc,
         rect.InflateRect(1, 1);
       }
     }
-    DoGaussianBlur(pBitmapDropShadow, (float)DPI_SCALE(m_style.shadow_radius),
+    DoGaussianBlur(&dropShadow, (float)DPI_SCALE(m_style.shadow_radius),
                    (float)DPI_SCALE(m_style.shadow_radius));
 
-    g_back.DrawImage(pBitmapDropShadow, rc.left - blurMarginX,
+    g_back.DrawImage(&dropShadow, rc.left - blurMarginX,
                      rc.top - blurMarginY);
 
-    // free memory
-    delete pBitmapDropShadow;
-    pBitmapDropShadow = NULL;
   }
 
   // 必须back_color非完全透明才绘制
@@ -659,9 +672,6 @@ bool CreePanel::_DrawPreedit(const Text& text,
     cree::TextRange range = m_layout->GetPreeditRange();
 
     if (range.start < range.end) {
-      std::wstring before_str = t.substr(0, range.start);
-      std::wstring hilited_str = t.substr(range.start, range.end);
-      std::wstring after_str = t.substr(range.end);
       CSize beforeSz = m_layout->GetBeforeSize();
       CSize hilitedSz = m_layout->GetHilitedSize();
       CSize afterSz = m_layout->GetAfterSize();
@@ -695,7 +705,8 @@ bool CreePanel::_DrawPreedit(const Text& text,
         else
           rc_hi = CRect(x, rc.top, x + hilitedSz.cx, rc.bottom);
         _TextOut(rc_hi, str_highlight.c_str(), str_highlight.length(),
-                 m_style.hilited_text_color, txtFormat);
+                 CreePanelInk(m_style.hilited_text_color, m_style.hilited_back_color,
+                              m_style.text_color), txtFormat);
         if (m_style.layout_type == UIStyle::LAYOUT_VERTICAL_TEXT)
           y += rc_hi.Height() + DPI_SCALE(m_style.hilite_spacing);
         else
@@ -930,6 +941,13 @@ bool CreePanel::_DrawCandidates(CDCHandle& dc, bool back) {
         label_text_color = m_style.hilited_label_text_color;
         candidate_text_color = m_style.hilited_candidate_text_color;
         comment_text_color = m_style.hilited_comment_text_color;
+        if (!m_layout->IsInlinePreedit() && !m_ctx.preedit.str.empty()) {
+          const auto fill = m_style.hilited_candidate_back_color;
+          const auto ink = m_style.candidate_text_color;
+          label_text_color = CreePanelInk(label_text_color, fill, ink);
+          candidate_text_color = CreePanelInk(candidate_text_color, fill, ink);
+          comment_text_color = CreePanelInk(comment_text_color, fill, ink);
+        }
       } else {
         label_text_color = m_style.label_text_color;
         candidate_text_color = m_style.candidate_text_color;

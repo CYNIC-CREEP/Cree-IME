@@ -20,7 +20,7 @@ class Stage(unittest.TestCase):
   for folder in ('dicts','lua','opencc'):
    for f in (BASE/folder).rglob('*'):
     if f.is_file(): self.assertEqual(digest(f),digest(OUT/f.relative_to(BASE)),str(f))
-  self.assertEqual(len(list(OUT.rglob('*.dict.yaml'))),24)
+  self.assertEqual(len(list(OUT.rglob('*.dict.yaml'))),25)
   self.assertEqual(len(list(OUT.rglob('*.schema.yaml'))),10)
  def test_ranking_layers(self):
   from collections import Counter
@@ -114,6 +114,36 @@ class Stage(unittest.TestCase):
   self.assertIn('cree_professional',read(OUT/'wanxiang.dict.yaml')['import_tables'])
   self.assertIn('cree_personal',read(OUT/'wanxiang.dict.yaml')['import_tables'])
   self.assertEqual(len(records(OUT/'cree_professional.dict.yaml')),obj['added'])
+ def test_places(self):
+  import collections
+  names=read(OUT/'wanxiang.dict.yaml')['import_tables']
+  self.assertEqual(names.count('cree_places'),1)
+  self.assertEqual(names[-2:],['cree_personal','cree_imported'])
+  rows=records(OUT/'cree_places.dict.yaml')
+  added={w:(p,int(v)) for w,p,v in rows}
+  self.assertEqual(len(added),len(rows))
+  report=json.loads((OUT/'cree-manifest.json').read_text(encoding='utf8'))['places']
+  self.assertEqual(len(rows),report['added'])
+  self.assertEqual(sum(report['categories'].values()),len(rows))
+  for group in ('mall','tea','hotpot','western','铁路','地铁','机场','景区','高校'):
+   self.assertGreater(report['categories'][group],0,group)
+  self.assertGreater(len(rows),20000)
+  for word,reading in [('吾悦','wú yuè'),('吾悦广场','wú yuè guǎng chǎng'),
+      ('什刹海站','shí chà hǎi zhàn'),('六安站','lù ān zhàn'),
+      ('高崎机场','gāo qí jī chǎng'),('珠江新城地铁站','zhū jiāng xīn chéng dì tiě zhàn')]:
+   self.assertEqual(added[word][0],reading)
+  self.assertFalse(any('站站' in word for word in added))
+  alphabet=collections.defaultdict(set)
+  for ch,code,*rest in records(BASE/'dicts/zi.dict.yaml'): alphabet[ch].add(code)
+  for word,(spelling,weight) in added.items():
+   parts=spelling.split()
+   self.assertEqual(len(word),len(parts))
+   self.assertTrue(all(p in alphabet[c] for c,p in zip(word,parts)),word)
+   self.assertGreater(weight,0)
+  for name in read(BASE/'wanxiang.dict.yaml')['import_tables']:
+   with (BASE/(name+'.dict.yaml')).open(encoding='utf-8-sig') as source:
+    for line in source:
+     if line.split('\t',1)[0] in added:self.fail('duplicate '+line[:32])
  def test_phrases(self):
   rows=records(OUT/'custom_phrase.dict.yaml'); old=records(BASE/'custom_phrase.dict.yaml'); new=records(PRESETS/'custom_phrase.append.txt')
   self.assertEqual(len(new),219); self.assertEqual(len(rows),len(old)+len(new))
@@ -186,7 +216,7 @@ class Stage(unittest.TestCase):
   self.assertIn('CreeIMENamedPipe',(root/'include/CreeIPC.h').read_text(encoding='utf-8-sig'))
   n=(root/'output/install-cree.nsi').read_text(encoding='utf-8-sig')
   self.assertNotIn('/CREE-TEST',n)
-  self.assertIn('Cree-IME-V0.40-Setup.exe',n)
+  self.assertIn('Cree-IME-V0.41-Setup.exe',n)
   self.assertIn('File "CreeIMESettings.exe"',n)
   self.assertIn('IfFileExists "$INSTDIR" existing',n)
   self.assertIn('Function un.onInit',n)

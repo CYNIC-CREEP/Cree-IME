@@ -108,11 +108,26 @@ static std::vector<std::wstring> candidate_page(TestPipe& p,DWORD id,const char*
   return list;
 }
 static void candidate_edits(){
-  const std::wstring hello=L"action=session\nsession.client_app=cree-rules.exe\nsession.client_type=tsf\nsession.client_revision=40\n.\n";
+  const std::wstring hello=L"action=session\nsession.client_app=cree-rules.exe\nsession.client_type=tsf\nsession.client_revision=41\n.\n";
   TestPipe p,other;
   std::wstring r;
   DWORD id=p.request(CREE_IPC_START_SESSION,0,0,&r,hello);
   require(id!=0,"candidate editing session");
+  auto shortName=candidate_page(p,id,"wuyue");
+  require(!shortName.empty() && shortName.front()==L"五月" &&
+          std::find(shortName.begin(),shortName.end(),L"吾悦")!=shortName.end(),
+          "wuyue: preserve month and show mall brand on first page");
+  for(const auto& term:std::vector<std::pair<const char*,const wchar_t*>>{
+      {"wuyueguangchang",L"吾悦广场"},{"wuyuefen",L"五月份"},
+      {"wandaguangchang",L"万达广场"},{"chayanyuese",L"茶颜悦色"},
+      {"haidilao",L"海底捞"},{"saliya",L"萨莉亚"},{"gaoqijichang",L"高崎机场"},
+      {"zhujiangxinchengditiezhan",L"珠江新城地铁站"},{"shichahaizhan",L"什刹海站"},
+      {"hefeinanzhan",L"合肥南站"},{"shanghaidishinileyuan",L"上海迪士尼乐园"}}){
+    auto result=candidate_page(p,id,term.first);
+    if(result.empty() || result.front()!=term.second)std::cout<<"unexpected top: "<<term.first<<"\n";
+    require(!result.empty() && result.front()==term.second,"place first candidate");
+  }
+  std::cout<<"PASS: built-in brands, month, rail, subway, airport and landmark candidates\n";
   auto words=candidate_page(p,id,"tijiao",true);
   require(!words.empty() && words.front()==L"提交","normal full pinyin");
   auto pos=std::find(words.begin(),words.end(),L"体教");
@@ -524,7 +539,7 @@ static void window_delete_regression(){
   InterlockedExchange(capture.words+2,static_cast<LONG>(GetTickCount()));
   InterlockedExchange(capture.words+1,1);
   TestPipe p;std::wstring r;
-  DWORD id=p.request(CREE_IPC_START_SESSION,0,0,&r,L"action=session\nsession.client_app=cree-window-regression.exe\nsession.client_type=imm\nsession.client_revision=40\n.\n");
+  DWORD id=p.request(CREE_IPC_START_SESSION,0,0,&r,L"action=session\nsession.client_app=cree-window-regression.exe\nsession.client_type=imm\nsession.client_revision=41\n.\n");
   require(id!=0,"window test session");
   POINT point{0,0};const auto monitor=MonitorFromPoint(point,MONITOR_DEFAULTTOPRIMARY);
   MONITORINFO mi{};mi.cbSize=sizeof(mi);
@@ -581,7 +596,7 @@ static void window_delete_regression(){
     const LONG type=load(slot+2);
     if(type==Frame&&load(slot+8)==1)++frames;
     if(type==ActualFrame&&load(slot+8)==1)++actual;
-    if(type==ServerKeyPath){++serverKeys;if(load(slot+3)==40&&load(slot+4)==40)++revisionEvents;}
+    if(type==ServerKeyPath){++serverKeys;if(load(slot+3)==41&&load(slot+4)==41)++revisionEvents;}
     if(type==PhaseDuration && load(slot+3)>=1 && load(slot+3)<=12 && load(slot+4)>=0)++phaseEvents;
   }
   require(serverKeys>0,"installed server key-path diagnostic received");
@@ -594,7 +609,7 @@ static void window_delete_regression(){
 // and repeated focus transitions. Real GPU/driver long-run validation is separate.
 static void resource_soak(){
   TestPipe p;std::wstring r;
-  const std::wstring hello=L"action=session\nsession.client_app=cree-resource-soak.exe\nsession.client_type=tsf\nsession.client_revision=40\n.\n";
+  const std::wstring hello=L"action=session\nsession.client_app=cree-resource-soak.exe\nsession.client_type=tsf\nsession.client_revision=41\n.\n";
   const DWORD id=p.request(CREE_IPC_START_SESSION,0,0,&r,hello);
   require(id!=0,"resource soak session");
   POINT point{0,0};MONITORINFO mi{};mi.cbSize=sizeof(mi);

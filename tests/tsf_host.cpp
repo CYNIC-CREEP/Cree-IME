@@ -221,6 +221,93 @@ static std::vector<DWORD> pixels(HICON icon) {
   return result;
 }
 
+class LanguageMenu final : public TestCom<ITfMenu> {
+ public:
+  std::vector<UINT> commands;
+  std::wstring first;
+  STDMETHODIMP AddMenuItem(UINT id,DWORD flags,HBITMAP,HBITMAP,
+                           const WCHAR* label,ULONG count,ITfMenu**) override {
+    if(flags&TF_LBMENUF_SEPARATOR)return S_OK;
+    if(!label || !count)return E_INVALIDARG;
+    if(commands.empty())first.assign(label,count);
+    commands.push_back(id);
+    return S_OK;
+  }
+};
+
+struct SettingsWindow {
+  std::wstring path;
+  HWND hwnd=nullptr;
+  HANDLE process=nullptr;
+  static BOOL CALLBACK find(HWND w,LPARAM arg) {
+    if(!IsWindowVisible(w) || GetWindow(w,GW_OWNER))return TRUE;
+    DWORD pid=0;GetWindowThreadProcessId(w,&pid);
+    HANDLE p=OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION|SYNCHRONIZE,FALSE,pid);
+    if(!p)return TRUE;
+    auto& self=*reinterpret_cast<SettingsWindow*>(arg);
+    wchar_t image[MAX_PATH]{};DWORD size=_countof(image);
+    if(QueryFullProcessImageNameW(p,0,image,&size) && !_wcsicmp(image,self.path.c_str())){
+      self.hwnd=w;self.process=p;return FALSE;
+    }
+    CloseHandle(p);
+    return TRUE;
+  }
+  bool visible(){EnumWindows(find,reinterpret_cast<LPARAM>(this));return hwnd!=nullptr;}
+  ~SettingsWindow(){if(process)CloseHandle(process);}
+};
+
+static void checkLanguageBarMenu(ITfLangBarItemButton* button,ITfThreadMgr* manager,HWND edit) {
+  check(std::getenv("RUNNER_ENVIRONMENT") &&
+        std::string(std::getenv("RUNNER_ENVIRONMENT"))=="github-hosted" &&
+        std::getenv("GITHUB_ACTIONS"),"hosted language-bar fixture");
+  ComPtr<LanguageMenu> menu;
+  menu.Attach(new LanguageMenu);
+  check(button->InitMenu(menu.Get())==S_OK && menu->commands.size()==4 &&
+        menu->commands.front()==40008 && (menu->first==L"Cree IME 设置" ||
+        menu->first==L"Cree IME 設定" || menu->first==L"Cree IME Settings"),"TSF settings entry");
+  ComPtr<ITfDocumentMgr> previous,empty;
+  check(manager->GetFocus(&previous)==S_OK && previous &&
+        manager->CreateDocumentMgr(&empty)==S_OK && manager->SetFocus(empty.Get())==S_OK,
+        "switch TSF to document without an editor view");
+  const DWORD tid=GetCurrentThreadId();
+  const auto root=GetAncestor(edit,GA_ROOT);
+  // Keep failures bounded even if a future popup stops reporting its owner.
+  const auto timeout=SetTimer(nullptr,0,5000,[](HWND,UINT,UINT_PTR,DWORD){EndMenu();});
+  check(timeout!=0,"mode menu watchdog");
+  std::atomic<bool> finished{false},observed{false};
+  std::thread cancel([&]{
+    for(int i=0;i<400 && !finished;++i){
+      GUITHREADINFO info{sizeof(info)};
+      if(GetGUIThreadInfo(tid,&info) && (info.flags&GUI_INMENUMODE) &&
+         info.hwndMenuOwner && GetWindowThreadProcessId(info.hwndMenuOwner,nullptr)==tid){
+        observed=info.hwndMenuOwner!=root && !IsWindowVisible(info.hwndMenuOwner);
+        PostMessageW(info.hwndMenuOwner,WM_CANCELMODE,0,0);
+      }
+      Sleep(10);
+    }
+  });
+  RECT area{80,80,104,104};
+  const auto hr=button->OnClick(TF_LBI_CLK_RIGHT,POINT{90,90},&area);
+  KillTimer(nullptr,timeout);
+  finished=true;
+  cancel.join();
+  check(hr==S_OK && observed,"mode right-click without a focused editor");
+  wchar_t path[MAX_PATH]{};
+  check(GetEnvironmentVariableW(L"ProgramFiles",path,_countof(path))>0,"settings folder");
+  SettingsWindow settings{std::wstring(path)+L"\\Cree IME\\CreeIMESettings.exe"};
+  check(!settings.visible(),"cancel menu leaves settings closed");
+  check(button->OnMenuSelect(menu->commands.front())==S_OK,"TSF settings command");
+  for(int i=0;i<400 && !settings.visible();++i)pump(100);
+  check(settings.hwnd && settings.process,"installed settings window visible");
+  DWORD pid=0;GetWindowThreadProcessId(settings.hwnd,&pid);
+  check(pid && pid==GetProcessId(settings.process) && PostMessageW(settings.hwnd,WM_CLOSE,0,0),
+        "close only the verified settings window");
+  for(int i=0;i<150 && WaitForSingleObject(settings.process,0)==WAIT_TIMEOUT;++i)pump(100);
+  check(WaitForSingleObject(settings.process,0)==WAIT_OBJECT_0,"settings closed normally");
+  check(manager->SetFocus(previous.Get())==S_OK,"restore TSF document");
+  std::puts("PASS: right-click without editor view, cancel and open verified settings from TSF menu");
+}
+
 static void punctuationProbe(ITfThreadMgr* manager,ITfKeystrokeMgr* keys,HWND edit,bool englishPunct){
   ComPtr<ITfLangBarItemMgr> items;
   check(SUCCEEDED(manager->QueryInterface(IID_PPV_ARGS(&items))),"language bar manager");
@@ -314,6 +401,7 @@ static void punctuationProbe(ITfThreadMgr* manager,ITfKeystrokeMgr* keys,HWND ed
   for(auto k:std::wstring(L"NIHAO "))tap(k);
   checkText(englishPunct?L"nihao_func()你好":L"nihao_func()——你好");
   std::puts("PASS: real TSF raw word + Shift punctuation, paired parentheses and normal Chinese commit");
+  if(!englishPunct)checkLanguageBarMenu(button.Get(),manager,edit);
 }
 
 // Only in a disposable RichEdit host. No synthetic OS keyboard events.
@@ -481,6 +569,40 @@ static void wrapProbe(ITfKeystrokeMgr* keys,HWND edit,bool requireStable) {
     for(auto c:std::wstring(L"NIHAO "))send(c);
     pump(60);
     check(text()==base+L"你好" && !panel(),"wrapped line commits once");
+  }
+  // Compare the layered window itself on the disposable account. Capture only
+  // this test process's synthetic candidate frame, never a user's desktop.
+  const char* frame=std::getenv("CREE_WRAP_CAPTURE");
+  if(frame && *frame){
+    check(std::getenv("GITHUB_ACTIONS") && std::getenv("RUNNER_ENVIRONMENT") &&
+          std::string(std::getenv("RUNNER_ENVIRONMENT"))=="github-hosted","hosted candidate image");
+    SetWindowTextW(edit,L"");pump(80);
+    for(auto k:std::wstring(L"YINYING"))send(k);
+    pump(160);
+    HWND window=panel();RECT rect{};DWORD pid=0;
+    check(window && GetWindowThreadProcessId(window,&pid) && pid==GetCurrentProcessId() &&
+          GetWindowRect(window,&rect) && IsWindowVisible(window),"own candidate HWND");
+    const int w=rect.right-rect.left,h=rect.bottom-rect.top;
+    check(w>0 && w<=2048 && h>0 && h<=768,"bounded frame");
+    HDC screen=GetDC(nullptr),copy=CreateCompatibleDC(screen);
+    BITMAPINFO format{};auto& info=format.bmiHeader;
+    info.biSize=sizeof(info);info.biWidth=w;info.biHeight=-h;
+    info.biPlanes=1;info.biBitCount=32;info.biCompression=BI_RGB;
+    void* data=nullptr;
+    HBITMAP image=CreateDIBSection(copy,&format,DIB_RGB_COLORS,&data,nullptr,0);
+    check(screen && copy && image && data,"frame DIB");
+    auto original=SelectObject(copy,image);
+    check(BitBlt(copy,0,0,w,h,screen,rect.left,rect.top,SRCCOPY|CAPTUREBLT)!=FALSE,"frame capture");
+    GdiFlush();
+    BITMAPFILEHEADER file{};file.bfType=0x4D42;
+    file.bfOffBits=sizeof(file)+sizeof(info);file.bfSize=file.bfOffBits+w*h*4;
+    std::ofstream out(std::string(frame)=="prior"?"prior.bmp":"updated.bmp",std::ios::binary);
+    out.write(reinterpret_cast<const char*>(&file),sizeof(file));
+    out.write(reinterpret_cast<const char*>(&info),sizeof(info));
+    out.write(static_cast<const char*>(data),w*h*4);out.close();
+    SelectObject(copy,original);DeleteObject(image);DeleteDC(copy);ReleaseDC(nullptr,screen);
+    check(out.good(),"save frame");
+    send(VK_ESCAPE);
   }
   if(requireStable){
     SetWindowTextW(edit,L"selected");SendMessageW(edit,EM_SETSEL,1,4);pump(50);
@@ -676,7 +798,7 @@ static int host(const std::wstring& mode) {
   if(!microsoft){
     check(h!=nullptr,"new TSF statistics");
     auto data=static_cast<const LONG64*>(MapViewOfFile(h,FILE_MAP_READ,0,0,704*8));
-    check(data && data[0]==40,"TSF revision");
+    check(data && data[0]==41,"TSF revision");
     std::printf("reconnects=%lld pending=%lld peak=%lld merged=%lld abandoned=%lld rejected=%lld commits=%lld frames=%lld queue_max_us=%lld latest_max_us=%lld\n",
        data[13],data[14],data[15],data[16],data[17],data[18],data[19],data[20],data[162],data[482]);
     check(data[14]==0 && !data[17] && !data[18] && data[19]==40,"write session balance");

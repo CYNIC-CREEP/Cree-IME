@@ -127,7 +127,7 @@ bool ShowCreePopup(HWND tray, HWND target) {
   for (int i=0;i<4&&labels_ok;++i) {
     wchar_t label[128]={};
     labels_ok=GetMenuStringW(sub,popup.ids[i],label,128,MF_BYCOMMAND)>0;
-    popup.labels[i]=(i==0)?L"Cree IME":label;
+    popup.labels[i]=label;
   }
   DestroyMenu(menu);
   if (!labels_ok) return false;
@@ -166,12 +166,15 @@ bool ShowCreePopup(HWND tray, HWND target) {
   UpdateWindow(h);return true;
 }
 }
-void CreeTrayIcon::CustomizeMenu(HMENU hMenu) {
-  if(hMenu) ModifyMenuW(hMenu,ID_CREETRAY_SETTINGS,MF_BYCOMMAND|MF_STRING,ID_CREETRAY_SETTINGS,L"Cree IME");
-}
 LRESULT CreeTrayIcon::OnTrayNotification(WPARAM wParam, LPARAM lParam) {
-  if(wParam==m_tnd.uID && LOWORD(lParam)==WM_RBUTTONUP &&
-     GetTargetWnd() && ShowCreePopup(GetSafeHwnd(),GetTargetWnd())) return 1;
+  // Normalize keyboard context-menu requests for the native fallback too.
+  if (LOWORD(lParam)==WM_CONTEXTMENU &&
+      (wParam==m_tnd.uID || HIWORD(lParam)==m_tnd.uID)) {
+    wParam=m_tnd.uID;
+    lParam=WM_RBUTTONUP;
+  }
+  if (wParam==m_tnd.uID && LOWORD(lParam)==WM_RBUTTONUP &&
+      GetTargetWnd() && ShowCreePopup(GetSafeHwnd(),GetTargetWnd())) return 1;
   return CSystemTray::OnTrayNotification(wParam,lParam);
 }
 

@@ -17,7 +17,7 @@ function Install-CreeFixture([string]$path,[string]$version) {
     $entry=Get-ItemProperty -LiteralPath $key
     if($entry.DisplayVersion -ne $version -or $entry.InstallLocation -ne $dir){throw 'Unexpected installed release'}
 }
-Install-CreeFixture 'previous/Cree-IME-V0.39-Setup.exe' 'V0.39'
+Install-CreeFixture 'previous/Cree-IME-V0.40-Setup.exe' 'V0.40'
 $exe=Join-Path $dir 'CreeIMESettings.exe'
 $custom=Join-Path $data 'cree.custom.yaml'
 $before=(Get-FileHash -LiteralPath $custom).Hash
@@ -30,8 +30,8 @@ Add-Type -TypeDefinition ([IO.File]::ReadAllText($source)) -OutputAssembly $exe 
 $loop=Start-Process -FilePath $exe -WindowStyle Hidden -PassThru
 Start-Sleep -Milliseconds 1000
 if($loop.HasExited -or $loop.MainWindowHandle -ne [IntPtr]::Zero){throw 'Did not reproduce windowless settings'}
-Install-CreeFixture 'update/Cree-IME-V0.40-Setup.exe' 'V0.40'
+Install-CreeFixture 'update/Cree-IME-V0.41-Setup.exe' 'V0.41'
 if(!$loop.HasExited -or $loop.ExitCode -ne 0){throw 'GUI loop did not exit through WM_QUIT'}
 if((Get-FileHash -LiteralPath $custom).Hash -ne $before){throw 'User configuration changed'}
 if((Get-Content -LiteralPath (Join-Path $dir 'cree-install-stage.log')) -notcontains 'complete | result=0'){throw 'No completion record'}
-Write-Host 'PASS: real V0.39 upgrade with a windowless fixture, graceful GUI exit, profile preserved'
+Write-Host 'PASS: real V0.40 upgrade with a windowless fixture, graceful GUI exit, profile preserved'

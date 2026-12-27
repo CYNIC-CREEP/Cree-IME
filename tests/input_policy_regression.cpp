@@ -2,9 +2,21 @@
 #include <windows.h> // Include the real SDK before the policy header.
 #endif
 #include <CreeInputPolicy.h>
+#include <CreePanelHighlight.h>
 #include <cassert>
 #include <iostream>
 int main(){
+ for (int dpi : {96,120,144,192}) {
+   const int inset=2*dpi/96;
+   auto paint=CreePanelHighlightInsets(true,inset,8*dpi/96,5*dpi/96);
+   assert(paint.x==inset && paint.y==inset);
+   assert(10*dpi/96-2*(5*dpi/96-paint.y)>=4);
+   assert(CreePanelHighlightInsets(false,inset,8,5).x==0);
+   assert(CreePanelHighlightInsets(true,inset,0,1).y==1);
+ }
+ assert(CreePanelInk(0xffffffffu,0xffadcbd5u,0xff222222u)==0xff222222u);
+ assert(CreePanelInk(0xffeb6325u,0xfffff0e8u,0xff222222u)==0xffeb6325u);
+ assert(CreePanelInk(0xffffffffu,0x11ffffffu,0xff222222u)==0xffffffffu);
  assert(CreePendingLatin("nihao") && CreePendingLatin("Foo123") && CreePendingLatin("xi'an"));
  assert(!CreePendingLatin("") && !CreePendingLatin("000") && !CreePendingLatin("/rq") && !CreePendingLatin("你好"));
  for (unsigned char ch:std::string_view("~!@#$%^&*()_+{}|:\"<>?")) {
