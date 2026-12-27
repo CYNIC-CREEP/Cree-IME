@@ -330,7 +330,7 @@ function RunSilent([string]$file){
 function RunInteractive([bool]$upgrade){
   $p=Start-Process -FilePath $exe -PassThru
   $prefix=if($upgrade){'upgrade'}else{'fresh'}
-  $pattern=if($upgrade){'从 V0\.39 更新至 V0\.40'}else{'安装 Cree IME V0\.40 Beta'}
+  $pattern=if($upgrade){'从 V0\.40 更新至 V0\.41'}else{'安装 Cree IME V0\.41 Beta'}
   $h=FindPage $pattern
   SavePage $h ($prefix+'-welcome')
   [CreeWindow]::Click($h,1)

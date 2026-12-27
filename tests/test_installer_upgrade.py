@@ -4,6 +4,20 @@ import re
 import unittest
 N=(Path(__file__).resolve().parents[1]/"cree/output/install-cree.nsi").read_text(encoding="utf-8-sig")
 class Installer(unittest.TestCase):
+ def test_installer_ui_patterns_match_release_pair(self):
+    root=Path(__file__).resolve().parents[1]
+    probe=(root/'scripts/ci-installer-ui.ps1').read_text(encoding='utf-8-sig')
+    current=re.search(r'Name "Cree IME (V\d+\.\d+) Beta"',N)[1]
+    previous=re.search(r"upgrade-old/Cree-IME-(V\d+\.\d+)-Setup\.exe",probe)[1]
+    self.assertNotEqual(current,previous)
+    self.assertIn('smoke-input/Cree-IME-'+current+'-Setup.exe',probe)
+    self.assertIn('StrCmp $R0 "'+previous+'" upgrade_check',N)
+    self.assertIn('从 $UpgradeFrom 更新至 '+current+' Beta',N)
+    self.assertIn('安装 Cree IME '+current+' Beta',N)
+    # Escape dots in the expected regex, just as the real wizard probe does.
+    upgrade,fresh=re.search(r"\$pattern=if\(\$upgrade\)\{'([^']+)'\}else\{'([^']+)'\}",probe).groups()
+    self.assertEqual(upgrade,'从 '+re.escape(previous)+' 更新至 '+re.escape(current))
+    self.assertEqual(fresh,'安装 Cree IME '+re.escape(current)+' Beta')
  def test_payload_before_swap(self):
     s=N.split("install_new:\n",1)[1].split("program_ready:\n",1)[0]
     self.assertLess(s.index('WriteUninstaller "$StageDir\\uninstall.exe"'),s.index('Rename "$INSTDIR" "$PreviousDir"'))
