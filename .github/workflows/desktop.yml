@@ -1,0 +1,41 @@
+name: Inbox Notepad integration on a disposable Windows runner
+on:
+  push:
+    branches: [ci/v040-notepad]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  baseline:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: cree-v040-beta-staging-ebb72b492e0262204884bd1d1b513e194a93293e
+          run-id: 52036372936
+          github-token: ${{ github.token }}
+          path: baseline
+      - name: Enable Chinese for the disposable RichEdit user
+        shell: powershell
+        run: |
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Disposable runner only' }
+          $languages=New-WinUserLanguageList zh-CN
+          $languages.Add('en-US')
+          Set-WinUserLanguageList $languages -Force
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Run on Windows Server's inbox Notepad
+        env:
+          CREE_DISPOSABLE_TSF_TEST: '1'
+        shell: pwsh
+        run: |
+          if($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or (Test-Path "$env:APPDATA/CreeIME")){throw 'Disposable user only'}
+          $p=Start-Process 'baseline/Cree-IME-V0.40-Setup.exe' -ArgumentList /S -PassThru -WindowStyle Hidden
+          if(!$p.WaitForExit(420000) -or $p.ExitCode){throw 'Installer'}
+          cl.exe /nologo /utf-8 /EHsc /O2 /std:c++17 /MT tests\notepad_probe.cpp
+          if($LASTEXITCODE){throw 'Host compile'}
+          & .\notepad_probe.exe
+          if($LASTEXITCODE){throw 'Desktop integration failed'}
