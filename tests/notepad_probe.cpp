@@ -91,7 +91,13 @@ int main(){
  tap(VK_ESCAPE);
  bool intact=read()==rows;
  for(auto k:std::wstring(L"NIHAO "))tap(k);
- bool committed=read()==rows+L"你好";
+ for(int i=0;i<50 && read()==rows;i++)pump(20);
+ auto finalText=read();
+ size_t same=0;while(same<rows.size() && same<finalText.size() && rows[same]==finalText[same])++same;
+ auto match=finalText.find(L"你好");
+ std::printf("document before=%zu after=%zu prefix=%zu match=%d\n",rows.size(),finalText.size(),same,match==std::wstring::npos?-1:int(match));
+ for(size_t i=same;i<finalText.size()&&i<same+10;i++)std::printf("fixture U+%04x\n",(unsigned)finalText[i]);
+ bool committed=finalText==rows+L"你好";
  printf("Windows Server Notepad: observed_frames=%d transient_changes=%d scroll=%d jumps=%d intact=%d commit=%d\n",frames,writes,shifts,jumps,intact,committed);
  need(ready(),"cleanup focus");
  SendMessageW(edit,WM_SETTEXT,0,(LPARAM)L"");SendMessageW(edit,EM_SETMODIFY,FALSE,0);PostMessageW(top,WM_CLOSE,0,0);
