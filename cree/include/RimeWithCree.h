@@ -42,6 +42,7 @@ struct SessionStatus {
   CreeChoice choice;
   bool english_completion = false;
   CreeRightShiftTap left_shift, right_shift;
+  char shift_closer=0;  // one adjacent closing symbol while Shift stays held
   CreeTemporaryLanguage temporary;
   std::string loaded_schema_id;
   RimeSessionId session_id;

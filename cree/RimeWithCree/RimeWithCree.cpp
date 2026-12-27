@@ -530,6 +530,7 @@ BOOL RimeWithCreeHandler::ProcessKeyEvent(KeyEvent keyEvent,
   const bool left=keyEvent.keycode==ibus::Shift_L;
   const bool right=keyEvent.keycode==ibus::Shift_R;
   if (left || right) {
+    state.shift_closer=0;
     auto& tap=left?state.left_shift:state.right_shift;
     auto& other=left?state.right_shift:state.left_shift;
     const auto& mode=left?m_shift_left:m_shift_right;
@@ -584,6 +585,47 @@ BOOL RimeWithCreeHandler::ProcessKeyEvent(KeyEvent keyEvent,
   } else {
     state.left_shift.other_key(release);
     state.right_shift.other_key(release);
+  }
+  if (!release) {
+    const char closer=state.shift_closer;
+    state.shift_closer=0;
+    if (CreeShiftPunctuation(keyEvent.keycode,(keyEvent.mask & ibus::SHIFT_MASK)!=0,release,chord)
+        && state.loaded_schema_id=="wanxiang" && !CreeLogicalAscii(session_id)) {
+      const char* input=rime_api->get_input(session_id);
+      const std::string raw=input ? input : "";
+      const bool closing=raw.empty() && closer && keyEvent.keycode==static_cast<unsigned>(closer);
+      bool literal=CreePendingLatin(raw);
+      if (literal) {
+        // Input may still contain the codes of an already selected Han
+        // segment. Never overwrite that conversion with its original keys.
+        RIME_STRUCT(RimeContext, ctx);
+        literal=false;
+        if (rime_api->get_context(session_id,&ctx)) {
+          const char* preview=ctx.composition.preedit;
+          literal=preview && *preview;
+          if (literal) for (unsigned char c:std::string_view(preview)) {
+            if (c>=0x80) {literal=false;break;}
+          }
+          rime_api->free_context(&ctx);
+        }
+      }
+      if (literal || closing) {
+        const std::string text=raw+static_cast<char>(keyEvent.keycode);
+        if (literal) rime_api->clear_composition(session_id);
+        if (CreeIdle(session_id)) {
+          if (state.temporary.active()) {
+            state.pending_ascii=state.temporary.origin;
+            state.temporary.reset();
+          } else if(literal) {
+            state.shift_closer=CreeMatchingCloser(keyEvent.keycode);
+          }
+          m_active_session=ipc_id;
+          _Respond(ipc_id,eat,true,text);
+          _UpdateUI(ipc_id);
+          return TRUE;
+        }
+      }
+    }
   }
   if (!release && keyEvent.keycode==0xffff && (keyEvent.mask & ibus::SHIFT_MASK) && !chord &&
       RIME_API_AVAILABLE(rime_api,delete_candidate_on_current_page)) {
@@ -679,6 +721,7 @@ void RimeWithCreeHandler::ClearComposition(CreeSessionId ipc_id) {
   rime_api->clear_composition(id);
   auto& state=get_session_status(ipc_id);
   state.choice = {};
+  state.shift_closer=0;
   state.left_shift.reset();
     state.right_shift.reset();
   if (state.temporary.active()) {
@@ -751,7 +794,7 @@ void RimeWithCreeHandler::FocusOut(DWORD param, CreeSessionId ipc_id) {
   DLOG(INFO) << "Focus out: ipc_id = " << ipc_id;
   if (m_spare_owner==ipc_id) DropSpare();
   const auto lost=m_session_status_map.find(ipc_id);
-  if (lost!=m_session_status_map.end()) lost->second.choice = {};
+  if (lost!=m_session_status_map.end()) {lost->second.choice = {};lost->second.shift_closer=0;}
   if (m_active_session != ipc_id) return;
   auto it=m_session_status_map.find(ipc_id);
   if (it!=m_session_status_map.end()) {
@@ -962,6 +1005,7 @@ void RimeWithCreeHandler::SetOption(CreeSessionId ipc_id,
     if (it == m_session_status_map.end() || !it->second.session_id) return;
     auto sid = it->second.session_id;
     if (opt == "ascii_mode") {
+      it->second.shift_closer=0;
       it->second.temporary.reset();
       CreeRequestLanguage(it->second,val);
       // The language button requests status only. Publish the new schema's

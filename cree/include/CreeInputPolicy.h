@@ -1,5 +1,25 @@
 #pragma once
 #include <cstdint>
+#include <string_view>
+
+// Only printable symbols produced by Shift. The OS has already mapped the
+// active keyboard layout. Never reinterpret a plain key or a command chord.
+inline bool CreeShiftPunctuation(unsigned symbol,bool shift,bool up,bool command){
+  constexpr std::string_view punctuation="~!@#$%^&*()_+{}|:\"<>?";
+  return shift && !up && !command && symbol<128 &&
+         punctuation.find(static_cast<char>(symbol))!=std::string_view::npos;
+}
+inline bool CreePendingLatin(std::string_view raw) {
+  bool letter=false;
+  for (unsigned char c:raw) {
+    if ((c>='a' && c<='z') || (c>='A' && c<='Z')) letter=true;
+    else if (!letter || !((c>='0' && c<='9') || c=='\'')) return false;
+  }
+  return letter;
+}
+inline char CreeMatchingCloser(unsigned opening) {
+  return opening=='('?')':opening=='{'?'}':opening=='<'?'>':opening=='"'?'"':0;
+}
 // Icon/background-only GDI frames must not start an empty D2D transaction.
 constexpr bool CreeNeedsD2DText(bool aux,bool externalPreedit,bool candidates){return aux||externalPreedit||candidates;}
 // Bounded pre-key validation lease, never replay an ambiguous key.

@@ -281,6 +281,39 @@ static void punctuationProbe(ITfThreadMgr* manager,ITfKeystrokeMgr* keys,HWND ed
   tap(VK_SHIFT);check(icon()==cn,"Shift returns to Chinese before input");
   check(immediately==cn && idle==cn,"Chinese icon must precede first key");
   std::puts("PASS: mode button pixels, Shift and independent punctuation");
+  auto chord=[&](const std::vector<UINT>& symbols){
+    BYTE saved[256]{},held[256]{};
+    check(GetKeyboardState(saved)!=FALSE,"read thread keyboard");
+    std::copy(saved,saved+256,held);
+    held[VK_SHIFT]=held[VK_LSHIFT]=0x80;
+    check(SetKeyboardState(held)!=FALSE,"hold Shift");
+    LPARAM shift=1|(0x2a<<16);
+    BOOL consumed=FALSE;
+    if(keys->TestKeyDown(VK_SHIFT,shift,&consumed)==S_OK && consumed)
+      check(keys->KeyDown(VK_SHIFT,shift,&consumed)==S_OK,"Shift down");
+    for(auto vk:symbols){
+      check(SetKeyboardState(held)!=FALSE,"keep Shift held");
+      tap(vk);
+    }
+    check(SetKeyboardState(saved)!=FALSE,"restore keyboard");
+    if(keys->TestKeyUp(VK_SHIFT,shift|0xc0000000u,&consumed)==S_OK && consumed)
+      check(keys->KeyUp(VK_SHIFT,shift|0xc0000000u,&consumed)==S_OK,"Shift up");
+    pump(80);
+  };
+  auto checkText=[&](const wchar_t* value){
+    wchar_t actual[128]{};GetWindowTextW(edit,actual,128);
+    check(std::wstring(actual)==value,"mixed punctuation text");
+    check(icon()==cn,"mixed symbol must leave Chinese active");
+  };
+  SetWindowTextW(edit,L"");pump(50);
+  for(auto k:std::wstring(L"NIHAO"))tap(k);
+  chord({VK_OEM_MINUS});checkText(L"nihao_");
+  for(auto k:std::wstring(L"FUNC"))tap(k);
+  chord({'9','0'});checkText(L"nihao_func()");
+  if(!englishPunct){chord({VK_OEM_MINUS});checkText(L"nihao_func()——");}
+  for(auto k:std::wstring(L"NIHAO "))tap(k);
+  checkText(englishPunct?L"nihao_func()你好":L"nihao_func()——你好");
+  std::puts("PASS: real TSF raw word + Shift punctuation, paired parentheses and normal Chinese commit");
 }
 
 // Only in a disposable RichEdit host. No synthetic OS keyboard events.

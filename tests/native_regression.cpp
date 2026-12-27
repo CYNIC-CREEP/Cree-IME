@@ -338,6 +338,29 @@ static void ipc_tests(bool completion=true){
     p.request(CREE_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(cree::KeyEvent(key,ibus::RELEASE_MASK)),id,&r);
   };
   p.request(CREE_IPC_CLEAR_COMPOSITION,0,id);
+  auto sendKey=[&](unsigned key,unsigned mask){
+    p.request(CREE_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(cree::KeyEvent(key,mask)),id,&r);
+  };
+  auto mixed=[&](const char* raw,unsigned symbol,const std::wstring& expected,unsigned side){
+    for(const char* k=raw;*k;k++)sendKey(*k,0);
+    sendKey(side,0);
+    sendKey(symbol,ibus::SHIFT_MASK);
+    require(r.find(L"commit="+expected+L"\n")!=std::wstring::npos,"literal symbol text");
+    require(r.find(L"status.ascii_mode=0")!=std::wstring::npos &&
+            r.find(L"status.composing=0")!=std::wstring::npos,"mixed symbol clears preedit only");
+    sendKey(symbol,ibus::SHIFT_MASK|ibus::RELEASE_MASK);
+    require(r.find(L"\ncommit=")==std::wstring::npos,"symbol release has no duplicate commit");
+    sendKey(side,ibus::RELEASE_MASK);
+    require(r.find(L"status.ascii_mode=0")!=std::wstring::npos &&
+            r.find(L"\ncommit=")==std::wstring::npos,"chord does not become a Shift tap");
+  };
+  mixed("nihao",'_',L"nihao_",ibus::Shift_L);
+  mixed("test",'(',L"test(",ibus::Shift_R);
+  mixed("name",')',L"name)",ibus::Shift_L);
+  mixed("abc",'!',L"abc!",ibus::Shift_L);
+  mixed("",'_',L"——",ibus::Shift_L);
+  require(candidate("nihao",L"你好"),"normal Chinese selection after mixed symbol");
+  std::cout<<"PASS: literal Shift symbols, idle punctuation and Chinese language retained\n";
   for(char k:std::string("hello"))
     p.request(CREE_IPC_PROCESS_KEY_EVENT,static_cast<DWORD>(cree::KeyEvent(k,0)),id,&r);
   shift(ibus::Shift_R);
