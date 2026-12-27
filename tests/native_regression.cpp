@@ -127,6 +127,11 @@ static void candidate_edits(){
     if(result.empty() || result.front()!=term.second)std::cout<<"unexpected top: "<<term.first<<"\n";
     require(!result.empty() && result.front()==term.second,"place first candidate");
   }
+  for(const auto& entry:std::vector<std::pair<const char*,const wchar_t*>>{
+      {"qidianzhan",L"起点站"},{"haidongxi",L"还东西"},{"dagefan",L"打个饭"}}){
+    const auto current=candidate_page(p,id,entry.first);
+    require(!current.empty() && current.front()==entry.second,"honor common homophones");
+  }
   std::cout<<"PASS: built-in brands, month, rail, subway, airport and landmark candidates\n";
   auto words=candidate_page(p,id,"tijiao",true);
   require(!words.empty() && words.front()==L"提交","normal full pinyin");

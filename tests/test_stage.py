@@ -124,6 +124,15 @@ class Stage(unittest.TestCase):
   self.assertEqual(len(added),len(rows))
   report=json.loads((OUT/'cree-manifest.json').read_text(encoding='utf8'))['places']
   self.assertEqual(len(rows),report['added'])
+  self.assertGreater(report['protected'],0)
+  common={'起点站':'七甸站','还东西':'海东西','打个饭':'大鸽饭'}
+  with (BASE/'dicts/jichu.dict.yaml').open(encoding='utf8') as upstream:
+   for line in upstream:
+    word=line.partition('\t')[0]
+    if word in common:
+     self.assertLess(added[common.pop(word)][1],int(line.split('\t')[2]))
+     if not common:break
+  self.assertFalse(common)
   self.assertEqual(sum(report['categories'].values()),len(rows))
   for group in ('mall','tea','hotpot','western','铁路','地铁','机场','景区','高校'):
    self.assertGreater(report['categories'][group],0,group)
