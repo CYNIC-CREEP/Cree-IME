@@ -33,6 +33,16 @@ end
 local function passthrough(input)
   for c in input:iter() do yield(c) end
 end
+-- Skip creating a pass-through coroutine when the input cannot match.
+function M.tags_match(seg,env)
+  local ctx=env.engine.context
+  local s=ctx.input or ""
+  if #s==0 or #s>64 or not s:match("^[a-z]+$") then return false end
+  -- A changed overlay must run even when the previous one had no rule.
+  return env.rules[s]~=nil or (ctx:get_property("cree_rules_version") or "")~=env.version or
+         (env.overlay and env.overlay[s]~=nil) or
+         (env.suppress and #s>=2 and #s<=8 and not common[s]) or false
+end
 function M.func(input,env)
   local ctx=env.engine.context
   local code=ctx.input or ""

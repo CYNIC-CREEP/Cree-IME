@@ -78,6 +78,9 @@ patch:
   "app_options/wechat.exe/inline_preedit": false
   "app_options/weixin.exe/inline_preedit": false
   "app_options/notepad.exe/ascii_mode": false
+  # Keep partial pinyin outside Notepad's wrapped document. An explicit
+  # per-application override still wins over this first-install default.
+  "app_options/notepad.exe/inline_preedit": false
 
   # Terminal hosts may not expose stable inline composition ranges.
   "app_options/cmd.exe/inline_preedit": false

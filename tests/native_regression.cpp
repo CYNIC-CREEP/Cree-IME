@@ -108,7 +108,7 @@ static std::vector<std::wstring> candidate_page(TestPipe& p,DWORD id,const char*
   return list;
 }
 static void candidate_edits(){
-  const std::wstring hello=L"action=session\nsession.client_app=cree-rules.exe\nsession.client_type=tsf\nsession.client_revision=39\n.\n";
+  const std::wstring hello=L"action=session\nsession.client_app=cree-rules.exe\nsession.client_type=tsf\nsession.client_revision=40\n.\n";
   TestPipe p,other;
   std::wstring r;
   DWORD id=p.request(CREE_IPC_START_SESSION,0,0,&r,hello);
@@ -438,7 +438,7 @@ static void ipc_tests(bool completion=true){
 }
 static void wechat_preedit(){
   TestPipe p;std::wstring r;
-  for(const auto* app:{L"wechat.exe",L"weixin.exe"}){
+  for(const auto* app:{L"wechat.exe",L"weixin.exe",L"notepad.exe"}){
     const auto id=p.request(CREE_IPC_START_SESSION,0,0,&r,
       std::wstring(L"action=session\nsession.client_app=")+app+L"\nsession.client_type=tsf\n.\n");
     require(id!=0,"WeChat TSF session");
@@ -449,7 +449,7 @@ static void wechat_preedit(){
     p.request(CREE_IPC_CLEAR_COMPOSITION,0,id);
     p.request(CREE_IPC_END_SESSION,0,id);
   }
-  std::cout<<"PASS: WeChat executable names resolve external preedit on installed engine\n";
+  std::cout<<"PASS: WeChat and Notepad executable names resolve external preedit on installed engine\n";
 }
 static void app_memory(){
   TestPipe p;std::wstring r;
@@ -501,7 +501,7 @@ static void window_delete_regression(){
   InterlockedExchange(capture.words+2,static_cast<LONG>(GetTickCount()));
   InterlockedExchange(capture.words+1,1);
   TestPipe p;std::wstring r;
-  DWORD id=p.request(CREE_IPC_START_SESSION,0,0,&r,L"action=session\nsession.client_app=cree-window-regression.exe\nsession.client_type=imm\nsession.client_revision=39\n.\n");
+  DWORD id=p.request(CREE_IPC_START_SESSION,0,0,&r,L"action=session\nsession.client_app=cree-window-regression.exe\nsession.client_type=imm\nsession.client_revision=40\n.\n");
   require(id!=0,"window test session");
   POINT point{0,0};const auto monitor=MonitorFromPoint(point,MONITOR_DEFAULTTOPRIMARY);
   MONITORINFO mi{};mi.cbSize=sizeof(mi);
@@ -558,7 +558,7 @@ static void window_delete_regression(){
     const LONG type=load(slot+2);
     if(type==Frame&&load(slot+8)==1)++frames;
     if(type==ActualFrame&&load(slot+8)==1)++actual;
-    if(type==ServerKeyPath){++serverKeys;if(load(slot+3)==39&&load(slot+4)==39)++revisionEvents;}
+    if(type==ServerKeyPath){++serverKeys;if(load(slot+3)==40&&load(slot+4)==40)++revisionEvents;}
     if(type==PhaseDuration && load(slot+3)>=1 && load(slot+3)<=12 && load(slot+4)>=0)++phaseEvents;
   }
   require(serverKeys>0,"installed server key-path diagnostic received");
@@ -571,7 +571,7 @@ static void window_delete_regression(){
 // and repeated focus transitions. Real GPU/driver long-run validation is separate.
 static void resource_soak(){
   TestPipe p;std::wstring r;
-  const std::wstring hello=L"action=session\nsession.client_app=cree-resource-soak.exe\nsession.client_type=tsf\nsession.client_revision=39\n.\n";
+  const std::wstring hello=L"action=session\nsession.client_app=cree-resource-soak.exe\nsession.client_type=tsf\nsession.client_revision=40\n.\n";
   const DWORD id=p.request(CREE_IPC_START_SESSION,0,0,&r,hello);
   require(id!=0,"resource soak session");
   POINT point{0,0};MONITORINFO mi{};mi.cbSize=sizeof(mi);

@@ -37,7 +37,8 @@ fn collect(root:&Path,limit:Duration)->Result<PathBuf,String>{
             window=format!("capture={coverage}\n{}",window_trace::report_text().unwrap_or_default());
         }
     }
-    save(root,&format!("{health}\n\n[components]\n{audit}\n\n[window]\n{window}\n"))
+    let performance=crate::habits::performance_summary();
+    save(root,&format!("{health}\n\n[service performance]\n{performance}\n[components]\n{audit}\n\n[window]\n{window}\n"))
 }
 #[tauri::command]
 pub async fn run_diagnostics(app:tauri::AppHandle)->Result<String,String>{

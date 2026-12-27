@@ -17,8 +17,10 @@ enum Counter {
   Software, DefaultRenderer, Position, Accepted, EngineDestroyed, EngineMissing,
   SpareEngines, SpareSwitches,
   ChoiceFirst, ChoiceSecond, ChoiceThird, ChoiceRest, ChoiceLaterPage,
-  Preparations, PreparationMicros
+  Preparations, PreparationMicros,
+  SlowEngineMeasured, SlowEngineWallUs, SlowEngineCpuUs, SlowEngineUnknown
 };
+static_assert(SlowEngineMeasured==48 && SlowEngineUnknown==51,"Service diagnostic ABI");
 static_assert(ChoiceFirst == 41 && ChoiceLaterPage == 45, "Local report ABI");
 enum Phase {
   Echo=1, Key, PositionIpc, Queue, Apply, Extent, InlineWrite, Refresh, Paint,
@@ -39,7 +41,7 @@ struct Page {
     mapping=CreateFileMappingW(INVALID_HANDLE_VALUE,nullptr,PAGE_READWRITE,0,bytes,name);
     if (!mapping || GetLastError()==ERROR_ALREADY_EXISTS) return;
     data=static_cast<volatile LONG64*>(MapViewOfFile(mapping,FILE_MAP_WRITE,0,0,bytes));
-    if (data) InterlockedExchange64(data+Revision,39);
+    if (data) InterlockedExchange64(data+Revision,40);
   }
   ~Page() {
     if (data) UnmapViewOfFile(const_cast<LONG64*>(data));
@@ -60,6 +62,24 @@ inline void peak(volatile LONG64* value,LONG64 n) noexcept {
 }
 inline void add(Counter id,LONG64 delta=1) noexcept {
   if (auto p=page()) InterlockedExchangeAdd64(p+id,delta);
+}
+// Separate long elapsed engine calls from CPU time on the calling
+// thread. No event records or input classification. Windows accounts CPU
+// coarsely, so aggregate it rather than labelling individual calls.
+inline LONG64 thread_cpu_us() noexcept {
+  FILETIME created{},exit{},kernel{},user{};
+  if(!GetThreadTimes(GetCurrentThread(),&created,&exit,&kernel,&user)) return -1;
+  auto units=[](FILETIME ft){
+    return (static_cast<ULONGLONG>(ft.dwHighDateTime)<<32)|ft.dwLowDateTime;
+  };
+  return static_cast<LONG64>((units(kernel)+units(user))/10);
+}
+inline void slow_engine(LONG64 wall,LONG64 start,LONG64 end) noexcept {
+  if(wall<=50000) return;
+  if(start<0 || end<start){add(SlowEngineUnknown);return;}
+  add(SlowEngineWallUs,wall);
+  add(SlowEngineCpuUs,end-start);
+  add(SlowEngineMeasured);
 }
 inline void clear_choices() noexcept {
   if (auto p=page()) for (int i=ChoiceFirst;i<=ChoiceLaterPage;++i) InterlockedExchange64(p+i,0);

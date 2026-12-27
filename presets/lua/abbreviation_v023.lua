@@ -4,6 +4,10 @@ local wx=require("wanxiang/wanxiang")
 local M={}
 local function passthrough(input) for c in input:iter() do yield(c) end end
 local function full(c,n) return c.start==0 and c._end==n end
+-- Skip creating a pass-through coroutine when the input cannot match.
+function M.tags_match(seg,env)
+  return map[env.engine.context.input or ""]~=nil
+end
 function M.func(input,env)
  local ctx=env.engine.context
  local raw=ctx.input or ""

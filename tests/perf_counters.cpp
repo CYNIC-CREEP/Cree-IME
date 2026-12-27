@@ -7,7 +7,7 @@
 int main(int argc,char** argv){
   using namespace cree_perf;
   auto p=page();
-  assert(p && p[Revision]==39 && Count==32);
+  assert(p && p[Revision]==40 && Count==32);
   if (argc==2 && std::string(argv[1])=="--fixture") {
     for (int k=0;k<100;++k) {
       observe(Key,50000);
@@ -17,6 +17,10 @@ int main(int argc,char** argv){
     return 0;
   }
   assert(p[Pending]==0);
+  assert(thread_cpu_us()>=0);
+  slow_engine(50000,0,1);slow_engine(50001,100,1000);slow_engine(70000,-1,500);
+  assert(p[SlowEngineMeasured]==1 && p[SlowEngineWallUs]==50001);
+  assert(p[SlowEngineCpuUs]==900 && p[SlowEngineUnknown]==1);
   auto offset=words+Key*stride;
   std::vector<std::thread> group;
   const auto start=Clock::now();

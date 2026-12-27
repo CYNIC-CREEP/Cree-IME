@@ -515,7 +515,7 @@ BOOL RimeWithCreeHandler::ProcessKeyEvent(KeyEvent keyEvent,
   RimeSessionId session_id = to_session_id(ipc_id);
   if (!session_id) return FALSE;
   auto& state = get_session_status(ipc_id);
-  cree_window_trace::record(cree_window_trace::ServerKeyPath,static_cast<LONG>(state.client_revision),39);
+  cree_window_trace::record(cree_window_trace::ServerKeyPath,static_cast<LONG>(state.client_revision),40);
   if (state.pending_ascii >= 0 && CreeIdle(session_id)) {
     CreeReconcileLanguage(state);
     // Do not consume a new Chinese key in the wrong schema if switching failed.
@@ -608,9 +608,14 @@ BOOL RimeWithCreeHandler::ProcessKeyEvent(KeyEvent keyEvent,
   Bool handled;
   {
     CreePerfScope engineTrace(L"rime.process_key");
-    cree_window_trace::DurationScope phase(cree_window_trace::EngineKey);
+    const auto cpu=cree_perf::thread_cpu_us();
+    const auto started=cree_window_trace::TraceClock::now();
     handled = rime_api->process_key(session_id, keyEvent.keycode,
                                        expand_ibus_modifier(keyEvent.mask));
+    const auto wall=std::chrono::duration_cast<std::chrono::microseconds>(
+        cree_window_trace::TraceClock::now()-started).count();
+    cree_window_trace::duration(cree_window_trace::EngineKey,started);
+    if(wall>50000)cree_perf::slow_engine(wall,cpu,cree_perf::thread_cpu_us());
   }
   // Mouse selection is returned via VK_SELECT. Keep the pending mouse rank
   // for that response only. Modified keys, releases and text passthrough do

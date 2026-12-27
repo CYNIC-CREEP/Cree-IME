@@ -159,6 +159,11 @@ local function protected(c)
   return c.type=="custom_phrase" or c.type=="user_phrase" or c.type=="user_table" or
     c.type=="table" or c.type=="completion" or c.type=="punct"
 end
+-- Skip creating a pass-through coroutine when the input cannot match.
+function M.tags_match(seg,env)
+  local s=env.engine.context.input or ""
+  return env.enabled and #s>=4 and #s<=40 and not extras[s] and s:match("^[a-z]+$")~=nil
+end
 function M.func(input,env)
   local function pass() for c in input:iter() do yield(c) end end
   if not env.enabled or env.engine.schema.schema_id~="wanxiang" then pass();return end

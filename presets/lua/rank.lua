@@ -7,6 +7,7 @@ local learning=require("cree.english_learning")
 local wx=require("wanxiang/wanxiang")
 local M={}
 function M.init(env)
+  env.is_pinyin=wx.get_input_method_type(env)=="pinyin"
   env.english=env.engine.schema.schema_id=="wanxiang_english"
   if env.english and not en then en=require("cree.english_prefix") end
   -- Product defaults, independent of retired legacy preference keys.
@@ -42,7 +43,7 @@ function M.func(input,env)
   local seg=comp:back()
   if seg.start~=0 or seg._end~=#raw or ctx.caret_pos~=#raw then passthrough(input);return end
   local english=env.english
-  if not english and (raw~=code or wx.get_input_method_type(env)~="pinyin") then passthrough(input);return end
+  if not english and (raw~=code or not env.is_pinyin) then passthrough(input);return end
   local order
   if english then order=en[code] elseif env.chinese_rank then order=cn[code] end
   local special=not english and extras.values(code,env) or nil
@@ -69,6 +70,13 @@ function M.func(input,env)
       end
     end
     if full(c,#raw) then local k=key(c,english);pool_keys[#pool]=k;if not by[k] then by[k]=c end end
+
+    -- The upstream custom-phrase filter emits its entire reserved group
+    -- first. Once the promoted entries actually exist, stream the tail
+    -- from this same iterator instead of materializing up to 96 results.
+    if not english and not special and order and i>=12 and c.type~="custom_phrase"
+       and by[order[1]] and (not order[2] or by[order[2]])
+       and (#code~=1 or not order[3] or by[order[3]]) then break end
     if raw_guard and not order and not special and i==1 and (not full(c,#raw) or not raw_latin(c,raw) or c.type=="custom_phrase") then
       yield(c);for rest in it,state,var do yield(rest) end;return
     end

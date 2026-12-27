@@ -81,6 +81,7 @@ function Write-CreeProcess($process,$role,$id,$graphics) {
     uptime_s=$null;cpu_delta_ms=$null;delta_ms=$null;private_bytes=$null;working_set=$null;handles=$null;threads=$null;gdi=$null;user=$null
     gpu_dedicated_bytes=$null;gpu_shared_bytes=$null;native='unavailable';sample='unavailable'}
   foreach($name in $names){$row[$name]=$null}
+  foreach($name in 'slow_engine_measured','slow_engine_wall_us','slow_engine_cpu_us','slow_engine_unknown'){$row[$name]=$null}
   if($process){
     try {
       $row.instance_utc=$process.StartTime.ToUniversalTime().ToString('o')
@@ -116,6 +117,10 @@ function Write-CreeProcess($process,$role,$id,$graphics) {
         $snapshot=[CreeSample]::Counters($id)
         $row.native='ok'
         for($i=0;$i -lt $names.Count;$i++){$row[$names[$i]]=$snapshot[$i]}
+        if($snapshot[0] -ge 40 -and $role -eq 'CreeIMEServer'){
+          $row.slow_engine_measured=$snapshot[48];$row.slow_engine_wall_us=$snapshot[49]
+          $row.slow_engine_cpu_us=$snapshot[50];$row.slow_engine_unknown=$snapshot[51]
+        }
       } catch { $row.native=$_.Exception.GetBaseException().GetType().Name }
       if($last.Count -gt 128){$last.Clear()}
       $last[$key]=@{cpu=$cpu;at=$now;values=$snapshot;phase=$Phase;pe=$row.pe;checked=$checked}

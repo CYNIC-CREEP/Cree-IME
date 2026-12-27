@@ -120,7 +120,10 @@ class CreeTSF : public ITfTextInputProcessorEx,
                           const std::shared_ptr<cree::Context> context);
   void _UpdateComposition(com_ptr<ITfContext> pContext);
   BOOL _IsComposing();
-  void _SetComposition(com_ptr<ITfComposition> pComposition, com_ptr<ITfContext> context);
+  void _SetComposition(com_ptr<ITfComposition> pComposition, com_ptr<ITfContext> context,
+                       bool untouchedExternal = false);
+  bool _UntouchedExternal() const { return _untouchedExternal; }
+  void _PreeditWritten() { _untouchedExternal=false; }
   void _SetCompositionPosition(const RECT& rc, HWND view=nullptr);
   BOOL _UpdateCompositionWindow(com_ptr<ITfContext> pContext);
   bool _CompletePositionRead(std::uint64_t ticket) { return _positionReads.finish(ticket); }
@@ -229,6 +232,7 @@ class CreeTSF : public ITfTextInputProcessorEx,
 
   com_ptr<ITfComposition> _pComposition;
   com_ptr<ITfContext> _compositionContext;
+  bool _untouchedExternal=false;
 
   com_ptr<CLangBarItemButton> _pLangBarButton;
 

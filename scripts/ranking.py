@@ -23,6 +23,47 @@ def lua_string(x):
 def lua_table(mapping):
     return 'return {\n'+''.join('  ['+lua_string(k)+']={'+','.join(lua_string(v) for v in vals)+'},\n' for k,vals in sorted(mapping.items()))+'}\n'
 
+def compact_table(mapping):
+    """Keep the full ordered phrase lists in fixed buckets, not a permanent
+    nested table per spelling. Decode only an actual match. No user cache."""
+    buckets=[[] for _ in range(1009)]
+    for key,words in sorted(mapping.items()):
+        if not re.fullmatch('[a-z]+',key) or not words or any(
+                not w or any(c in w for c in '\n\r\t:') for w in words):
+            raise ValueError(f'Invalid packed list for {key}')
+        index=0
+        for byte in key.encode('ascii'):
+            index=(index*31+byte)%len(buckets)
+        buckets[index].append(key+':'+'\t'.join(words))
+    assert max(map(len,buckets))<82
+    header='local groups={\n'+''.join(lua_string('\n'+'\n'.join(b)+'\n')+',\n' for b in buckets)
+    return header+r''' }
+local function decode(row)
+  local out={}
+  for w in row:gmatch("[^\t]+") do out[#out+1]=w end
+  return out
+end
+local function lookup(_,code)
+  if type(code)~="string" or not code:match("^[a-z]+$") then return end
+  local h=0
+  for i=1,#code do h=(h*31+code:byte(i))%#groups end
+  local s=groups[h+1]
+  local _,pos=s:find("\n"..code..":",1,true)
+  if pos then return decode(s:sub(pos+1,s:find("\n",pos+1,true)-1)) end
+end
+local function all()
+  local i,p=1,1
+  return function()
+    while groups[i] do
+      local _,stop,k,v=groups[i]:find("([a-z]+):([^\n]+)\n",p)
+      if stop then p=stop+1;return k,decode(v) end
+      i,p=i+1,1
+    end
+  end
+end
+return setmetatable({},{__index=lookup,__pairs=all})
+'''
+
 def build(data,presets):
     raw=list(rows(data/'dicts/en.dict.yaml'))
     canonical={}
@@ -231,13 +272,13 @@ return {mask=mask,words=setmetatable({},{__index=lookup,__pairs=entries}),syllab
             char=single.get(key,(0,''))[1]
             stream.write(f'["{key}"]="{char}",\n')
         stream.write('}}\n')
-    (lua/'english_prefix.lua').write_text(lua_table(prefix),encoding='utf-8')
+    (lua/'english_prefix.lua').write_text(compact_table(prefix),encoding='utf-8')
     # Exact common words are protected in mixed Chinese mode; retain all rare
     # entries in the extension, but do not treat every rare Latin token as a word.
     (lua/'english_common.lua').write_text('return {\n' + ''.join('  ['+lua_string(w)+']=true,\n' for w in sorted(curated)) + '}\n',encoding='utf-8')
     (lua/'chinese_priority.lua').write_text(lua_table(cn),encoding='utf-8')
-    (lua/'chinese_abbreviations.lua').write_text(lua_table(abbr),encoding='utf-8')
-    (lua/'chinese_mixed_v024.lua').write_text(lua_table(mixed),encoding='utf-8')
+    (lua/'chinese_abbreviations.lua').write_text(compact_table(abbr),encoding='utf-8')
+    (lua/'chinese_mixed_v024.lua').write_text(compact_table(mixed),encoding='utf-8')
     (lua/'pinyin_extras.lua').write_text(lua_table(extras),encoding='utf-8')
     for f in (presets/'lua').glob('*.lua'):
         (lua/f.name).write_bytes(f.read_bytes())

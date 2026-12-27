@@ -15,6 +15,10 @@ local symbols={
 }
 local M={symbols=symbols}
 function M.init(env) env.pinyin=wx.get_input_method_type(env)=="pinyin" end
+-- Skip creating a pass-through coroutine when the input cannot match.
+function M.tags_match(seg,env)
+  return symbols[env.engine.context.input or ""]~=nil
+end
 function M.func(input,env)
  local ctx=env.engine.context
  local raw=ctx.input or ""

@@ -50,7 +50,7 @@ fn render(counts: Counts) -> Result<(String, String), String> {
 }
 
 #[cfg(windows)]
-fn read_counts() -> Result<Counts, String> {
+fn service_page() -> Result<[i64; 704], String> {
     use std::{
         ffi::c_void,
         sync::atomic::{AtomicI64, Ordering},
@@ -97,34 +97,76 @@ fn read_counts() -> Result<Counts, String> {
     let name: Vec<u16> = format!("Local\\CreeIME.Perf.v035.{pid}\0")
         .encode_utf16()
         .collect();
-    // CreePerfCounters.h: the first 64 aligned i64s are counters. The
-    // read-only view never accesses phase data, buffers or process memory.
+    // Fixed statistics page only. No access to app memory or input buffers.
     const READ: u32 = 4;
     unsafe {
         let h = OpenFileMappingW(READ, 0, name.as_ptr());
         if h == 0 {
             return Err("服务统计尚未就绪，请在输入后重试".into());
         }
-        let view = MapViewOfFile(h, READ, 0, 0, 64 * 8);
+        let view = MapViewOfFile(h, READ, 0, 0, 704 * 8);
         CloseHandle(h);
         if view.is_null() {
             return Err("无法读取本次服务的统计".into());
         }
         let load = |index: usize| (*view.cast::<AtomicI64>().add(index)).load(Ordering::Relaxed);
-        let revision = load(0);
-        let bins = [load(41), load(42), load(43), load(44), load(45)];
+        let values: [i64; 704] = std::array::from_fn(load);
         UnmapViewOfFile(view);
-        if revision != 39 || bins.iter().any(|x| !(0..=1_000_000_000_000).contains(x)) {
+        if values[0] != 40
+            || values
+                .iter()
+                .any(|x| !(0..=10_000_000_000_000_000).contains(x))
+        {
             return Err("输入服务版本或统计数据不匹配".into());
         }
-        Ok(bins.map(|n| n as u64))
+        Ok(values)
     }
 }
 #[cfg(not(windows))]
-fn read_counts() -> Result<Counts, String> {
+fn service_page() -> Result<[i64; 704], String> {
     Err("仅支持 Windows".into())
 }
 
+fn read_counts() -> Result<Counts, String> {
+    let values = service_page()?;
+    Ok([values[41], values[42], values[43], values[44], values[45]].map(|n| n as u64))
+}
+
+fn format_performance(values: &[i64; 704]) -> String {
+    use std::fmt::Write;
+    let mut text = String::from("scope=service_lifetime\n");
+    for (label, phase) in [
+        ("engine", 10),
+        ("response", 11),
+        ("lock_wait", 13),
+        ("lock_hold", 14),
+        ("pipe_write", 15),
+        ("ui", 18),
+    ] {
+        let row = &values[64 + 20 * phase..64 + 20 * (phase + 1)];
+        let count = |first: usize| row[first..18].iter().sum::<i64>();
+        let _ = writeln!(
+            text,
+            "{label} samples={} over_50ms={} over_100ms={} over_200ms={} max_us={}",
+            count(0),
+            count(12),
+            count(14),
+            count(16),
+            row[18]
+        );
+    }
+    let _ = writeln!(
+        text,
+        "slow_engine measured={} elapsed_us={} thread_cpu_us={} unavailable={}",
+        values[48], values[49], values[50], values[51]
+    );
+    text
+}
+pub(crate) fn performance_summary() -> String {
+    service_page()
+        .map(|data| format_performance(&data))
+        .unwrap_or_else(|_| "scope=unavailable\n".into())
+}
 fn save(root: &Path, counts: Counts) -> Result<(PathBuf, String), String> {
     let (summary, text) = render(counts)?;
     let base = root.join("CreeIME");
@@ -188,6 +230,18 @@ pub fn ci_smoke() -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn performance_report_excludes_choice_data_and_obeys_histogram_boundaries() {
+        let mut values = [0i64; 704];
+        values[41] = 123456789;
+        values[264 + 11] = 2;
+        values[264 + 12] = 3;
+        values[264 + 14] = 4;
+        values[264 + 16] = 5;
+        let text = format_performance(&values);
+        assert!(text.contains("engine samples=14 over_50ms=12 over_100ms=9 over_200ms=5"));
+        assert!(!text.contains("123456789"));
+    }
     #[test]
     fn percentages_are_adoption_not_inferred_correctness() {
         assert!(!render([0; 5]).unwrap().1.contains('%'));

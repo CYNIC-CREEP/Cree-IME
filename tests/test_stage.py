@@ -3,6 +3,15 @@ import sys, unittest, json, hashlib, re
 from pathlib import Path
 R=Path(__file__).resolve().parents[1]; sys.path.insert(0,str(R/'scripts'))
 from stage_data import read, records, digest, OUT, BASE, PRESETS
+def unpack_phrases(path):
+  rows={}
+  for line in path.read_text(encoding="utf-8").splitlines()[1:1010]:
+    for row in json.loads(line.rstrip(",")).splitlines():
+      if not row:continue
+      code,words=row.split(":",1)
+      if code in rows:raise ValueError("duplicate code")
+      rows[code]=words.split("\t")
+  return rows
 class Stage(unittest.TestCase):
  def test_manifest(self):
   manifest=json.loads((OUT/'cree-manifest.json').read_text(encoding='utf-8-sig')); actual={f.relative_to(OUT).as_posix():digest(f) for f in OUT.rglob('*') if f.is_file() and f.name!='cree-manifest.json'}
@@ -74,7 +83,9 @@ class Stage(unittest.TestCase):
   self.assertLess(eng['filters'].index('lua_filter@*cree.rank'),eng['filters'].index('lua_filter@*cree.english_boundary'))
   self.assertIn('lua_translator@*cree.extras',read(OUT/'wanxiang.schema.yaml')['engine']['translators'])
   self.assertIn('["t"]={"他","她","它"',(OUT/'lua/cree/chinese_priority.lua').read_text(encoding='utf-8'))
-  self.assertIn('["det"]={"detail","detect","determine"',(OUT/'lua/cree/english_prefix.lua').read_text(encoding='utf-8'))
+  prefix=unpack_phrases(OUT/'lua/cree/english_prefix.lua')
+  self.assertEqual(prefix['det'][:3],['detail','detect','determine'])
+  self.assertGreater(len(prefix),20000)
   common=(OUT/'lua/cree/english_common.lua').read_text(encoding='utf-8')
   self.assertIn('["more"]=true',common)
   self.assertNotIn('["mor"]=true',common)
@@ -86,9 +97,11 @@ class Stage(unittest.TestCase):
   self.assertGreaterEqual(m['abbreviation_words'],700)
   self.assertGreaterEqual(m['mixed_codes'],100)
   self.assertGreaterEqual(m['mixed_words'],100)
-  abbreviation=(OUT/'lua/cree/chinese_abbreviations.lua').read_text(encoding='utf-8')
+  abbreviation=unpack_phrases(OUT/'lua/cree/chinese_abbreviations.lua')
+  self.assertEqual(len(abbreviation),m['abbreviation_codes'])
+  self.assertEqual(len(unpack_phrases(OUT/'lua/cree/chinese_mixed_v024.lua')),m['mixed_codes'])
   for key,word in [('nh','你好'),('wm','我们'),('srf','输入法')]:
-   self.assertIn('["'+key+'"]={"'+word+'"',abbreviation)
+   self.assertEqual(abbreviation[key][0],word)
   self.assertGreaterEqual(m['extras_codes'],200)
   self.assertEqual(read(OUT/'wanxiang.schema.yaml')['cree_extras'],{'emoji':True,'kaomoji':True,'count':2})
   self.assertGreaterEqual(m['chinese_patch_rows'],180)
@@ -116,7 +129,7 @@ class Stage(unittest.TestCase):
      for k,v in val.items(): self.assertEqual(node[k],v,k)
     else: self.assertEqual(node,val,key)
   self.assertEqual(len(read(OUT/'cree.yaml')['app_options']),17)
-  for app in ('wechat.exe','weixin.exe'):
+  for app in ('wechat.exe','weixin.exe','notepad.exe'):
    self.assertFalse(read(OUT/'cree.yaml')['app_options'][app]['inline_preedit'])
   self.assertFalse(read(OUT/'cree.yaml')['cree_english_completion'])
   self.assertIn('wanxiang_english',read(OUT/'wanxiang.schema.yaml')['schema']['dependencies'])
@@ -173,7 +186,7 @@ class Stage(unittest.TestCase):
   self.assertIn('CreeIMENamedPipe',(root/'include/CreeIPC.h').read_text(encoding='utf-8-sig'))
   n=(root/'output/install-cree.nsi').read_text(encoding='utf-8-sig')
   self.assertNotIn('/CREE-TEST',n)
-  self.assertIn('Cree-IME-V0.39-Setup.exe',n)
+  self.assertIn('Cree-IME-V0.40-Setup.exe',n)
   self.assertIn('File "CreeIMESettings.exe"',n)
   self.assertIn('IfFileExists "$INSTDIR" existing',n)
   self.assertIn('Function un.onInit',n)

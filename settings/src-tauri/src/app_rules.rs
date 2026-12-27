@@ -189,6 +189,37 @@ mod tests {
         assert!(fs::read(&p).unwrap() == old);
     }
     #[test]
+    fn notepad_rule_respects_explicit_user_mode() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        fs::write(
+            dir.join("cree.yaml"),
+            "app_options:\n  notepad.exe:\n    inline_preedit: false\n",
+        )
+        .unwrap();
+        let app = "notepad.exe";
+        assert_eq!(
+            options(dir, dir, app).unwrap().preedit.as_deref(),
+            Some("external")
+        );
+        for mode in ["inline", "default", "external"] {
+            save(
+                dir,
+                app,
+                false,
+                Options {
+                    preedit: Some(mode.into()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            assert_eq!(
+                options(dir, dir, app).unwrap().preedit.as_deref(),
+                Some(mode)
+            );
+        }
+    }
+    #[test]
     fn explicit_default_delete_and_readd() {
         let tmp = tempfile::tempdir().unwrap();
         let user = tmp.path();

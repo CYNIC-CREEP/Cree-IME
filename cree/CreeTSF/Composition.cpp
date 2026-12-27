@@ -8,6 +8,22 @@
 #include <CreeInputPolicy.h>
 #include <CreeNativeWindowTrace.h>
 
+// Notepad's RichEdit control reflows a wrapped line even for a single
+// space. It supports a TSF composition over the unchanged selection.
+static bool IsNotepadEditor() {
+  static const bool match=[](){
+    WCHAR path[MAX_PATH]{};
+    DWORD n=GetModuleFileNameW(nullptr,path,_countof(path));
+    if (!n || n>=_countof(path)) return false;
+    const auto* slash=wcsrchr(path,L'\\');
+    return _wcsicmp(slash ? slash+1 : path,L"notepad.exe")==0;
+  }();
+  if (!match) return false;
+  // Classic Edit/CUAS controls can require the existing placeholder.
+  wchar_t cls[64]{};
+  return GetClassNameW(GetFocus(),cls,_countof(cls))>0 && _wcsnicmp(cls,L"RichEdit",8)==0;
+}
+
 /* Start Composition */
 class CStartCompositionEditSession : public CEditSession {
  public:
@@ -47,11 +63,15 @@ STDAPI CStartCompositionEditSession::DoEditSession(TfEditCookie ec) {
   if ((pContextComposition->StartComposition(
            ec, pRangeComposition, _pTextService, &pComposition) == S_OK) &&
       (pComposition != NULL)) {
-    _pTextService->_SetComposition(pComposition, _pContext);
+    const bool untouched=!_inlinePreeditEnabled && IsNotepadEditor();
+    _pTextService->_SetComposition(pComposition, _pContext, untouched);
+    // Do not move the editing caret on every draft, or delete selected
+    // text on Escape. Only the final commit replaces the composition range.
+    if (untouched) return S_OK;
 
     /* WORKAROUND:
      *   CUAS does not provide a correct GetTextExt() position unless the
-     * composition is filled with characters. So we insert a zero width space
+     * composition is filled with characters. So we insert a placeholder
      * here. The workaround is only needed when inline preedit is not enabled.
      *   See https://github.com/rime/weasel/pull/883#issuecomment-1567625762
      */
@@ -113,11 +133,12 @@ STDAPI CEndCompositionEditSession::DoEditSession(TfEditCookie ec) {
 
   if (!_pTextService->_OwnsComposition(_pComposition))
     return S_OK; // delayed end of an old context must not touch the new one
-  _pTextService->_ClearCompositionDisplayAttributes(ec, _pContext);
+  const bool untouched=_pTextService->_UntouchedExternal();
+  if (!untouched) _pTextService->_ClearCompositionDisplayAttributes(ec, _pContext);
   _pTextService->_FinalizeComposition(_pComposition);
   com_ptr<ITfRange> range;
   HRESULT hr = S_OK;
-  if (_clear) {
+  if (_clear && !untouched) {
     hr = _pComposition->GetRange(&range);
     if (SUCCEEDED(hr)) hr = range->SetText(ec, 0, L"", 0);
   }
@@ -341,6 +362,7 @@ STDAPI CInlinePreeditEditSession::DoEditSession(TfEditCookie ec) {
     }
   }
 
+  _pTextService->_PreeditWritten();
   _pTextService->_SetCompositionDisplayAttributes(ec, _pContext,
                                                   pRangeComposition);
 
@@ -569,7 +591,7 @@ HRESULT CreeTSF::_ApplyEditResponse(TfEditCookie ec, com_ptr<ITfContext> ctx,
       // Creating the external composition inserts a placeholder and can
       // synchronously expose the old text layout. Publish the first frame
       // from the post-write read, not that intermediate rectangle.
-      if (firstExternal && extent.positioned) {
+      if (firstExternal && extent.positioned && !_untouchedExternal) {
         firstFallback=extent.position;hasFirstFallback=true;
         cree_window_trace::record(cree_window_trace::FirstDeferred,
           firstFallback.left,firstFallback.top,firstFallback.right,firstFallback.bottom);
@@ -631,11 +653,14 @@ void CreeTSF::_FinalizeComposition(ITfComposition* expected) {
     _positionReads.cancel();
     _pComposition = nullptr;
     _compositionContext = nullptr;
+    _untouchedExternal=false;
     _lastInlinePreeditValid=false;
   }
 }
 
-void CreeTSF::_SetComposition(com_ptr<ITfComposition> pComposition, com_ptr<ITfContext> context) {
+void CreeTSF::_SetComposition(com_ptr<ITfComposition> pComposition, com_ptr<ITfContext> context,
+                              bool untouchedExternal) {
+  _untouchedExternal=untouchedExternal;
   _positionReads.cancel();
   _pComposition = pComposition;
   _compositionContext = context;

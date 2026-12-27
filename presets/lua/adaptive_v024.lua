@@ -37,6 +37,7 @@ local function prefer(old,text,tick)
 end
 local function full(c,n) return c.start==0 and c._end==n end
 function M.init(env)
+ env.is_pinyin=wx.get_input_method_type(env)=="pinyin"
  local ctx=env.engine.context
  env.recent={};env.tick=0;env.size=0
  local cfg=env.engine.schema.config
@@ -67,7 +68,7 @@ function M.func(input,env)
  env.present=nil;env.present_code=nil
  local reset=ctx:get_property("cree_recent_reset") or ""
  if reset~=env.reset_marker then env.recent={};env.tick=0;env.size=0;env.reset_marker=reset end
- if env.engine.schema.schema_id~="wanxiang" or wx.get_input_method_type(env)~="pinyin"
+ if env.engine.schema.schema_id~="wanxiang" or not env.is_pinyin
     or ctx:get_option("ascii_mode") or #raw<2 or #raw>24 or not raw:match("^[a-z]+$")
     or ctx.caret_pos~=#raw or not comp or comp:empty() then
    for c in input:iter() do yield(c) end;return

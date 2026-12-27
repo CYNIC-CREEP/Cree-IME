@@ -1,7 +1,7 @@
-name: Check deployed V0.39 pinyin
+name: Check deployed V0.40 pinyin
 on:
   push:
-    branches: [ci/v039-spelling]
+    branches: [ci/v040-spelling]
 permissions:
   contents: read
 jobs:

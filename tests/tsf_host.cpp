@@ -370,6 +370,93 @@ static void firstFrame(ITfKeystrokeMgr* keys,HWND edit){
   check(!local.data[21] && !local.data[17] && !local.data[18],"frame and edit balance");
 }
 
+// A focused, wrapped RichEdit document with the insertion point near its
+// right edge. Inspect only synthetic text and the TIP's own candidate HWND.
+static void wrapProbe(ITfKeystrokeMgr* keys,HWND edit,bool requireStable) {
+  SendMessageW(edit,EM_SETTARGETDEVICE,0,0);
+  SendMessageW(edit,WM_SETFONT,(WPARAM)GetStockObject(ANSI_FIXED_FONT),TRUE);
+  auto text=[&](){
+    wchar_t value[4096]{};
+    GetWindowTextW(edit,value,4096);
+    return std::wstring(value);
+  };
+  auto panel=[](){
+    HWND w=nullptr;
+    EnumThreadWindows(GetCurrentThreadId(),findPanel,reinterpret_cast<LPARAM>(&w));
+    return w;
+  };
+  auto send=[&](UINT vk){
+    check(GetFocus()==edit,"wrap focus");
+    LPARAM d=1|(MapVirtualKeyW(vk,MAPVK_VK_TO_VSC)<<16);
+    BOOL eat=FALSE;
+    check(keys->TestKeyDown(vk,d,&eat)==S_OK && eat && keys->KeyDown(vk,d,&eat)==S_OK && eat,"wrap down");
+    LPARAM u=d|0xc0000000u;
+    if(keys->TestKeyUp(vk,u,&eat)==S_OK&&eat)check(keys->KeyUp(vk,u,&eat)==S_OK,"wrap up");
+    pump(8);
+  };
+  auto scroll=[&](){POINT p{};SendMessageW(edit,EM_GETSCROLLPOS,0,reinterpret_cast<LPARAM>(&p));return p.y;};
+  for(int j=0;j<3;++j){
+    std::wstring content;
+    for(int i=0;i<45;++i)content+=L"test line\r";
+    SIZE ch{};auto dc=GetDC(edit);
+    auto old=SelectObject(dc,GetStockObject(ANSI_FIXED_FONT));
+    GetTextExtentPoint32W(dc,L"a",1,&ch);
+    SelectObject(dc,old);ReleaseDC(edit,dc);
+    RECT room{};SendMessageW(edit,EM_GETRECT,0,(LPARAM)&room);
+    const auto length=std::max(10L,(room.right-room.left)/std::max(ch.cx,1L)-4-j*2);
+    content.append(length,L'x');content+=L' ';
+    SetWindowTextW(edit,content.c_str());
+    SendMessageW(edit,EM_SETSEL,0x7fffffff,0x7fffffff);
+    SendMessageW(edit,EM_SCROLLCARET,0,0);
+    pump(70);
+    auto base=text();
+    auto initial=scroll(),prevScroll=initial;
+    int shifts=0,moves=0,miss=0,changed=0,rewrites=0,clamps=0;
+    RECT prev{};bool positioned=false;
+    std::wstring lastText=base;
+    auto step=[&](UINT vk){
+      send(vk);
+      auto s=scroll();if(s!=prevScroll)++shifts;prevScroll=s;
+      auto now=text();
+      if(now!=base)++changed;
+      if(now!=lastText)++rewrites;
+      lastText=now;
+      HWND w=panel();RECT r{};
+      if(!w || !GetWindowRect(w,&r)){++miss;return;}
+      if(positioned && (abs(r.top-prev.top)>8 || abs(r.left-prev.left)>50)){
+        MONITORINFO m{};m.cbSize=sizeof(m);
+        check(GetMonitorInfoW(MonitorFromWindow(w,MONITOR_DEFAULTTONEAREST),&m)!=FALSE,"host display");
+        bool clamp=r.top==prev.top && r.left<prev.left &&
+          prev.left+(r.right-r.left)>m.rcWork.right && r.right<=m.rcWork.right+1;
+        std::printf("wrap reposition dx=%ld dy=%ld width=%ld clamp=%d\n",r.left-prev.left,r.top-prev.top,r.right-r.left,clamp);
+        if(clamp)++clamps;else ++moves;
+      }
+      prev=r;positioned=true;
+    };
+    step('N');
+    std::wstring tail=L"IHAOWOMENJINTIAN";
+    for(int loop=0;loop<3;++loop){
+      for(auto c:tail)step(c);
+      for(size_t i=0;i<tail.size();++i)step(VK_BACK);
+    }
+    send(VK_ESCAPE);pump(40);
+    std::printf("wrap trial=%d width=%ld scroll=%d jumps=%d gaps=%d changed=%d rewrites=%d clamps=%d cancel=%d\n",
+          j,length,shifts,moves,miss,changed,rewrites,clamps,text()==base);
+    std::fflush(stdout);
+    check(text()==base && !panel(),"escape preserves document and hides panel");
+    if(requireStable)check(positioned && !shifts && !moves && !miss && !rewrites,"stable external preedit");
+    for(auto c:std::wstring(L"NIHAO "))send(c);
+    pump(60);
+    check(text()==base+L"你好" && !panel(),"wrapped line commits once");
+  }
+  if(requireStable){
+    SetWindowTextW(edit,L"selected");SendMessageW(edit,EM_SETSEL,1,4);pump(50);
+    send('N');send('I');send(VK_ESCAPE);pump(40);
+    check(text()==L"selected" && !panel(),"Notepad cancellation preserves selected text");
+    std::puts("PASS: external Notepad selection preserved on Escape");
+  }
+}
+
 static int host(const std::wstring& mode) {
   bool microsoft=mode==L"--pinyin";
   GUID cls=microsoft?guid(L"{81D4E9C9-1D3B-41BC-9E6C-4B40BF79E35E}"):cree;
@@ -444,6 +531,10 @@ static int host(const std::wstring& mode) {
   if (hr!=S_OK || current!=cls) {
     std::printf("UNAVAILABLE wrong foreground TIP %08lx\n",current.Data1);
     return 2;
+  }
+  if(mode==L"--wrap" || mode==L"--stable-wrap"){
+    wrapProbe(keys.Get(),edits[0],mode==L"--stable-wrap");
+    DestroyWindow(root);manager->Deactivate();return 0;
   }
   if(mode==L"--first-frame"){
     firstFrame(keys.Get(),edits[0]);
@@ -552,7 +643,7 @@ static int host(const std::wstring& mode) {
   if(!microsoft){
     check(h!=nullptr,"new TSF statistics");
     auto data=static_cast<const LONG64*>(MapViewOfFile(h,FILE_MAP_READ,0,0,704*8));
-    check(data && data[0]==39,"TSF revision");
+    check(data && data[0]==40,"TSF revision");
     std::printf("reconnects=%lld pending=%lld peak=%lld merged=%lld abandoned=%lld rejected=%lld commits=%lld frames=%lld queue_max_us=%lld latest_max_us=%lld\n",
        data[13],data[14],data[15],data[16],data[17],data[18],data[19],data[20],data[162],data[482]);
     check(data[14]==0 && !data[17] && !data[18] && data[19]==40,"write session balance");
@@ -573,7 +664,7 @@ int wmain(int argc,wchar_t** argv) {
   check(SUCCEEDED(CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED)),"STA");
   int result=0;
   if (mode==L"--factory" || mode==L"--baseline") factory(mode==L"--baseline");
-  else if (mode==L"--first-frame" || mode==L"--western" || mode==L"--chinese" || mode==L"--cree" || mode==L"--pinyin" || mode==L"--lock" ||
+  else if (mode==L"--wrap" || mode==L"--stable-wrap" || mode==L"--first-frame" || mode==L"--western" || mode==L"--chinese" || mode==L"--cree" || mode==L"--pinyin" || mode==L"--lock" ||
            mode==L"--menu" || mode==L"--host-ui" || mode==L"--reconnect") result=host(mode);
   else result=3;
   CoUninitialize();

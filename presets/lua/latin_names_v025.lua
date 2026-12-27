@@ -7,6 +7,10 @@ local names={python="Python",github="GitHub",chatgpt="ChatGPT",
  langchain="LangChain",langgraph="LangGraph",docker="Docker",
  windows="Windows",linux="Linux",matplotlib="Matplotlib",postgresql="PostgreSQL"}
 local M={}
+-- Skip creating a pass-through coroutine when the input cannot match.
+function M.tags_match(seg,env)
+  return names[(env.engine.context.input or ""):lower()]~=nil
+end
 function M.func(input,env)
  local ctx=env.engine.context
  local raw=ctx.input or ""
