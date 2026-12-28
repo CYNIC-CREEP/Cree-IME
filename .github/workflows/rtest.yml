@@ -1,0 +1,35 @@
+name: Windows service readiness and in-place update isolation
+on:
+  push:
+    branches: [ci/v043-start-check]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  readiness:
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [powershell, pwsh]
+        method: [direct, shell]
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: Cree IME V0.42
+          run-id: 52345253233
+          github-token: ${{ github.token }}
+          path: previous
+      - uses: actions/download-artifact@v7
+        with:
+          name: cree-v043-beta-staging-21b730c1490b5746b97c7250de0e2a65518c6e7b
+          run-id: 52355313290
+          github-token: ${{ github.token }}
+          path: update
+      - name: Compare service launch and real Windows response
+        shell: ${{ matrix.shell }}
+        run: ./scripts/readiness-fixture.ps1 '${{ matrix.method }}'
