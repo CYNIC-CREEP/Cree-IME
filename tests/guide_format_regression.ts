@@ -1,3 +1,4 @@
+import {manual,searchManual} from '../settings/src/services/manual'
 import {guideGroup,guideCodes,compactValue,formulaTips} from '../settings/src/services/guide-format'
 function check(v:boolean,label:string){if(!v)throw new Error(label)}
 check(guideGroup('自定义／上游')==='自定义','upstream alias')
@@ -11,3 +12,34 @@ check(compactValue('$$\r\n\r\n$$')==='$$ ↵  ↵ $$','CRLF display')
 check(compactValue('\\frac{}{}')==='\\frac{}{}','literal escape unchanged')
 check(Object.keys(formulaTips).length===8&&!!formulaTips.ltinline,'formula tips')
 console.log('PASS: 10 guide formatting and alias assertions')
+
+// Check live, offline manual data and the same search function the page uses.
+const sections=new Set<string>()
+const topics=new Set<string>()
+for (const section of manual) {
+ check(!sections.has(section.id)&&!!section.title&&section.topics.length>0,'manual category '+section.id)
+ sections.add(section.id)
+ for (const topic of section.topics) {
+  check(!topics.has(topic.id)&&!!topic.title&&topic.rows.length>0,'manual topic '+topic.id)
+  topics.add(topic.id)
+  const labels=topic.rows.map(row=>row[0])
+  check(labels.length===new Set(labels).size&&topic.rows.every(row=>row.every(cell=>cell.trim()!=='')),'table '+topic.id)
+  check(!JSON.stringify(topic).includes('·'),'manual separators '+topic.id)
+  check(searchManual(topic.title).some(s=>s.topics.includes(topic)),'find by title '+topic.id)
+ }
+}
+const finds=(query:string,id:string)=>searchManual(query).some(s=>s.topics.some(t=>t.id===id))
+for(const [query,id] of [
+ ['／ＢＱ','express'],['/biaoqing','express'],['/emoji','express'],['/ywz','express'],['/yanwenzi','express'],
+ ['/fh','express'],['/fuhao','express'],['/bqha','express-search'],['/ywzwuyu','express-search'],
+ ['/fhjiantou','express-search'],['/rm','name-input'],['/renming','name-input'],['u/v','uv'],
+ ['Ctrl + Shift + N','coin'],['ctrlshiftn','coin'],['Ctrl+Shift+3','punctuation'],['GitHub项目','mixed-sentence'],
+ ['/ztj','utilities'],['/ytj','utilities'],['/ntj','utilities'],['/jr','dates'],['shvrvfa','uv'],['检查读音','add-name'],
+ ['快捷短语','shortcut-phrase'],['记事本 跳动','preedit'],['恢复 已隐藏','manage'],['备份','backup']
+])check(finds(query,id),'manual search '+query)
+const instructions=manual.flatMap(section=>section.topics).flatMap(topic=>topic.rows)
+for(const [code,period] of [['/ztj','7'],['/ytj','30'],['/ntj','365']]){
+ check(instructions.some(([label,value])=>value===code&&label.includes('近 '+period+' 天')),'rolling statistics '+code)
+}
+check(searchManual('不存在的手册词条777').length===0&&searchManual('  ').length===0,'no stale results')
+console.log('PASS: offline manual search and tables, '+sections.size+' categories, '+topics.size+' topics')

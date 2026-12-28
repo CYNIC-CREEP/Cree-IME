@@ -17,4 +17,19 @@ assert(run("pytho",{"pytho"})=="pytho")
 assert(run("python",{"python"},true)=="python")
 assert(run("python",{"python"},false,3)=="python")
 assert(run("python",{"python"},false,nil,"wanxiang_english")=="python")
+for key,expected in pairs({vscode="VS Code",photoshop="Photoshop",deepseek="DeepSeek",
+  codex="Codex",GitHub="GitHub",weixin="WeChat",woyongpython="我用Python",
+  githubxiangmu="GitHub项目",dakaivscode="打开VS Code",excelbiaoge="Excel表格"}) do
+  local original=key==expected and "" or "|"..key
+  if key=="woyongpython" or key=="githubxiangmu" or key=="dakaivscode" or key=="excelbiaoge" then
+    assert(run(key,{"原词","次选",key})==expected.."|原词|次选"..original,key)
+  else
+    assert(run(key,{"原词","次选",key})=="原词|次选|"..expected..original,key)
+  end
+end
+assert(run("photoshop",{"photoshop","配合"})=="Photoshop|photoshop|配合")
+assert(run("codexx",{"原词"})=="原词")
+assert(run("dakaivscode",{"词"},true)=="词")
+assert(run("woyongpython",{"词"},false,3)=="词")
+assert(run("githubxiangmu",{"词"},false,nil,"wanxiang_english")=="词")
 print("PASS: exact Latin name aliases, native order, no prefix or English-mode replacement")

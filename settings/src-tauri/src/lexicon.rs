@@ -160,6 +160,56 @@ fn merge(text:&str)->Result<ImportResult,String>{
  let rows:Vec<_>=map.into_values().collect();if added>0{write_words(&u,&rows)?}
  Ok(ImportResult{added,duplicates,total:rows.len(),converted:0,ambiguous:0,examples:Vec::new()})
 }
+// Explicit, settings-only action. Neither the server nor a global hook reads the clipboard.
+fn quick_word_input(word: &str) -> Result<(),String> {
+    if word.is_empty() || word.chars().count()>32 ||
+        !word.chars().all(|ch| matches!(ch as u32, 0x3400..=0x4dbf | 0x4e00..=0x9fff | 0x20000..=0x2fa1f)) {
+        return Err("请输入 1 到 32 个汉字。含数字或英文的内容可用快捷短语。".into());
+    }
+    Ok(())
+}
+
+fn quick_word_row(word: &str, selected: &[String], options: &[Vec<String>]) -> Result<String,String> {
+    quick_word_input(word)?;
+    if selected.len()!=word.chars().count() || options.len()!=selected.len() ||
+       selected.iter().zip(options).any(|(s,readings)| !readings.contains(s)) {
+        return Err("读音与汉字不匹配，请重新选择".into());
+    }
+    Ok(format!("{word}\t{}\t1000\n", selected.join(" ")))
+}
+
+#[tauri::command]
+pub async fn quick_word_options(word:String)->Result<Vec<Vec<String>>,String>{
+    quick_word_input(&word)?;
+    tauri::async_runtime::spawn_blocking(move ||{
+        let (root,_)=platform::paths()?;
+        crate::names::word_readings(&root,&word)
+    }).await.map_err(err)?
+}
+
+#[tauri::command]
+pub async fn save_quick_word(word:String,readings:Vec<String>)->Result<bool,String>{
+    quick_word_input(&word)?;
+    tauri::async_runtime::spawn_blocking(move ||{
+        let (root,_)=platform::paths()?;
+        let valid=crate::names::word_readings(&root,&word)?;
+        let row=quick_word_row(&word,&readings,&valid)?;
+        Ok(merge(&row)?.added==1)
+    }).await.map_err(err)?
+}
+
+#[test]
+fn quick_word_one_validated_row(){
+    let syllables=vec![vec!["chóng".into(),"zhòng".into()],vec!["qìng".into()]];
+    let selected=vec!["chóng".into(),"qìng".into()];
+    assert_eq!(quick_word_row("重庆",&selected,&syllables).unwrap(),"重庆\tchóng qìng\t1000\n");
+    assert!(quick_word_row("重庆",&["qìng".into(),"chóng".into()],&syllables).is_err());
+    assert!(quick_word_row("重庆",&selected[..1],&syllables).is_err());
+    for bad in ["","重\n庆","tt","重 庆","重\t庆",&"人".repeat(33)]{
+        assert!(quick_word_input(bad).is_err());
+    }
+}
+
 fn external_rows(text:&str)->Result<String,String>{
  if text.len()>MAX{return Err("词库最大 24 MiB".into())}
  let normalized=text.trim_start_matches('\u{feff}').replace("\r\n","\n");
@@ -882,6 +932,7 @@ pub async fn backup_vocab()->Result<bool,String>{
  let packs=load_packs(&u,&r)?;let words=read_words(&r,&u)?;
  let dir=tempfile::Builder::new().prefix("Cree-vocab-").tempdir_in(&dest).map_err(err)?;
  fs::write(dir.path().join("personal.tsv"),body(&words)).map_err(err)?;
+ crate::names::backup(&u,dir.path())?;
  for p in &packs{fs::write(dir.path().join(format!("pack-{}.tsv",p.id)),body(&p.words)).map_err(err)?;}
  fs::write(dir.path().join("packs.json"),serde_json::to_vec_pretty(&pack_infos(&packs)).map_err(err)?).map_err(err)?;
  let _=dir.keep();Ok(true)

@@ -12,6 +12,7 @@
 #include <chrono>
 #include <cstdio>
 #include <fstream>
+#include <iterator>
 #include <filesystem>
 #include <atomic>
 #include <thread>
@@ -255,6 +256,100 @@ struct SettingsWindow {
   bool visible(){EnumWindows(find,reinterpret_cast<LPARAM>(this));return hwnd!=nullptr;}
   ~SettingsWindow(){if(process)CloseHandle(process);}
 };
+
+// A temporary hosted user only. The real popup runs a nested message loop.
+// Sending END/Enter must open settings, not commit or silently save a name.
+static void nameMenuProbe(HWND root,HWND edit,ITfKeystrokeMgr* keys){
+  check(std::getenv("GITHUB_ACTIONS") && std::string(std::getenv("GITHUB_ACTIONS"))=="true" &&
+        std::getenv("RUNNER_ENVIRONMENT") &&
+        std::string(std::getenv("RUNNER_ENVIRONMENT"))=="github-hosted" &&
+        std::getenv("CREE_DISPOSABLE_TSF_TEST") &&
+        std::string(std::getenv("CREE_DISPOSABLE_TSF_TEST"))=="1","disposable name fixture");
+  wchar_t base[MAX_PATH]{};
+  check(GetEnvironmentVariableW(L"ProgramFiles",base,_countof(base))>0,"name settings folder");
+  SettingsWindow settings{std::wstring(base)+L"\\Cree IME\\CreeIMESettings.exe"};
+  check(!settings.visible(),"no preexisting settings");
+  check(_wgetenv(L"APPDATA")!=nullptr,"name fixture profile");
+  const auto library=std::filesystem::path(_wgetenv(L"APPDATA"))/L"CreeIME"/L"cree_names.yaml";
+  auto snapshot=[&](){
+    std::string value;
+    if(std::filesystem::exists(library)){
+      check(std::filesystem::is_regular_file(library) &&
+            std::filesystem::file_size(library)<=2*1024*1024,"bounded name fixture");
+      std::ifstream in(library,std::ios::binary);
+      check(in.is_open(),"read name fixture");
+      value.push_back('1');
+      value.append(std::istreambuf_iterator<char>(in),std::istreambuf_iterator<char>());
+    }
+    return value;
+  };
+  const auto before=snapshot();
+  auto send=[&](UINT vk){
+    BOOL eat=FALSE;
+    LPARAM lp=1|(MapVirtualKeyW(vk,MAPVK_VK_TO_VSC)<<16);
+    check(keys->TestKeyDown(vk,lp,&eat)==S_OK && eat && keys->KeyDown(vk,lp,&eat)==S_OK && eat,
+          "name key accepted");
+    lp|=0xc0000000u;
+    if(keys->TestKeyUp(vk,lp,&eat)==S_OK && eat)keys->KeyUp(vk,lp,&eat);
+    pump(40);
+  };
+  check(GetWindowTextLengthW(edit)==0 && GetFocus()==edit,"empty name fixture");
+  for(auto k:std::wstring(L"ZHANGWEI"))send(k);
+  const DWORD tid=GetCurrentThreadId();
+  HWND panel=nullptr;
+  EnumThreadWindows(tid,findPanel,reinterpret_cast<LPARAM>(&panel));
+  RECT rc{};
+  check(panel && GetClientRect(panel,&rc) && GetForegroundWindow()==root,"name candidate shown");
+  const int x=MulDiv(38,GetDpiForWindow(panel),96);
+  const int y=rc.bottom/2;
+  const auto timeout=SetTimer(nullptr,0,6000,[](HWND,UINT,UINT_PTR,DWORD){EndMenu();});
+  check(timeout!=0,"name menu watchdog");
+  std::atomic<bool> sent{false};
+  std::thread choose([&]{
+    auto ours=[&](){
+      GUITHREADINFO info{sizeof(info)};
+      return GetGUIThreadInfo(tid,&info) && (info.flags&GUI_INMENUMODE) &&
+             info.hwndMenuOwner==panel && GetForegroundWindow()==root;
+    };
+    for(int i=0;i<250;++i){
+      if(ours()){
+        for(WORD key:{VK_END,VK_RETURN}){
+          if(!ours())return;
+          INPUT inputs[2]{};
+          inputs[0].type=inputs[1].type=INPUT_KEYBOARD;
+          inputs[0].ki.wVk=inputs[1].ki.wVk=key;
+          inputs[1].ki.dwFlags=KEYEVENTF_KEYUP;
+          check(SendInput(2,inputs,sizeof(INPUT))==2,"navigate name menu");
+          Sleep(55);
+        }
+        sent=true;
+        return;
+      }
+      Sleep(10);
+    }
+    PostMessageW(panel,WM_CANCELMODE,0,0);
+  });
+  SendMessageW(panel,WM_RBUTTONDOWN,MK_RBUTTON,MAKELPARAM(x,y));
+  SendMessageW(panel,WM_RBUTTONUP,0,MAKELPARAM(x,y));
+  KillTimer(nullptr,timeout);
+  choose.join();
+  check(sent,"name popup selected");
+  for(int i=0;i<400 && !settings.visible();++i)pump(100);
+  check(settings.hwnd && settings.process,"installed name editor opened");
+  pump(800);
+  DWORD pid=0;GetWindowThreadProcessId(settings.hwnd,&pid);
+  check(pid && pid==GetProcessId(settings.process) && PostMessageW(settings.hwnd,WM_CLOSE,0,0),
+        "close verified name editor");
+  for(int i=0;i<150 && WaitForSingleObject(settings.process,0)==WAIT_TIMEOUT;++i)pump(100);
+  check(WaitForSingleObject(settings.process,0)==WAIT_OBJECT_0,"name editor exited");
+  SetForegroundWindow(root);SetFocus(edit);pump(200);
+  HWND visible=nullptr;
+  EnumThreadWindows(tid,findPanel,reinterpret_cast<LPARAM>(&visible));
+  if(visible)send(VK_ESCAPE);
+  check(!GetWindowTextLengthW(edit),"menu did not commit to document");
+  check(snapshot()==before,"draft did not change name directory");
+  std::puts("PASS: right-click name menu opens verified settings without commit or save");
+}
 
 static void checkLanguageBarMenu(ITfLangBarItemButton* button,ITfThreadMgr* manager,HWND edit) {
   check(std::getenv("RUNNER_ENVIRONMENT") &&
@@ -691,6 +786,10 @@ static int host(const std::wstring& mode) {
     wrapProbe(keys.Get(),edits[0],mode==L"--stable-wrap");
     DestroyWindow(root);manager->Deactivate();return 0;
   }
+  if(mode==L"--name-menu"){
+    nameMenuProbe(root,edits[0],keys.Get());
+    DestroyWindow(root);manager->Deactivate();return 0;
+  }
   if(mode==L"--first-frame"){
     firstFrame(keys.Get(),edits[0]);
     DestroyWindow(root);manager->Deactivate();return 0;
@@ -798,7 +897,7 @@ static int host(const std::wstring& mode) {
   if(!microsoft){
     check(h!=nullptr,"new TSF statistics");
     auto data=static_cast<const LONG64*>(MapViewOfFile(h,FILE_MAP_READ,0,0,704*8));
-    check(data && data[0]==41,"TSF revision");
+    check(data && data[0]==42,"TSF revision");
     std::printf("reconnects=%lld pending=%lld peak=%lld merged=%lld abandoned=%lld rejected=%lld commits=%lld frames=%lld queue_max_us=%lld latest_max_us=%lld\n",
        data[13],data[14],data[15],data[16],data[17],data[18],data[19],data[20],data[162],data[482]);
     check(data[14]==0 && !data[17] && !data[18] && data[19]==40,"write session balance");
@@ -820,7 +919,7 @@ int wmain(int argc,wchar_t** argv) {
   int result=0;
   if (mode==L"--factory" || mode==L"--baseline") factory(mode==L"--baseline");
   else if (mode==L"--wrap" || mode==L"--stable-wrap" || mode==L"--first-frame" || mode==L"--western" || mode==L"--chinese" || mode==L"--cree" || mode==L"--pinyin" || mode==L"--lock" ||
-           mode==L"--menu" || mode==L"--host-ui" || mode==L"--reconnect") result=host(mode);
+           mode==L"--menu" || mode==L"--name-menu" || mode==L"--host-ui" || mode==L"--reconnect") result=host(mode);
   else result=3;
   CoUninitialize();
   return result;

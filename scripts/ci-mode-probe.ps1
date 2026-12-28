@@ -36,3 +36,13 @@ foreach($mode in 'chinese','western_plain','western','chinese_assist'){
  if($LASTEXITCODE){$failed+=$mode}
 }
 if($failed.Count){throw "Input mode checks failed for $failed"}
+& ".\tsf_host.exe" --name-menu
+if($LASTEXITCODE){throw 'TSF personal name draft failed'}
+$exe=Join-Path $env:ProgramFiles 'Cree IME\CreeIMESettings.exe'
+$check=Start-Process -FilePath $exe -ArgumentList '--ci-personal' -PassThru -WindowStyle Hidden
+if(!$check.WaitForExit(420000) -or $check.ExitCode){
+  $detail=Join-Path $env:RUNNER_TEMP 'cree-personal-check.txt'
+  if(Test-Path -LiteralPath $detail){Get-Content -LiteralPath $detail -Encoding utf8 | Out-Host}
+  throw 'Personal vocabulary, import, export or actual deployment failed'
+}
+Write-Host 'PASS: personal names, CSV import, TSV backup, conflict protection, add/remove, quick word and U/V toggle after deployment'

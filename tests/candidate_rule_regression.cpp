@@ -2,10 +2,14 @@
 #include <windows.h>
 #endif
 #include <CreeCandidateRules.h>
+#include <CreeName.h>
 #include <cassert>
 #include <iostream>
 int main(){
   using namespace cree_rules;
+  assert(CreeNameEligible(L"张伟") && CreeNameEligible(L"欧阳雪") && CreeNameEligible(L"\U00020000张"));
+  assert(!CreeNameEligible(L"张") && !CreeNameEligible(L"张三拼音abc") && !CreeNameEligible(L"张三🙂"));
+  assert(!CreeNameEligible(L"一二三四五六七八九"));
   Table t;
   assert(decode("tijiao\t提价哦\thide\nnihao\t你好\ttop\n",t));
   assert(t.size()==2);

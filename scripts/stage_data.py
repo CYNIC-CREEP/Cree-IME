@@ -7,7 +7,8 @@ from professional import build as build_professional
 from ranking import build as build_ranking
 from places import build as build_places
 from sequence_overlay import install_sequence_overlay
-from pinyin_correction import build_profiles
+from pinyin_correction import build_profiles, install_aliases
+from names import install as install_names
 from ruamel.yaml import YAML
 from ruamel.yaml.scalarstring import DoubleQuotedScalarString
 
@@ -129,11 +130,13 @@ def stage():
         filters.insert(filters.index('lua_filter@*wanxiang.super_sequence*F'),'lua_filter@*cree.punctuation_v022')
         # Explicit user ordering still runs after spelling suggestions.
         filters.insert(filters.index('lua_filter@*wanxiang.super_sequence*F'),'lua_filter@*cree.spelling')
+        name_stats=install_names(data, ROOT/'datasets'/'names', obj)
         # Keep upstream Lua assets byte-identical; use a separate paired P/F module.
         install_sequence_overlay(data,obj)
         # Explicit display rules run after manual upstream sequencing, before deduplication.
         obj['cree_candidate_rules']=['mor\tmor\thide']
         filters.insert(filters.index('uniquifier'),'lua_filter@*cree.candidate_rules')
+        install_aliases(obj)
         write(zh,obj)
         count=build_professional(data,PRESETS/'professional.tsv')
         main=data/'wanxiang.dict.yaml'
@@ -162,7 +165,7 @@ def stage():
             if tuple(row[:2]) not in keys:
                 new.append(row); keys.add(tuple(row[:2]))
         with dest.open('a',encoding='utf-8',newline='\n') as f:
-            f.write('\n\n# Cree IME V0.41 bundled phrases\n')
+            f.write('\n\n# Cree IME V0.42 bundled phrases\n')
             for row in new: f.write('\t'.join(row)+'\n')
         # verify all 107 exact records; fail closed before replacing prior stage
         actual=records(dest)
@@ -170,7 +173,7 @@ def stage():
         assert all(row in actual for row in existing)
         assert read(data/'default.yaml')['menu']['page_size']==6
         assert len(list(data.rglob('*.dict.yaml')))==25
-        manifest={'product':'V0.41','base':'18.2.1','phrase_count':len(additions),'added':len(new),'professional_added':count,'places':places,'ranking':ranking,'files':{f.relative_to(data).as_posix():digest(f) for f in sorted(data.rglob('*')) if f.is_file()}}
+        manifest={'product':'V0.42','base':'18.2.1','phrase_count':len(additions),'added':len(new),'professional_added':count,'places':places,'names':name_stats,'ranking':ranking,'files':{f.relative_to(data).as_posix():digest(f) for f in sorted(data.rglob('*')) if f.is_file()}}
         (data/'cree-manifest.json').write_text(json.dumps(manifest,indent=2),encoding='utf-8')
         if OUT.exists():
             # only replace our own previous stage, never an arbitrary folder

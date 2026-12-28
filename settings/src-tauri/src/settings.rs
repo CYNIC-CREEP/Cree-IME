@@ -4,7 +4,7 @@ use std::{collections::BTreeMap,fs,path::{Path,PathBuf},io::Write,process::Comma
 use crate::platform;
 pub(crate) static WRITE_LOCK: Mutex<()> = Mutex::new(());
 #[derive(Serialize)]
-pub struct Status { installed:bool,horizontal:bool,page_size:u32,font_point:u32,corner_radius:u32,font_face:String,label_font_face:String,comment_font_face:String,label_font_point:u32,comment_font_point:u32,round_corner:u32,candidate_spacing:u32,margin_x:u32,margin_y:u32,shadow_radius:u32,shift_l:String,shift_r:String,global_ascii:bool,remember_app_language:bool,english_completion:bool,cree_emoji:bool,cree_kaomoji:bool,cree_extra_count:u32,typora_inline:bool,rules:BTreeMap<String,bool>,user_dir:String }
+pub struct Status { installed:bool,horizontal:bool,page_size:u32,font_point:u32,corner_radius:u32,font_face:String,label_font_face:String,comment_font_face:String,label_font_point:u32,comment_font_point:u32,round_corner:u32,candidate_spacing:u32,margin_x:u32,margin_y:u32,shadow_radius:u32,shift_l:String,shift_r:String,global_ascii:bool,remember_app_language:bool,english_completion:bool,cree_uv:Option<bool>,cree_emoji:bool,cree_kaomoji:bool,cree_extra_count:u32,typora_inline:bool,rules:BTreeMap<String,bool>,user_dir:String }
 fn err(e:impl std::fmt::Display)->String{e.to_string()}
 pub(crate) fn yaml(path:&Path)->Result<Value,String>{
     let text=fs::read_to_string(path).map_err(err)?;
@@ -81,11 +81,12 @@ pub fn read_status()->Result<Status,String>{
     let remember_app_language=patch_value(&p,"cree_remember_app_language")?.and_then(|v|v.as_bool()).or_else(||w["cree_remember_app_language"].as_bool()).unwrap_or(false);
     let english_completion=patch_value(&p,"cree_english_completion")?.and_then(|v|v.as_bool()).or_else(||w["cree_english_completion"].as_bool()).unwrap_or(false);
     let chinese_custom=user.join("wanxiang.custom.yaml");
+    let cree_uv=uv_status(&chinese_custom)?;
     let cree_emoji=patch_value(&chinese_custom,"cree_extras/emoji")?.and_then(|v|v.as_bool()).unwrap_or(true);
     let cree_kaomoji=patch_value(&chinese_custom,"cree_extras/kaomoji")?.and_then(|v|v.as_bool()).unwrap_or(true);
     let cree_extra_count=if patch_value(&chinese_custom,"cree_extras/count")?.and_then(|v|v.as_u64())==Some(1){1}else{2};
     let typora_inline=patch_value(&p,"app_options/typora.exe/inline_preedit")?.and_then(|v|v.as_bool()).or_else(||w["app_options"]["typora.exe"]["inline_preedit"].as_bool()).or_else(||w["style"]["inline_preedit"].as_bool()).unwrap_or(true);
-    Ok(Status{installed:true,horizontal,page_size,font_point,corner_radius,font_face,label_font_face,comment_font_face,label_font_point,comment_font_point,round_corner,candidate_spacing,margin_x,margin_y,shadow_radius,shift_l,shift_r,global_ascii,remember_app_language,english_completion,cree_emoji,cree_kaomoji,cree_extra_count,typora_inline,rules,user_dir:user.to_string_lossy().into_owned()})
+    Ok(Status{installed:true,horizontal,page_size,font_point,corner_radius,font_face,label_font_face,comment_font_face,label_font_point,comment_font_point,round_corner,candidate_spacing,margin_x,margin_y,shadow_radius,shift_l,shift_r,global_ascii,remember_app_language,english_completion,cree_uv,cree_emoji,cree_kaomoji,cree_extra_count,typora_inline,rules,user_dir:user.to_string_lossy().into_owned()})
 }
 pub(crate) fn safe_patch(user:&Path,file:&str,key:&str,value:Value)->Result<(),String>{
     safe_patch_many(user,file,vec![(key.to_owned(),value)])
@@ -150,6 +151,11 @@ fn valid_shift(v:&str)->bool{matches!(v,"toggle"|"temporary"|"commit_code"|"comm
 fn native_shift(v:&str)->&str{if matches!(v,"toggle"|"temporary"){"noop"}else{v}}
 #[tauri::command]
 pub fn set_input_option(key:String,value:Value)->Result<(),String>{
+    if key=="cree_uv" {
+        let enabled=value.as_bool().ok_or("U/V 兼容开关无效")?;
+        let (_,user)=platform::paths()?;
+        return set_uv(&user,enabled);
+    }
     if matches!(key.as_str(),"Shift_L"|"Shift_R"){
         let v=value.as_str().filter(|v|valid_shift(v)).ok_or("不支持的 Shift 行为")?;
         let(_,u)=platform::paths()?;
@@ -449,6 +455,13 @@ fn verify_deployed(user:&Path)->Result<(),String>{
         let actual=yaml(&user.join("build").join(if name=="wanxiang"||name=="wanxiang_english"{format!("{name}.schema.yaml")}else{format!("{name}.yaml")}))?;
         for (k,v) in patch{
             let Some(key)=k.as_str() else {continue};
+            if name=="wanxiang" && key=="speller/algebra" {
+                if let Some(mode)=uv_profile(&doc["patch"]) {
+                    let rules=actual["speller"]["algebra"].as_sequence().ok_or("无法读取已部署的拼音规则")?;
+                    let compatible=rules.iter().any(|line|line.as_str()==Some("fuzz/^([nl])u$/$1v/"));
+                    if compatible==mode.ends_with("_strict") {return Err("U/V 兼容设置未生效".into())}
+                }
+            }
             let tracked=match name{
                 "cree"=>matches!(key,"style/color_scheme"|"style/color_scheme_dark"|"style/horizontal"|"style/font_point"|"style/font_face"|"style/layout/corner_radius"|"style/label_font_face"|"style/comment_font_face"|"style/label_font_point"|"style/comment_font_point"|"style/layout/round_corner"|"style/layout/candidate_spacing"|"style/layout/margin_x"|"style/layout/margin_y"|"style/layout/shadow_radius"|"global_ascii"|"cree_remember_app_language"|"cree_english_completion"|"app_options/typora.exe/inline_preedit") || (key.starts_with("app_options/")&&(key.ends_with("/ascii_mode")||key.ends_with("/inline_preedit")||key.ends_with("/cree_english_completion")||key.ends_with("/cree_theme"))),
                 "wanxiang"=>matches!(key,"translator/enable_user_dict"|"translator/contextual_suggestions"|"cree_rank/chinese"|"cree_extras/emoji"|"cree_extras/kaomoji"|"cree_extras/count"),
@@ -495,6 +508,7 @@ pub fn ci_config_test()->Result<(),String>{
     set_input_option("global_ascii".into(),Value::Bool(false))?;
     set_input_option("remember_app_language".into(),Value::Bool(true))?;
     set_input_option("english_completion".into(),Value::Bool(true))?;
+    set_input_option("cree_uv".into(),Value::Bool(false))?;
     set_input_option("cree_emoji".into(),Value::Bool(false))?;
     set_input_option("cree_kaomoji".into(),Value::Bool(true))?;
     set_input_option("cree_extra_count".into(),serde_yaml::to_value(1).map_err(err)?)?;
@@ -515,7 +529,10 @@ pub fn ci_config_test()->Result<(),String>{
     if read_status()?.shift_l!="commit_text" || read_status()?.shift_r!="noop" || read_status()?.typora_inline {return Err("输入设置读取不一致".into())}
     let extras=read_status()?;
     if !extras.remember_app_language{return Err("应用记忆设置读取不一致".into())}
+    if extras.cree_uv!=Some(false){return Err("U/V 兼容关闭状态不一致".into())}
     if extras.cree_emoji || !extras.cree_kaomoji || extras.cree_extra_count!=1 {return Err("排序或表情设置读取不一致".into())}
+    set_input_option("cree_uv".into(),Value::Bool(true))?;
+    if read_status()?.cree_uv!=Some(true){return Err("U/V 兼容开启状态不一致".into())}
     set_input_option("cree_emoji".into(),Value::Bool(true))?;
     set_input_option("cree_kaomoji".into(),Value::Bool(true))?;
     set_input_option("cree_extra_count".into(),serde_yaml::to_value(2).map_err(err)?)?;
@@ -956,6 +973,41 @@ fn correction_patch(mode:&str)->Value{
         Value::Sequence(vec![Value::String(format!("cree_pinyin_algebra:/{mode}"))]));
     Value::Mapping(mapping)
 }
+// Only swap the exact built-in profiles. A hand-edited speller, double
+// pinyin or an explicit native correction setting belongs to the user.
+fn uv_profile(patch: &Value) -> Option<&'static str> {
+    let keys = patch.as_mapping()?;
+    if keys.keys().filter_map(Value::as_str).any(|k| {
+        k == "speller" || k.starts_with("speller/algebra/") ||
+        k == "translator/enable_correction"
+    }) {
+        return None;
+    }
+    let Some(value) = patch.get("speller/algebra") else { return Some("basic") };
+    ["basic", "enhanced", "basic_strict", "enhanced_strict"]
+        .into_iter().find(|mode| value == &correction_patch(mode))
+}
+
+fn uv_status(path: &Path) -> Result<Option<bool>, String> {
+    if !path.exists() { return Ok(Some(true)); }
+    let doc = yaml(path)?;
+    let Some(patch) = doc.get("patch") else { return Ok(Some(true)) };
+    Ok(uv_profile(patch).map(|profile| !profile.ends_with("_strict")))
+}
+
+fn set_uv(user: &Path, enable: bool) -> Result<(), String> {
+    let path = user.join("wanxiang.custom.yaml");
+    let source = if path.exists() { yaml(&path)? } else { Value::Null };
+    let mode = match source.get("patch") {
+        None => "basic",
+        Some(p) => uv_profile(p).ok_or("已使用自定义拼音规则，无法直接切换 U/V 兼容")?,
+    };
+    let base = mode.trim_end_matches("_strict");
+    let next = if enable { base.to_owned() } else { format!("{base}_strict") };
+    if mode == next { return Ok(()); }
+    safe_patch(user, "wanxiang.custom.yaml", "speller/algebra", correction_patch(&next))
+}
+
 fn correction_mode(value:Option<Value>)->String{
     match value{
         None=>"basic".into(),
@@ -1002,6 +1054,30 @@ mod correction_mode_tests{
             fs::write(&path,&untouched).unwrap();
             restore_builtin_spelling(user).unwrap();
             assert_eq!(fs::read_to_string(&path).unwrap(),untouched);
+        }
+    }
+    #[test]
+    fn uv_preserves_profile_and_custom_algebra() {
+        let temp=tempfile::tempdir().unwrap();
+        let user=temp.path();
+        let file=user.join("wanxiang.custom.yaml");
+        assert_eq!(uv_status(&file).unwrap(),Some(true));
+        for mode in ["basic","enhanced"] {
+            fs::write(&file,format!("patch:\n  other: true\n  speller/algebra:\n    __patch:\n      - cree_pinyin_algebra:/{mode}\n")).unwrap();
+            set_uv(user,false).unwrap();
+            assert_eq!(uv_status(&file).unwrap(),Some(false));
+            assert_eq!(yaml(&file).unwrap()["patch"]["speller/algebra"],correction_patch(&format!("{mode}_strict")));
+            set_uv(user,true).unwrap();
+            let result=yaml(&file).unwrap();
+            assert_eq!(result["patch"]["speller/algebra"],correction_patch(mode));
+            assert_eq!(result["patch"]["other"].as_bool(),Some(true));
+        }
+        for custom in ["speller/algebra: [custom]", "speller/algebra/+: [custom]", "speller: {algebra: [custom]}", "translator/enable_correction: true"] {
+            let source=format!("patch:\n  {custom}\n");
+            fs::write(&file,&source).unwrap();
+            assert!(set_uv(user,false).is_err());
+            assert_eq!(uv_status(&file).unwrap(),None);
+            assert_eq!(fs::read_to_string(&file).unwrap(),source);
         }
     }
     #[test] fn profiles_roundtrip(){

@@ -3,6 +3,7 @@
 #pragma comment(lib,"comctl32.lib")
 #include <CreeNativeWindowTrace.h>
 #include <CreePerfCounters.h>
+#include <CreeName.h>
 
 #include "CreeTSF.h"
 #include "CandidateList.h"
@@ -636,6 +637,10 @@ void CCandidateList::OpenMenu(HWND owner,size_t index,POINT point) {
   AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
   AppendMenuW(menu,MF_STRING,3,L"此拼音下不再显示");
   AppendMenuW(menu,MF_STRING,4,L"清除此词的学习记录");
+  if (CreeNameEligible(candidates.candies[index].str)) {
+    AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
+    AppendMenuW(menu,MF_STRING,5,L"加入姓名库");
+  }
   const UINT command=TrackPopupMenuEx(menu,TPM_RETURNCMD|TPM_NONOTIFY|TPM_RIGHTBUTTON,
                                      point.x,point.y,owner,nullptr);
   DestroyMenu(menu);

@@ -1,20 +1,78 @@
 -- Explicit, exact Latin technology-name aliases in Chinese pinyin only.
 -- These are optional candidates, never automatic text replacement.
 local wx=require("wanxiang/wanxiang")
-local names={python="Python",github="GitHub",chatgpt="ChatGPT",
- javascript="JavaScript",typescript="TypeScript",pytorch="PyTorch",
- numpy="NumPy",openai="OpenAI",vscode="VS Code",fastapi="FastAPI",
- langchain="LangChain",langgraph="LangGraph",docker="Docker",
- windows="Windows",linux="Linux",matplotlib="Matplotlib",postgresql="PostgreSQL"}
+-- A lookup only runs on exact spellings. The surrounding phrase is never
+-- inferred by scanning application titles, clipboard data or prior commits.
+local names={
+  chatgpt="ChatGPT", openai="OpenAI", claude="Claude", gemini="Gemini", deepseek="DeepSeek",
+  codex="Codex", copilot="Copilot", cursor="Cursor", grok="Grok", perplexity="Perplexity",
+  ollama="Ollama", comfyui="ComfyUI", midjourney="Midjourney", huggingface="Hugging Face",
+  github="GitHub", gitlab="GitLab", gitee="Gitee", git="Git", vscode="VS Code",
+  visualstudio="Visual Studio", intellijidea="IntelliJ IDEA", jetbrains="JetBrains",
+  androidstudio="Android Studio", pycharm="PyCharm", webstorm="WebStorm", datagrip="DataGrip",
+  xcode="Xcode", sublime="Sublime Text", neovim="Neovim", typora="Typora", postman="Postman",
+  python="Python", javascript="JavaScript", typescript="TypeScript", kotlin="Kotlin",
+  java="Java", swift="Swift", cpp="C++", csharp="C#", golang="Go", rust="Rust", lua="Lua",
+  ruby="Ruby", html="HTML", css="CSS", json="JSON", yaml="YAML", sql="SQL", markdown="Markdown",
+  numpy="NumPy", pytorch="PyTorch", tensorflow="TensorFlow", fastapi="FastAPI", jupyter="Jupyter",
+  langchain="LangChain", langgraph="LangGraph", matplotlib="Matplotlib", pandas="pandas",
+  nodejs="Node.js", react="React", vue="Vue", nextjs="Next.js", vite="Vite", tailwindcss="Tailwind CSS",
+  tauri="Tauri", electron="Electron", docker="Docker", kubernetes="Kubernetes", nginx="NGINX",
+  postgresql="PostgreSQL", mysql="MySQL", sqlite="SQLite", redis="Redis", mongodb="MongoDB",
+  firebase="Firebase", vercel="Vercel", cloudflare="Cloudflare", azure="Azure",
+  windows="Windows", macos="macOS", linux="Linux", ubuntu="Ubuntu", debian="Debian",
+  android="Android", ios="iOS", iphone="iPhone", ipad="iPad", macbook="MacBook", airpods="AirPods",
+  google="Google", chrome="Chrome", microsoft="Microsoft", edge="Edge", firefox="Firefox",
+  safari="Safari", brave="Brave", bing="Bing", gmail="Gmail", outlook="Outlook", icloud="iCloud",
+  notion="Notion", obsidian="Obsidian", word="Word", excel="Excel", powerpoint="PowerPoint",
+  office="Office", microsoftoffice="Microsoft Office", wps="WPS", onenote="OneNote",
+  onedrive="OneDrive", googledrive="Google Drive", dropbox="Dropbox", teams="Teams",
+  slack="Slack", zoom="Zoom", lark="Lark", dingtalk="DingTalk", wechat="WeChat", weixin="WeChat",
+  telegram="Telegram", whatsapp="WhatsApp", discord="Discord", facebook="Facebook",
+  instagram="Instagram", youtube="YouTube", tiktok="TikTok", twitter="Twitter", bilibili="bilibili",
+  netflix="Netflix", spotify="Spotify", steam="Steam", epicgames="Epic Games", xbox="Xbox",
+  playstation="PlayStation", nintendo="Nintendo", adobe="Adobe", photoshop="Photoshop",
+  illustrator="Illustrator", lightroom="Lightroom", premiere="Premiere Pro", aftereffects="After Effects",
+  figma="Figma", sketch="Sketch", canva="Canva", indesign="InDesign", blender="Blender",
+  autocad="AutoCAD", solidworks="SOLIDWORKS", sketchup="SketchUp", maya="Maya", unity="Unity",
+  unrealengine="Unreal Engine", davinciresolve="DaVinci Resolve", capcut="CapCut",
+  powershell="PowerShell", windowsterminal="Windows Terminal", everything="Everything",
+  winrar="WinRAR", vmware="VMware", virtualbox="VirtualBox", vlc="VLC", obs="OBS Studio",
+  rime="Rime", creeime="Cree IME", zotero="Zotero", matlab="MATLAB", latex="LaTeX",
+}
+local prefix={yong="用",woyong="我用",shiyong="使用",dakai="打开",anzhuang="安装",
+              gengxin="更新",xiazai="下载",yunxing="运行",qidong="启动"}
+local suffix={wenjian="文件",xiangmu="项目",jiaocheng="教程",zhanghao="账号",
+              wangzhan="网站",guanwang="官网",daima="代码",chajian="插件",
+              banben="版本",shezhi="设置",wendang="文档",biaoge="表格"}
+local function lookup(raw)
+  if #raw<3 or #raw>28 then return end
+  local code=raw:lower()
+  if names[code] then return names[code],false end
+  if #code<7 then return end
+  -- Bounded lookups; never expand a cross product of software and phrases.
+  for n=4,math.min(8,#code-3) do
+    local p=prefix[code:sub(1,n)]
+    if p then
+      local name=names[code:sub(n+1)]
+      if name then return p..name,true end
+    end
+    local s=suffix[code:sub(-n)]
+    if s then
+      local name=names[code:sub(1,-n-1)]
+      if name then return name..s,true end
+    end
+  end
+end
 local M={}
 -- Skip creating a pass-through coroutine when the input cannot match.
 function M.tags_match(seg,env)
-  return names[(env.engine.context.input or ""):lower()]~=nil
+  return lookup(env.engine.context.input or "")~=nil
 end
 function M.func(input,env)
  local ctx=env.engine.context
  local raw=ctx.input or ""
- local name=names[raw:lower()]
+ local name,mixed=lookup(raw)
  local comp=ctx.composition
  if not name or env.engine.schema.schema_id~="wanxiang" or
     wx.get_input_method_type(env)~="pinyin" or ctx:get_option("ascii_mode") or
@@ -31,6 +89,12 @@ function M.func(input,env)
    end
  end
  for c in input:iter() do
+   -- A complete software phrase beats an accidental pinyin split. A
+   -- native custom phrase and the user's original spelling stay selectable.
+   if count==0 and c.type~="custom_phrase" and c.text~=name and
+      (mixed or (c._end==#raw and c.text:lower():gsub(" ","")==raw:lower())) then
+     alias()
+   end
    if not emitted and count>=2 then alias() end
    if c.start==0 and c._end==#raw and c.text==name then
      if not emitted then yield(c);emitted=true;count=count+1 end

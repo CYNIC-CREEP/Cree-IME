@@ -9,6 +9,9 @@ import Lexicon from './pages/Lexicon.vue'
 import Phrases from './pages/Phrases.vue'
 import Rules from './pages/Rules.vue'
 import About from './pages/About.vue'
+import QuickWord from './components/QuickWord.vue'
+import {invoke} from '@tauri-apps/api/core'
+import {nameDraft} from './services/nameDraft'
 import {useUI} from './stores/ui'
 import {error,notice,refresh,isNative,busy,busyMessage,applySettings} from './services/native'
 import {refreshTransfer} from './services/model'
@@ -19,8 +22,12 @@ const media=matchMedia('(prefers-color-scheme: dark)')
 function theme(){document.documentElement.dataset.theme=ui.theme==='system'?(media.matches?'dark':'light'):ui.theme}
 watch(()=>ui.theme,theme,{immediate:true})
 function clearEscFocus(e:KeyboardEvent){if(e.key==='Escape'&&document.activeElement instanceof HTMLElement&&document.activeElement.matches('aside button'))document.activeElement.blur()}
-onMounted(()=>{media.addEventListener('change',theme);window.addEventListener('keydown',clearEscFocus);void refresh();void refreshTransfer();void checkComponents()})
+onMounted(()=>{
+  if(isNative)void invoke<string>('take_name_draft').then(text=>{
+    if(text){nameDraft.value=text;ui.page='lexicon'}
+  }).catch(e=>error.value=String(e))
+  media.addEventListener('change',theme);window.addEventListener('keydown',clearEscFocus);void refresh();void refreshTransfer();void checkComponents()})
 let toastTimer:ReturnType<typeof setTimeout>|undefined
 watch([notice,busy],()=>{clearTimeout(toastTimer);if(notice.value&&!busy.value)toastTimer=setTimeout(()=>notice.value='',2200)})
 onUnmounted(()=>{media.removeEventListener('change',theme);window.removeEventListener('keydown',clearEscFocus);clearTimeout(toastTimer)})
-</script><template><div class="shell"><Sidebar/><main><div v-if="ui.page!=='home'&&ui.page!=='about'" class="global-apply"><button class="primary" :disabled="!isNative||busy" @click="applySettings()"><RefreshCw :size="15"/>应用</button></div><div v-if="!isNative" class="preview-label">浏览器预览，不修改系统</div><Transition name="fade" mode="out-in"><KeepAlive include="About"><component :is="pages[ui.page]" :key="ui.page"/></KeepAlive></Transition><div v-if="busy" class="toast" role="status">{{busyMessage}}</div><div v-else-if="error||notice" class="toast" :class="{danger:error}" role="status"><component :is="error?AlertCircle:CheckCircle2" :size="17"/><span>{{error||notice}}</span><button aria-label="关闭提示" @click="error='';notice=''"><X :size="16"/></button></div></main></div></template>
+</script><template><div class="shell"><QuickWord/><Sidebar/><main><div v-if="ui.page!=='home'&&ui.page!=='about'" class="global-apply"><button class="primary" :disabled="!isNative||busy" @click="applySettings()"><RefreshCw :size="15"/>应用</button></div><div v-if="!isNative" class="preview-label">浏览器预览，不修改系统</div><Transition name="fade" mode="out-in"><KeepAlive include="About"><component :is="pages[ui.page]" :key="ui.page"/></KeepAlive></Transition><div v-if="busy" class="toast" role="status">{{busyMessage}}</div><div v-else-if="error||notice" class="toast" :class="{danger:error}" role="status"><component :is="error?AlertCircle:CheckCircle2" :size="17"/><span>{{error||notice}}</span><button aria-label="关闭提示" @click="error='';notice=''"><X :size="16"/></button></div></main></div></template>
