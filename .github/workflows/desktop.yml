@@ -1,0 +1,98 @@
+name: Installed LTS vocabulary & inbox Notepad integration on a disposable Windows runner
+on:
+  push:
+    branches: [ci/v042-personal]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  baseline:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: cree-v042-beta-staging-02a54846e358edcd6f5348a12389661393b35b4d
+          run-id: 52345253233
+          github-token: ${{ github.token }}
+          path: baseline
+      - name: Enable Chinese for the disposable RichEdit user
+        shell: powershell
+        run: |
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Disposable runner only' }
+          $languages=New-WinUserLanguageList zh-CN
+          $languages.Add('en-US')
+          Set-WinUserLanguageList $languages -Force
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Run on Windows Server's inbox Notepad
+        env:
+          CREE_DISPOSABLE_TSF_TEST: '1'
+        shell: pwsh
+        run: |
+          if($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or (Test-Path "$env:APPDATA/CreeIME")){throw 'Disposable user only'}
+          $p=Start-Process 'baseline/Cree-IME-V0.42-Setup.exe' -ArgumentList /S -PassThru -WindowStyle Hidden
+          if(!$p.WaitForExit(420000) -or $p.ExitCode){throw 'Installer'}
+          cl.exe /nologo /utf-8 /EHsc /O2 /std:c++17 /MT tests\notepad_probe.cpp
+          if($LASTEXITCODE){throw 'Host compile'}
+          $root=Join-Path $env:ProgramFiles 'Cree IME'
+          $server=Join-Path $root 'CreeIMEServer.exe'
+          $settings=Join-Path $root 'CreeIMESettings.exe'
+          function Invoke-CreeTest([string]$exe,[string[]]$argsList,[int]$limit){
+            $proc=Start-Process -FilePath $exe -ArgumentList $argsList -PassThru -WindowStyle Hidden
+            if(!$proc.WaitForExit($limit) -or $proc.ExitCode){throw "Failed $argsList"}
+          }
+          $old=Get-Process -Name CreeIMEServer
+          if($old.Count -ne 1 -or $old.Path -ne $server){throw 'Expected the freshly installed server'}
+          Invoke-CreeTest $server @('/quit') 30000
+          if(!$old.WaitForExit(30000)){throw 'Old test process'}
+          Invoke-CreeTest $settings @('--ci-model-test') 700000
+          $data=Join-Path $env:APPDATA 'CreeIME'
+          $receipt=Get-Content -Raw -LiteralPath "$data/cree-grammar-verified.json" | ConvertFrom-Json
+          if(!$receipt.id -or (Get-FileHash -LiteralPath "$data/wanxiang-lts-zh-hans.gram").Hash -ine $receipt.sha256){throw 'Official model receipt'}
+          if(!(Select-String -LiteralPath "$data/build/wanxiang.schema.yaml" -Pattern 'contextual_suggestions:\s+true')){throw 'Model configuration'}
+          Write-Host "Official grammar SHA256 $($receipt.sha256)"
+          $service=Start-Process -FilePath $server -ArgumentList /ensure -PassThru -WindowStyle Hidden
+          Invoke-CreeTest $server @('/ready') 60000
+          $fixtures=@{
+            'zhangwei'='张伟'
+            'wojiaozhangwei'='我叫张伟'
+            'lixiang'='理想'
+            'luyou'='旅游'
+            'nvhai'='女孩'
+            'nuhai'='女孩'
+            'lvshui'='绿水'
+            'shvrvfa'='输入法'
+            'codex'='Codex'
+            'githubxiangmu'='GitHub项目'
+            'dakaivscode'='打开VS Code'
+            'woshixuesheng'='我是学生'
+            'wuyue'='吾悦'
+            'wuyueguangchang'='吾悦广场'
+            'chayanyuese'='茶颜悦色'
+            'shichahaizhan'='什刹海站'
+            'bawangchaji'='霸王茶姬'
+            'hefeinanzhan'='合肥南站'
+            'guangzhoubaiyunguojijichang'='广州白云国际机场'
+            'xibeiyoumiancun'='西贝莜面村'
+            'saliya'='萨莉亚'
+            'banumaoduhuoguo'='巴奴毛肚火锅'
+            'qidianzhan'='起点站'
+            'haidongxi'='还东西'
+          }
+          $missed=@()
+          foreach($k in $fixtures.Keys){
+            $out="$k.txt"
+            Invoke-CreeTest $server @('/query-candidates',$k,$out) 20000
+            $reply=Get-Content -LiteralPath $out
+            if($reply[0] -ne 'creeq1'){throw 'Protocol'}
+            $expected=[Convert]::ToHexString([Text.Encoding]::UTF8.GetBytes($fixtures[$k])).ToLowerInvariant()
+            $pos=[Array]::IndexOf($reply,$expected)
+            Write-Host "LTS sample $k rank=$pos"
+            if($pos -lt 1 -or $pos -gt 6){$missed+=$k}
+          }
+          & .\notepad_probe.exe
+          if($LASTEXITCODE){throw 'Desktop integration failed'}
+          if($missed.Count){throw "Missing first-page entries $missed"}
