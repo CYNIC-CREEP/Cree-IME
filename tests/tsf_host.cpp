@@ -259,6 +259,15 @@ struct SettingsWindow {
 
 // A temporary hosted user only. The real popup runs a nested message loop.
 // Sending END/Enter must open settings, not commit or silently save a name.
+static WNDPROC previousPanelProc=nullptr;
+static LRESULT CALLBACK trackPanel(HWND hwnd,UINT msg,WPARAM w,LPARAM l){
+ if(msg==WM_INITMENUPOPUP){
+   auto menu=reinterpret_cast<HMENU>(w);
+   printf("popup count=%d final command=%u\n",GetMenuItemCount(menu),GetMenuItemID(menu,GetMenuItemCount(menu)-1));
+ }
+ if(msg==WM_MENUSELECT)printf("Active menu item=%u flags=%x\n",static_cast<unsigned>(LOWORD(w)),static_cast<unsigned>(HIWORD(w)));
+ return CallWindowProcW(previousPanelProc,hwnd,msg,w,l);
+}
 static void nameMenuProbe(HWND root,HWND edit,ITfKeystrokeMgr* keys){
   check(std::getenv("GITHUB_ACTIONS") && std::string(std::getenv("GITHUB_ACTIONS"))=="true" &&
         std::getenv("RUNNER_ENVIRONMENT") &&
@@ -302,6 +311,9 @@ static void nameMenuProbe(HWND root,HWND edit,ITfKeystrokeMgr* keys){
   check(panel && GetClientRect(panel,&rc) && GetForegroundWindow()==root,"name candidate shown");
   const int x=MulDiv(38,GetDpiForWindow(panel),96);
   const int y=rc.bottom/2;
+  check(GetWindowThreadProcessId(panel,nullptr)==GetCurrentThreadId(),"test menu thread");
+  previousPanelProc=reinterpret_cast<WNDPROC>(SetWindowLongPtrW(panel,GWLP_WNDPROC,reinterpret_cast<LONG_PTR>(trackPanel)));
+  check(previousPanelProc!=nullptr,"observe test panel");
   const auto timeout=SetTimer(nullptr,0,6000,[](HWND,UINT,UINT_PTR,DWORD){EndMenu();});
   check(timeout!=0,"name menu watchdog");
   std::atomic<bool> sent{false};
@@ -313,7 +325,9 @@ static void nameMenuProbe(HWND root,HWND edit,ITfKeystrokeMgr* keys){
     };
     for(int i=0;i<250;++i){
       if(ours()){
-        for(WORD key:{VK_END,VK_RETURN}){
+        const bool down=std::string(std::getenv("CREE_CHECK"))=="down";
+        std::vector<WORD> steps=down?std::vector<WORD>{VK_DOWN,VK_DOWN,VK_DOWN,VK_DOWN,VK_DOWN,VK_RETURN}:std::vector<WORD>{VK_END,VK_RETURN};
+        for(WORD key:steps){
           if(!ours())return;
           INPUT inputs[2]{};
           inputs[0].type=inputs[1].type=INPUT_KEYBOARD;
@@ -333,8 +347,9 @@ static void nameMenuProbe(HWND root,HWND edit,ITfKeystrokeMgr* keys){
   SendMessageW(panel,WM_RBUTTONUP,0,MAKELPARAM(x,y));
   KillTimer(nullptr,timeout);
   choose.join();
+  if(IsWindow(panel))SetWindowLongPtrW(panel,GWLP_WNDPROC,reinterpret_cast<LONG_PTR>(previousPanelProc));
   check(sent,"name popup selected");
-  for(int i=0;i<400 && !settings.visible();++i)pump(100);
+  for(int i=0;i<158 && !settings.visible();++i)pump(100);
   check(settings.hwnd && settings.process,"installed name editor opened");
   pump(800);
   DWORD pid=0;GetWindowThreadProcessId(settings.hwnd,&pid);
@@ -392,7 +407,7 @@ static void checkLanguageBarMenu(ITfLangBarItemButton* button,ITfThreadMgr* mana
   SettingsWindow settings{std::wstring(path)+L"\\Cree IME\\CreeIMESettings.exe"};
   check(!settings.visible(),"cancel menu leaves settings closed");
   check(button->OnMenuSelect(menu->commands.front())==S_OK,"TSF settings command");
-  for(int i=0;i<400 && !settings.visible();++i)pump(100);
+  for(int i=0;i<158 && !settings.visible();++i)pump(100);
   check(settings.hwnd && settings.process,"installed settings window visible");
   DWORD pid=0;GetWindowThreadProcessId(settings.hwnd,&pid);
   check(pid && pid==GetProcessId(settings.process) && PostMessageW(settings.hwnd,WM_CLOSE,0,0),

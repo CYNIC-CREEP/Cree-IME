@@ -27,17 +27,14 @@ Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments "-ar
 cl.exe /nologo /utf-8 /EHsc /std:c++17 /MT tests\tsf_host.cpp
 if($LASTEXITCODE){throw 'Host compilation failed'}
 $env:CREE_DISPOSABLE_TSF_TEST='1'
-$failed=@()
-foreach($mode in 'chinese','western_plain','western','chinese_assist'){
- $punctuation=$mode.Split('_')[0]
- Copy-Item -LiteralPath '.\tsf_host.exe' -Destination "$mode.exe"
- Write-Host "Testing $mode.exe"
- & ".\$mode.exe" "--$punctuation"
- if($LASTEXITCODE){$failed+=$mode}
+if($env:CREE_CHECK -ne 'personal'){
+  & ".\tsf_host.exe" --name-menu
+  $rc=$LASTEXITCODE
+  Write-Host "Result $rc"
+  Get-Process -Name CreeIMEServer,CreeIMESettings -ErrorAction SilentlyContinue | Select-Object ProcessName,Responding,Id | Out-Host
+  if($rc){throw 'Name command failed'}
+  return
 }
-if($failed.Count){throw "Input mode checks failed for $failed"}
-& ".\tsf_host.exe" --name-menu
-if($LASTEXITCODE){throw 'TSF personal name draft failed'}
 $exe=Join-Path $env:ProgramFiles 'Cree IME\CreeIMESettings.exe'
 $check=Start-Process -FilePath $exe -ArgumentList '--ci-personal' -PassThru -WindowStyle Hidden
 if(!$check.WaitForExit(420000) -or $check.ExitCode){

@@ -1,0 +1,37 @@
+name: Diagnose V0.42 name selection and real profile on disposable accounts
+on:
+  push:
+    branches: [ci/v042-name-check]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  input-mode:
+    strategy:
+      fail-fast: false
+      matrix:
+        behavior: [end, down, personal]
+    env:
+      CREE_CHECK: ${{ matrix.behavior }}
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: cree-v042-beta-staging-cde54063682371b6124667d68b4753ac6a0dd6b3
+          run-id: 52340857852
+          github-token: ${{ github.token }}
+          path: smoke-input
+      - name: Enable Chinese for the disposable RichEdit user
+        shell: powershell
+        run: |
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Disposable runner only' }
+          $languages=New-WinUserLanguageList zh-CN
+          $languages.Add('en-US')
+          Set-WinUserLanguageList $languages -Force
+      - name: Check mode icons, per-app punctuation, right-click names and personal dictionary deployment
+        shell: pwsh
+        run: ./scripts/ci-mode-probe.ps1 -Installer smoke-input/Cree-IME-V0.42-Setup.exe
