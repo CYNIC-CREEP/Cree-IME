@@ -1,0 +1,68 @@
+name: Confirm V0.42 live shutdown and V0.43 installer screens
+on:
+  push:
+    branches: [ci/v043-start-check]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  idle-upgrade:
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [startup, idle]
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: Cree IME V0.42
+          run-id: 52345253233
+          github-token: ${{ github.token }}
+          path: previous
+      - uses: actions/download-artifact@v7
+        with:
+          name: cree-v043-beta-staging-21b730c1490b5746b97c7250de0e2a65518c6e7b
+          run-id: 52355313290
+          github-token: ${{ github.token }}
+          path: update
+      - name: Verify automatic exit on startup and when only a message pump remains
+        shell: powershell
+        run: ./scripts/ci-idle-upgrade.ps1 -Scenario ${{ matrix.scenario }}
+  installer-ui:
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [fresh, upgrade]
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: cree-v043-beta-staging-21b730c1490b5746b97c7250de0e2a65518c6e7b
+          run-id: 52355313290
+          github-token: ${{ github.token }}
+          path: smoke-input
+      - uses: actions/download-artifact@v7
+        if: matrix.scenario == 'upgrade'
+        with:
+          name: Cree IME V0.42
+          run-id: 52345253233
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: upgrade-old
+      - name: Capture actual interactive installer windows
+        shell: powershell
+        run: ./scripts/ci-installer-ui.ps1 -Scenario '${{ matrix.scenario }}'
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: cree-v043-installer-ui-evidence-${{ matrix.scenario }}
+          path: installer-ui-evidence/
+          if-no-files-found: error
+          retention-days: 7

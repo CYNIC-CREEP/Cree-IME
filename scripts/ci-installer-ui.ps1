@@ -4,6 +4,7 @@ param([Parameter(Mandatory=$true)][ValidateSet('fresh','upgrade','header-probe')
 $ErrorActionPreference='Stop'
 if($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows'){throw 'Disposable hosted Windows runner required'}
 $root=Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot 'ci-service.ps1')
 $out=Join-Path $root 'installer-ui-evidence'
 New-Item -ItemType Directory -Force $out|Out-Null
 Start-Transcript -Path (Join-Path $out 'capture.log')
@@ -329,7 +330,7 @@ function Assert-ReadyService {
   $servicePath=Join-Path $dir 'CreeIMEServer.exe'
   $server=@(Get-Process -Name CreeIMEServer -ErrorAction SilentlyContinue)
   if($server.Count -ne 1 -or $server[0].Path -ne $servicePath){throw 'Expected one installed input service'}
-  $probe=Start-Process -FilePath $servicePath -ArgumentList '/ready' -WindowStyle Hidden -PassThru
+  $probe=Start-CreeFixtureCommand -File $servicePath -Mode '/ready'
   try{
     if(!$probe.WaitForExit(60000) -or $probe.ExitCode -ne 0 -or $server[0].HasExited){throw 'Installed server did not answer /ready'}
   }finally{$probe.Dispose()}

@@ -4,6 +4,7 @@ param([ValidateSet('startup','idle')][string]$Scenario='idle')
 $ErrorActionPreference='Stop'
 if($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows'){throw 'Disposable Windows runner required'}
 $root=Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot 'ci-service.ps1')
 $dir=Join-Path $env:ProgramFiles 'Cree IME'
 $data=Join-Path $env:APPDATA 'CreeIME'
 $key='HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\CreeIME'
@@ -19,7 +20,7 @@ function Install-CreeFixture([string]$path,[string]$version) {
     if($entry.DisplayVersion -ne $version -or $entry.InstallLocation -ne $dir){throw 'Unexpected installed release'}
 }
 function Assert-CreeFixtureReady {
-    $ready=Start-Process -FilePath $server -ArgumentList '/ready' -WindowStyle Hidden -PassThru
+    $ready=Start-CreeFixtureCommand -File $server -Mode '/ready'
     if(!$ready.WaitForExit(60000) -or $ready.ExitCode -ne 0){throw 'Installed service did not accept a real Rime session'}
     $running=@(Get-Process -Name CreeIMEServer -ErrorAction SilentlyContinue)
     if($running.Count -ne 1 -or $running[0].Path -ne $server){throw 'Expected exactly one installed service'}
@@ -36,11 +37,11 @@ $oldServer=Assert-CreeFixtureReady
 if($Scenario -eq 'startup'){
     # Reset only the initial fixture process, then give both real new
     # processes to the installer without waiting for a window or IPC.
-    $quit=Start-Process -FilePath $server -ArgumentList '/quit' -WindowStyle Hidden -PassThru
+    $quit=Start-CreeFixtureCommand -File $server -Mode '/quit'
     if(!$quit.WaitForExit(10000) -or $quit.ExitCode -ne 0 -or !$oldServer.WaitForExit(30000)){
         throw 'Could not prepare a genuine service startup'
     }
-    $oldServer=Start-Process -FilePath $server -ArgumentList '/ensure' -WindowStyle Hidden -PassThru
+    $oldServer=Start-CreeFixtureCommand -File $server -Mode '/ensure'
     # This fixture needs a real visible GUI on the disposable desktop.
     $oldSettings=Start-Process -FilePath $exe -WindowStyle Normal -PassThru
     if($oldServer.HasExited -or $oldSettings.HasExited){throw 'Old processes not running at update launch'}
