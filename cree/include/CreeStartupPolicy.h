@@ -1,5 +1,15 @@
 #pragma once
 #include <string>
+
+// Windows PowerShell 5.1 can append whitespace even to a single argument.
+// Preserve interior text (including quoted paths) and exact option matching.
+inline std::wstring CreeServiceCommand(const wchar_t* raw) {
+  std::wstring text(raw ? raw : L"");
+  constexpr auto spaces = L" \t\r\n";
+  const auto first = text.find_first_not_of(spaces);
+  if (first == std::wstring::npos) return {};
+  return text.substr(first, text.find_last_not_of(spaces) - first + 1);
+}
 inline bool CreeReadyStatus(const std::wstring& response) {
   auto line=[&](const std::wstring& key) {
     size_t pos=0;
