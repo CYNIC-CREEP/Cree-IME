@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {useUpgradeDraft} from '../services/upgradeGuard'
 import {ref,computed,watch,nextTick} from 'vue'
 import {Plus,Pencil,X,Search,FolderOpen,AppWindow,Trash2,RefreshCw} from 'lucide-vue-next'
 import {invoke} from '@tauri-apps/api/core'
@@ -8,6 +9,7 @@ const editing=ref(false),name=ref(''),original=ref(''),query=ref(''),mode=ref('r
 const defaults=():Draft=>({english:false,punctuation:'default',preedit:'default',completion:'default',theme:'default'})
 const draft=ref<Draft>(defaults()),compatLoading=ref(false),compatReady=ref(false)
 let saved=defaults(),compatRequest=0
+useUpgradeDraft(()=>editing.value)
 async function revealRule(n:string){
  await nextTick()
  document.getElementById('rule-editor-'+n)?.scrollIntoView({block:'nearest',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})

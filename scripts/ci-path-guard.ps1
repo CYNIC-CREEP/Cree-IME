@@ -22,6 +22,7 @@ try{
   $head=@'
 Unicode true
 !include "LogicLib.nsh"
+!include "CreeWizard.nsh"
 !include "FileFunc.nsh"
 !include "x64.nsh"
 !include "winVer.nsh"
@@ -40,7 +41,6 @@ Var InstallStage
 Var ChildResult
 Var StageDir
 Var PreviousDir
-Var WelcomeMessage
 Var FinishMessage
 Var PathMode
 '@

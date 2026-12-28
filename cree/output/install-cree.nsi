@@ -1,5 +1,5 @@
 ﻿Unicode true
-!include "MUI2.nsh"
+!include "CreeWizard.nsh"
 !include "WinMessages.nsh"
 !include "LogicLib.nsh"
 !include "FileFunc.nsh"
@@ -8,17 +8,20 @@
 !include "StrFunc.nsh"
 ${UnStrStr}
 ${StrStr}
-Name "Cree IME V0.42 Beta"
-OutFile "archives\Cree-IME-V0.42-Setup.exe"
+Name "Cree IME V0.43 Beta"
+OutFile "archives\Cree-IME-V0.43-Setup.exe"
 InstallDir "$PROGRAMFILES64\Cree IME"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
-VIProductVersion "0.0.42.0"
+VIProductVersion "0.0.43.0"
 VIAddVersionKey "ProductName" "Cree IME"
-VIAddVersionKey "FileVersion" "0.0.42.0"
-VIAddVersionKey "FileDescription" "Cree IME V0.42 Beta installer"
-!define MUI_ICON "cree-installer.ico"
-!define MUI_UNICON "cree-installer.ico"
+VIAddVersionKey "LegalCopyright" "Cree IME contributors, GPL-3.0"
+VIAddVersionKey "FileVersion" "0.0.43.0"
+VIAddVersionKey "FileDescription" "Cree IME V0.43 Beta installer"
+Icon "cree-installer.ico"
+UninstallIcon "cree-installer.ico"
+LoadLanguageFile "${NSISDIR}\Contrib\Language files\SimpChinese.nlf"
+ReserveFile /plugin CreeWizard.dll
 !define PRODUCTKEY "Software\CreeIME\InputMethod"
 !define UNINSTALLKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\CreeIME"
 !define RUNKEY "Software\Microsoft\Windows\CurrentVersion\Run"
@@ -31,350 +34,12 @@ Var ChildResult
 Var StageDir
 Var PreviousDir
 Var LogDir
-Var WelcomeMessage
 Var FinishMessage
-Var ProgressHandle
-Var LayoutPage
-Var LayoutTitle
-Var LayoutText
-Var LayoutFont
-Var LayoutLogo
-Var LayoutLogoBitmap
-Var LayoutCompactDelta
 Var InstallParent
 Var PathMode
 ManifestDPIAware true
-!define MUI_ABORTWARNING
-BrandingText "Cree IME"
-!define MUI_BGCOLOR "FFFFFF"
-!define MUI_HEADERIMAGE
-!define MUI_HEADERIMAGE_RIGHT
-!define MUI_HEADERIMAGE_BITMAP "cree-header.bmp"
-!define MUI_HEADERIMAGE_BITMAP_STRETCH AspectFitHeight
-!define MUI_TEXTCOLOR "243447"
-!define MUI_WELCOMEFINISHPAGE_BITMAP "cree-finish.bmp"
-SetFont "Microsoft YaHei UI" 9
-!define MUI_WELCOMEPAGE_TITLE_3LINES
-!define MUI_WELCOMEPAGE_TITLE "Cree IME"
-!define MUI_WELCOMEPAGE_TEXT "$WelcomeMessage"
-!define MUI_FINISHPAGE_TITLE_3LINES
-!define MUI_FINISHPAGE_TITLE "Cree IME 已就绪"
-!define MUI_FINISHPAGE_TEXT "$FinishMessage"
-!define MUI_INSTFILESPAGE_PROGRESSBAR smooth
-ShowInstDetails hide
-!define MUI_PAGE_CUSTOMFUNCTION_SHOW LayoutWelcome
-!define MUI_PAGE_CUSTOMFUNCTION_DESTROYED RestoreBrandPage
-!insertmacro MUI_PAGE_WELCOME
-!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipLicenseOnUpgrade
-!insertmacro MUI_PAGE_LICENSE "..\LICENSE.txt"
-!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipDirectoryOnUpgrade
-!define MUI_PAGE_CUSTOMFUNCTION_SHOW ShowDirectory
-!define MUI_PAGE_CUSTOMFUNCTION_LEAVE ValidateChosenDirectory
-!insertmacro MUI_PAGE_DIRECTORY
-!define MUI_PAGE_CUSTOMFUNCTION_SHOW ShowProgress
-!insertmacro MUI_PAGE_INSTFILES
-!define MUI_PAGE_CUSTOMFUNCTION_SHOW LayoutFinish
-!define MUI_PAGE_CUSTOMFUNCTION_DESTROYED RestoreBrandPage
-!insertmacro MUI_PAGE_FINISH
-!insertmacro MUI_UNPAGE_CONFIRM
-!insertmacro MUI_UNPAGE_INSTFILES
-!insertmacro MUI_LANGUAGE "SimpChinese"
-
-Function LayoutWelcome
-  StrCpy $LayoutPage $mui.WelcomePage
-  StrCpy $LayoutTitle $mui.WelcomePage.Title
-  StrCpy $LayoutText $mui.WelcomePage.Text
-  Call LayoutBrandPage
-  Call DrawBrandLogo
-  Call CompactBrandPage
-FunctionEnd
-
-Function LayoutFinish
-  StrCpy $LayoutPage $mui.FinishPage
-  StrCpy $LayoutTitle $mui.FinishPage.Title
-  StrCpy $LayoutText $mui.FinishPage.Text
-  Call LayoutBrandPage
-  Call DrawBrandLogo
-  Call CompactBrandPage
-FunctionEnd
-
-; Native MUI2 controls retain their own common white background.
-; Relative coordinates use the actual dialog client size at its current DPI.
-Function LayoutBrandPage
-  Push $0
-  Push $1
-  Push $2
-  Push $3
-  Push $4
-  Push $5
-  Push $6
-  Push $7
-  Push $8
-  Push $9
-  StrCpy $0 $LayoutPage
-  StrCpy $1 $LayoutTitle
-  StrCpy $2 $LayoutText
-  StrCmp $0 0 layout_done
-  StrCmp $1 0 layout_done
-  StrCmp $2 0 layout_done
-  System::Call '*(i 0,i 0,i 0,i 0)p.r3'
-  StrCmp $3 0 layout_done
-  System::Call 'user32::GetClientRect(p r0,p r3)i.r4'
-  StrCmp $4 0 layout_free
-  System::Call '*$3(i .r4,i .r5,i .r6,i .r7)'
-  ${If} $6 > 0
-  ${AndIf} $7 > 0
-    StrCmp $LayoutFont "" 0 layout_font_ready
-    CreateFont $LayoutFont "Microsoft YaHei UI" 16 700
-layout_font_ready:
-    SendMessage $1 ${WM_SETFONT} $LayoutFont 1
-    IntOp $4 $6 * 37
-    IntOp $4 $4 / 100
-    IntOp $5 $7 * 17
-    IntOp $5 $5 / 100
-    IntOp $8 $6 * 55
-    IntOp $8 $8 / 100
-    IntOp $9 $7 * 11
-    IntOp $9 $9 / 100
-    System::Call 'user32::MoveWindow(p r1,i r4,i r5,i r8,i r9,i 1)i'
-    IntOp $5 $7 * 30
-    IntOp $5 $5 / 100
-    IntOp $8 $6 * 55
-    IntOp $8 $8 / 100
-    IntOp $9 $7 * 49
-    IntOp $9 $9 / 100
-    System::Call 'user32::MoveWindow(p r2,i r4,i r5,i r8,i r9,i 1)i'
-  ${EndIf}
-layout_free:
-  System::Free $3
-layout_done:
-  Pop $9
-  Pop $8
-  Pop $7
-  Pop $6
-  Pop $5
-  Pop $4
-  Pop $3
-  Pop $2
-  Pop $1
-  Pop $0
-FunctionEnd
-
-
-; Only the welcome/finish pages shrink. License, directory and progress retain
-; their original dimensions. Restore on page destruction, including Back.
-!macro CreeShiftFooter ID
-  GetDlgItem $0 $HWNDPARENT ${ID}
-  StrCmp $0 0 +6
-  System::Call 'user32::GetWindowRect(p r0,p r1)i.r2'
-  System::Call 'user32::MapWindowPoints(p 0,p $HWNDPARENT,p r1,i 2)i'
-  System::Call '*$1(i .r3,i .r4,i .r5,i .r6)'
-  IntOp $4 $4 + $7
-  System::Call 'user32::SetWindowPos(p r0,p 0,i r3,i r4,i 0,i 0,i 0x15)i'
-!macroend
-
-Function ShiftBrandFooter
-  !insertmacro CreeShiftFooter 1
-  !insertmacro CreeShiftFooter 2
-  !insertmacro CreeShiftFooter 3
-  !insertmacro CreeShiftFooter 1035
-  !insertmacro CreeShiftFooter 1045
-  !insertmacro CreeShiftFooter 1028
-  !insertmacro CreeShiftFooter 1256
-FunctionEnd
-
-Function CompactBrandPage
-  StrCmp $LayoutCompactDelta "" 0 compact_done
-  Push $0
-  Push $1
-  Push $2
-  Push $3
-  Push $4
-  Push $5
-  Push $6
-  Push $7
-  System::Call '*(i 0,i 0,i 0,i 0)p.r1'
-  StrCmp $1 0 compact_pop
-  System::Call 'user32::GetClientRect(p $LayoutPage,p r1)i.r2'
-  StrCmp $2 0 compact_free
-  System::Call '*$1(i .r3,i .r4,i .r5,i .r6)'
-  IntOp $7 $6 / 5
-  IntOp $6 $6 - $7
-  System::Call 'user32::SetWindowPos(p $LayoutPage,p 0,i 0,i 0,i r5,i r6,i 0x16)i.r2'
-  StrCmp $2 0 compact_free
-  StrCpy $LayoutCompactDelta $7
-  IntOp $7 0 - $7
-  Call ShiftBrandFooter
-  System::Call 'user32::GetWindowRect(p $HWNDPARENT,p r1)i.r2'
-  StrCmp $2 0 compact_free
-  System::Call '*$1(i .r3,i .r4,i .r5,i .r6)'
-  IntOp $5 $5 - $3
-  IntOp $6 $6 - $4
-  IntOp $6 $6 + $7
-  System::Call 'user32::SetWindowPos(p $HWNDPARENT,p 0,i 0,i 0,i r5,i r6,i 0x16)i'
-compact_free:
-  System::Free $1
-compact_pop:
-  Pop $7
-  Pop $6
-  Pop $5
-  Pop $4
-  Pop $3
-  Pop $2
-  Pop $1
-  Pop $0
-compact_done:
-FunctionEnd
-
-Function RestoreBrandPage
-  Call FreeBrandLogo
-  StrCmp $LayoutCompactDelta "" restore_done
-  Push $0
-  Push $1
-  Push $2
-  Push $3
-  Push $4
-  Push $5
-  Push $6
-  Push $7
-  System::Call '*(i 0,i 0,i 0,i 0)p.r1'
-  StrCmp $1 0 restore_pop
-  StrCpy $7 $LayoutCompactDelta
-  System::Call 'user32::GetWindowRect(p $HWNDPARENT,p r1)i.r2'
-  StrCmp $2 0 restore_free
-  System::Call '*$1(i .r3,i .r4,i .r5,i .r6)'
-  IntOp $5 $5 - $3
-  IntOp $6 $6 - $4
-  IntOp $6 $6 + $7
-  System::Call 'user32::SetWindowPos(p $HWNDPARENT,p 0,i 0,i 0,i r5,i r6,i 0x16)i'
-  Call ShiftBrandFooter
-restore_free:
-  System::Free $1
-restore_pop:
-  StrCpy $LayoutCompactDelta ""
-  Pop $7
-  Pop $6
-  Pop $5
-  Pop $4
-  Pop $3
-  Pop $2
-  Pop $1
-  Pop $0
-restore_done:
-FunctionEnd
-
-Function FreeBrandLogo
-  StrCmp $LayoutLogo "" +3
-  System::Call 'user32::DestroyWindow(p $LayoutLogo)i'
-  StrCpy $LayoutLogo ""
-  StrCmp $LayoutLogoBitmap "" +3
-  System::Call 'gdi32::DeleteObject(p $LayoutLogoBitmap)i'
-  StrCpy $LayoutLogoBitmap ""
-FunctionEnd
-
-; Separate square icon from the wizard bitmap and dialog height.
-Function DrawBrandLogo
-  Call FreeBrandLogo
-  Push $0
-  Push $1
-  Push $2
-  Push $3
-  Push $4
-  Push $5
-  Push $6
-  Push $7
-  Push $8
-  Push $9
-  InitPluginsDir
-  File "/oname=$PLUGINSDIR\cree-wizard-logo.bmp" "cree-wizard-logo.bmp"
-  System::Call '*(i 0,i 0,i 0,i 0)p.r1'
-  StrCmp $1 0 logo_pop
-  System::Call 'user32::GetClientRect(p $LayoutPage,p r1)i.r2'
-  StrCmp $2 0 logo_free
-  System::Call '*$1(i .r3,i .r4,i .r5,i .r6)'
-  IntOp $8 $5 * 14
-  IntOp $8 $8 / 100
-  IntOp $4 $5 * 17
-  IntOp $4 $4 / 100
-  IntOp $7 $8 / 2
-  IntOp $4 $4 - $7
-  IntOp $5 $6 * 17
-  IntOp $5 $5 / 100
-  System::Call 'user32::LoadImageW(p 0,w "$PLUGINSDIR\cree-wizard-logo.bmp",i 0,i r8,i r8,i 0x2010)p.r9'
-  StrCmp $9 0 logo_free
-  StrCpy $LayoutLogoBitmap $9
-  System::Call 'user32::CreateWindowExW(i 0,w "STATIC",w "",i 0x5000000E,i r4,i r5,i r8,i r8,p $LayoutPage,p 4901,p 0,p 0)p.r0'
-  StrCmp $0 0 logo_failed
-  StrCpy $LayoutLogo $0
-  SendMessage $LayoutLogo 0x0172 0 $LayoutLogoBitmap
-  Goto logo_free
-logo_failed:
-  Call FreeBrandLogo
-logo_free:
-  System::Free $1
-logo_pop:
-  Pop $9
-  Pop $8
-  Pop $7
-  Pop $6
-  Pop $5
-  Pop $4
-  Pop $3
-  Pop $2
-  Pop $1
-  Pop $0
-FunctionEnd
-
-Function ShowProgress
-  Push $0
-  FindWindow $0 "#32770" "" $HWNDPARENT
-  GetDlgItem $ProgressHandle $0 1004
-  Pop $0
-  StrCmp $UpgradeFrom "" installing
-  !insertmacro MUI_HEADER_TEXT "正在更新 Cree IME" "保留用户设置、词库与学习记录"
-  Return
-installing:
-  !insertmacro MUI_HEADER_TEXT "正在安装 Cree IME" "安装原生输入组件并部署输入方案"
-FunctionEnd
-
-Function BeginIndeterminate
-  IfSilent marquee_done
-  StrCmp $ProgressHandle "0" marquee_done
-  StrCmp $ProgressHandle "" marquee_done
-  Push $0
-  Push $1
-  StrCpy $0 $ProgressHandle
-  System::Call 'user32::GetWindowLongW(p r0, i -16)i.r1'
-  IntOp $1 $1 | 0x08
-  System::Call 'user32::SetWindowLongW(p r0, i -16, i r1)i'
-  SendMessage $0 0x040A 1 35
-  Pop $1
-  Pop $0
-marquee_done:
-FunctionEnd
-
-Function EndIndeterminate
-  IfSilent marquee_stop_done
-  StrCmp $ProgressHandle "0" marquee_stop_done
-  StrCmp $ProgressHandle "" marquee_stop_done
-  Push $0
-  Push $1
-  StrCpy $0 $ProgressHandle
-  SendMessage $0 0x040A 0 0
-  System::Call 'user32::GetWindowLongW(p r0, i -16)i.r1'
-  IntOp $1 $1 & 0xFFFFFFF7
-  System::Call 'user32::SetWindowLongW(p r0, i -16, i r1)i'
-  Pop $1
-  Pop $0
-marquee_stop_done:
-FunctionEnd
-
-; Header reflects actual stage transitions, never manufactured percentages.
-!macro CreeStage TITLE TEXT
-  ${IfNot} ${Silent}
-    !insertmacro MUI_HEADER_TEXT "${TITLE}" "${TEXT}"
-  ${EndIf}
-!macroend
+ShowInstDetails nevershow
+ShowUninstDetails nevershow
 
 Function RecordInstallStage
   ; Only write after extraction creates the fixed application directory.
@@ -406,29 +71,73 @@ Function ReleaseUpgradeGuard
 guard_done:
 FunctionEnd
 
-Function SkipLicenseOnUpgrade
-  StrCmp $UpgradeFrom "" show_license
-  Abort
-show_license:
+Function ReleaseFrontGate
+  StrCmp $GateHandle "" released
+  StrCmp $GateHandle "0" released
+  System::Call 'kernel32::CloseHandle(p $GateHandle)'
+  StrCpy $GateHandle "0"
+released:
 FunctionEnd
 
-Function SkipDirectoryOnUpgrade
-  StrCmp $UpgradeFrom "" directory_show
-  Abort
-directory_show:
+Function PrepareCreeUpgrade
+  nsExec::Exec /TIMEOUT=70000 '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\cree-prepare-upgrade.ps1" -Target "$INSTDIR"'
+  Pop $R0
 FunctionEnd
 
-Function ShowDirectory
-  !insertmacro MUI_HEADER_TEXT "选择安装目录" "请选择受保护的本地程序文件夹中的新目录"
-FunctionEnd
-
-Function ValidateChosenDirectory
-  StrCpy $PathMode "Fresh"
+; A failed swap can leave the old install intact. Re-enable its own server
+; after releasing the guard. Never start a replacement or unverified path.
+Function RestorePrevious
+  Call ReleaseUpgradeGuard
+  Call ReleaseFrontGate
+  StrCmp $OldStopped "1" 0 no_restore
+  StrCmp $UpgradeFrom "V0.42" 0 no_restore
+  SetRegView 64
+  ReadRegStr $R1 HKLM "${UNINSTALLKEY}" "InstallLocation"
+  StrCmp $R1 "$INSTDIR" 0 no_restore
+  IfFileExists "$INSTDIR\CreeIMEServer.exe" 0 no_restore
+  StrCpy $PathMode "Installed"
   Call ValidateProgramPath
-  StrCmp $ChildResult "0" chosen_ok
-  MessageBox MB_OK|MB_ICONSTOP "请选择本地固定 NTFS 磁盘上受保护程序文件夹内的新目录。不能使用系统目录、用户目录、现有文件夹或链接目录。"
-  Abort
-chosen_ok:
+  StrCmp $ChildResult "0" 0 no_restore
+  Exec '"$INSTDIR\CreeIMEServer.exe" /ensure'
+no_restore:
+FunctionEnd
+
+; This runs only on a blocked second shutdown, after a complete staged
+; payload and before any rename. Check all ancestors and only remove our
+; manifest-owned data and the fixed files we just extracted.
+Function DropPreparedStage
+  StrCmp $InPlace "1" 0 keep_stage
+  StrCmp $StageDir "" keep_stage
+  StrCmp $StageDir $INSTDIR keep_stage
+  StrCpy $0 $StageDir 13 -13
+  StrCmp $0 ".cree-staging" 0 keep_stage
+  Push $INSTDIR
+  StrCpy $INSTDIR $StageDir
+  StrCpy $PathMode "Clean"
+  Call ValidateProgramPath
+  Pop $INSTDIR
+  StrCmp $ChildResult "0" 0 keep_stage
+  Delete "$StageDir\cree-upgrade-baseline\custom_phrase.dict.yaml"
+  RMDir "$StageDir\cree-upgrade-baseline"
+  Delete "$StageDir\LICENSE.txt"
+  Delete "$StageDir\LICENSE-librime.txt"
+  Delete "$StageDir\README.txt"
+  Delete "$StageDir\cree.dll"
+  Delete "$StageDir\creex64.dll"
+  Delete "$StageDir\cree.ime"
+  Delete "$StageDir\creex64.ime"
+  Delete "$StageDir\CreeIMESetup.exe"
+  Delete "$StageDir\CreeIMEServer.exe"
+  Delete "$StageDir\CreeIMEDeployer.exe"
+  Delete "$StageDir\CreeIMESettings.exe"
+  Delete "$StageDir\CreeBrand-v005.ico"
+  Delete "$StageDir\rime.dll"
+  Delete "$StageDir\WinSparkle.dll"
+  Delete "$StageDir\start_service.bat"
+  Delete "$StageDir\stop_service.bat"
+  Delete "$StageDir\uninstall.exe"
+  RMDir "$StageDir"
+keep_stage:
 FunctionEnd
 
 Function ValidateProgramPath
@@ -530,6 +239,7 @@ path_result:
 FunctionEnd
 
 Function .onInit
+  !insertmacro FrontEnd
   ; Beta: ordinary double-click installation, with the same isolation checks.
   ${IfNot} ${IsNativeAMD64}
     Goto incompatible
@@ -550,6 +260,7 @@ Function .onInit
   ReadRegStr $R0 HKLM "${UNINSTALLKEY}" "DisplayVersion"
   StrCmp $R0 "V0.33" upgrade_check
   StrCmp $R0 "V0.34" upgrade_check
+  StrCmp $R0 "V0.42" upgrade_check
   StrCmp $R0 "V0.41" upgrade_check
   StrCmp $R0 "V0.40" upgrade_check
   StrCmp $R0 "V0.39" upgrade_check
@@ -602,13 +313,12 @@ Function .onInit
   ReadRegStr $R0 HKLM "${UNINSTALLKEY}" "UninstallString"
   StrCmp $R0 "" 0 existing
   IfFileExists "$INSTDIR" existing
-  ; Fresh installs still require the standard license page (except /S).
+  ; The native front end requires consent on a fresh interactive install.
   Goto allowed
 incompatible:
   SetErrorLevel 2
-  IfSilent +2
-  MessageBox MB_OK|MB_ICONSTOP "此版本仅支持 Windows 10/11 x64。"
-  Abort
+  !insertmacro CreeFailure "此版本仅支持 Windows 10/11 x64。"
+  Quit
 upgrade_check:
   StrCpy $UpgradeFrom $R0
   ReadRegStr $R1 HKLM "${UNINSTALLKEY}" "InstallLocation"
@@ -647,13 +357,13 @@ upgrade_confirm:
   Call ValidateProgramPath
   StrCmp $ChildResult "0" allowed
   StrCmp $ChildResult "path-validator-execution-failed" 0 existing
+  !insertmacro CreeFailure "旧版路径校验未能启动。请检查 PowerShell 后重试。"
   SetErrorLevel 21
   Quit
 existing:
   SetErrorLevel 2
-  IfSilent +2
-  MessageBox MB_OK|MB_ICONSTOP "检测到不支持升级的版本或安装残留。请正常卸载旧版，必要时重启。"
-  Abort
+  !insertmacro CreeFailure "检测到不支持升级的版本或安装残留。请正常卸载旧版，必要时重启。"
+  Quit
 allowed:
   ; Never merge two distinct files silently. Fail before stopping the old service.
   IfFileExists "$APPDATA\CreeIME\weasel.custom.yaml" 0 +2
@@ -663,17 +373,37 @@ allowed:
   Goto profile_ready
 profile_conflict:
   SetErrorLevel 22
-  IfSilent +2
-  MessageBox MB_OK|MB_ICONSTOP "Cree IME 用户目录中同时存在新旧配置或模板索引。两份文件均已保留，请先核对并合并后再运行安装程序。"
-  Abort
+  !insertmacro CreeFailure "Cree IME 用户目录中同时存在新旧配置或模板索引。两份文件均已保留，请先核对并合并后再运行安装程序。"
+  Quit
 profile_ready:
+  StrCpy $FinishMessage "输入服务已就绪。"
+  StrCmp $Interactive "1" 0 start_ready
   StrCmp $UpgradeFrom "" fresh_copy
-  StrCpy $WelcomeMessage "从 $UpgradeFrom 更新至 V0.42 Beta。$\r$\n$\r$\n将备份并保留词库、学习记录及个性化设置。更新时会自动关闭设置窗口，请先保存编辑内容。"
-  StrCpy $FinishMessage "更新完成，输入服务已通过就绪检查。$\r$\n$\r$\nWin + Space 切换输入法。若旧应用仍加载旧组件，请重新打开该应用。"
-  Return
+  CreeWizard::Open /NOUNLOAD "update" "$UpgradeFrom" "$INSTDIR"
+  Pop $R1
+  StrCmp $R1 "" start_cancel
+  ; The registered location is authoritative on upgrade.
+  Goto start_ready
 fresh_copy:
-  StrCpy $WelcomeMessage "安装 Cree IME V0.42 Beta。$\r$\n$\r$\n安装原生输入组件并部署输入方案。其他输入法的独立配置不受影响。"
-  StrCpy $FinishMessage "安装完成，输入服务已通过就绪检查。$\r$\n$\r$\nWin + Space 切换至 Cree IME，开始输入。"
+  CreeWizard::Open /NOUNLOAD "fresh" "" "$INSTDIR"
+verify_chosen:
+  Pop $R1
+  StrCmp $R1 "" start_cancel
+  StrCpy $INSTDIR "$R1"
+  StrCpy $PathMode "Fresh"
+  Call ValidateProgramPath
+  StrCmp $ChildResult "0" start_ready
+  StrCmp $ChildResult "path-validator-execution-failed" launch_failed
+  CreeWizard::ChooseAgain /NOUNLOAD "请选择受保护的程序文件夹下的新目录。"
+  Goto verify_chosen
+launch_failed:
+  !insertmacro CreeFailure "安装路径检查无法启动。请确认 Windows PowerShell 可用。"
+  SetErrorLevel 21
+  Quit
+start_cancel:
+  SetErrorLevel 1
+  Quit
+start_ready:
 FunctionEnd
 
 Section "Cree IME"
@@ -681,9 +411,11 @@ Section "Cree IME"
   ; Re-check the registered path immediately before any update operation.
   SetRegView 64
   ReadRegStr $R0 HKLM "${UNINSTALLKEY}" "InstallLocation"
-  StrCmp $R0 $INSTDIR +3
+  StrCmp $R0 $INSTDIR location_owned
+  !insertmacro CreeFailure "安装位置已变化，请重新运行安装程序。"
   SetErrorLevel 20
   Quit
+location_owned:
   StrCpy $PathMode "Installed"
   Goto validate_before_install
 check_fresh_path:
@@ -691,6 +423,7 @@ check_fresh_path:
 validate_before_install:
   Call ValidateProgramPath
   StrCmp $ChildResult "0" path_validated
+  !insertmacro CreeFailure "安装位置未通过校验。请检查路径和访问权限后重试。"
   StrCmp $ChildResult "path-validator-execution-failed" 0 +3
   SetErrorLevel 21
   Quit
@@ -700,16 +433,29 @@ path_validated:
   ${GetParent} "$INSTDIR" $InstallParent
   StrCmp $UpgradeFrom "" install_new
   StrCpy $InstallStage "upgrade-stop-and-backup"
-  !insertmacro CreeStage "正在更新" "备份用户数据并检查旧版本"
-  Call BeginIndeterminate
+  !insertmacro CreeStage 8 "正在等待旧版设置和输入服务退出"
+  StrCpy $OldStopped "0"
+  System::Call 'kernel32::CreateMutexW(p 0, i 0, w "CreeIMEUpgradeInProgress") p.r9 ?e'
+  Pop $R8
+  StrCpy $GateHandle $9
+  StrCmp $GateHandle "0" guard_busy
+  StrCmp $R8 "183" guard_busy
+  StrCpy $GuardTries 40
   DetailPrint "检查旧版本及运行状态"
+acquire_deployer:
   ; Guard also recognized by V0.15 TSF clients during file replacement.
   System::Call 'kernel32::CreateMutexW(p 0, i 0, w "CreeIMEDeployerExclusiveMutex") p.r9 ?e'
   Pop $R8
   ; System plug-in r9 maps to NSIS $9, not $R9.
   StrCpy $UpgradeGuard $9
   StrCmp $9 "0" upgrade_failed
-  StrCmp $R8 "183" guard_busy
+  StrCmp $R8 "183" 0 deployer_acquired
+  Call ReleaseUpgradeGuard
+  IntOp $GuardTries $GuardTries - 1
+  StrCmp $GuardTries "0" guard_busy
+  Sleep 250
+  Goto acquire_deployer
+deployer_acquired:
   ; The service can exist before it starts listening. Wait for exactly this
   ; installation's settings and server in the current session, never kill them.
   StrCpy $InstallStage "upgrade-close-apps"
@@ -719,12 +465,11 @@ path_validated:
   File /oname=cree-prepare-upgrade.ps1 "..\..\scripts\prepare-upgrade.ps1"
   File /oname=idle-settings.cs "..\..\scripts\idle-settings.cs"
 prepare_running:
-  nsExec::Exec /TIMEOUT=45000 '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\cree-prepare-upgrade.ps1" -Target "$INSTDIR"'
-  Pop $R0
+  Call PrepareCreeUpgrade
   StrCmp $R0 "0" old_service_stopped
   StrCpy $ChildResult $R0
   Call RecordInstallStage
-  IfSilent upgrade_cancel
+  StrCmp $Interactive "1" 0 upgrade_cancel
   StrCpy $R1 "无法确认旧程序状态。请关闭 Cree IME 后重试。"
   StrCmp $R0 "11" 0 +2
   StrCpy $R1 "设置窗口仍在使用。请保存编辑内容，等待下载或部署结束，关闭设置后重试。"
@@ -734,13 +479,18 @@ prepare_running:
   StrCpy $R1 "设置窗口已关闭，但后台进程尚未退出。请等待任务结束后重试。若仍未退出，请保存工作，注销并重新登录 Windows 后再更新。"
   StrCmp $R0 "12" 0 +2
   StrCpy $R1 "输入服务尚未退出。请等待它完成启动或当前任务，然后重试。"
-  MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$R1" IDRETRY prepare_running
+  StrCmp $R0 "16" 0 +2
+  StrCpy $R1 "设置里有未保存的内容。请先保存或取消编辑，再点重试。"
+  CreeWizard::Retry /NOUNLOAD "$R1"
+  Pop $R2
+  StrCmp $R2 "retry" prepare_running
 upgrade_cancel:
-  Call EndIndeterminate
-  Call ReleaseUpgradeGuard
+  Call RestorePrevious
   SetErrorLevel 4
-  Abort
+  Quit
 old_service_stopped:
+  StrCpy $OldStopped "1"
+  !insertmacro CreeStage 15 "正在备份词库、姓名和个人设置"
   StrCpy $InstallStage "upgrade-stop-and-backup"
   SetOutPath "$TEMP"
   IfFileExists "$APPDATA\CreeIME\*.*" 0 backup_done
@@ -769,6 +519,7 @@ backup_done:
   IfErrors upgrade_failed
   StrCmp $UpgradeFrom "V0.33" inplace_eligible
   StrCmp $UpgradeFrom "V0.34" inplace_eligible
+  StrCmp $UpgradeFrom "V0.42" inplace_eligible
   StrCmp $UpgradeFrom "V0.41" inplace_eligible
   StrCmp $UpgradeFrom "V0.40" inplace_eligible
   StrCmp $UpgradeFrom "V0.39" inplace_eligible
@@ -849,24 +600,20 @@ native_dll_clear:
   IfFileExists "$WINDIR\SysWOW64\creeime.dll" upgrade_failed
   Goto install_new
 guard_busy:
-  Call EndIndeterminate
+  Call ReleaseFrontGate
   Call ReleaseUpgradeGuard
   SetErrorLevel 4
-  IfSilent +2
-  MessageBox MB_OK|MB_ICONINFORMATION "输入法正在部署，请结束当前操作后重试。"
-  Abort
+  !insertmacro CreeFailure "输入法正在部署，请结束当前操作后重试。"
+  Quit
 upgrade_failed:
-  Call EndIndeterminate
   StrCpy $ChildResult $R0
   Call RecordInstallStage
-  Call ReleaseUpgradeGuard
+  Call RestorePrevious
   SetErrorLevel 4
-  IfSilent +2
-  MessageBox MB_OK|MB_ICONSTOP "升级未完成。请关闭相关程序，必要时重启后重试。用户数据保留；若旧版已卸载，可重新安装旧版。"
-  Abort
+  !insertmacro CreeFailure "升级未完成。请关闭相关程序，必要时重启后重试。用户数据保留；若旧版已卸载，可重新安装旧版。"
+  Quit
 install_new:
-  Call EndIndeterminate
-  !insertmacro CreeStage "正在安装" "正在解压程序文件"
+  !insertmacro CreeStage 25 "正在解压程序文件"
   StrCpy $InstallStage "extract"
   DetailPrint "更新程序文件"
   ; Prepare a complete new directory on the same volume BEFORE touching the
@@ -997,21 +744,48 @@ extract_payload:
   StrCpy $InstallStage "swap-program-directory"
   StrCpy $ChildResult "staged-payload-ready"
   Call RecordInstallStage
+  ; A user may reopen a V0.42 window while the new files are extracted.
+  StrCpy $Rechecked "0"
+  !insertmacro CreeStage 34 "正在确认旧版已完全退出"
+recheck_before_swap:
+  Call PrepareCreeUpgrade
+  StrCmp $R0 "0" safe_to_swap
+  StrCpy $InstallStage "upgrade-recheck"
+  StrCpy $ChildResult $R0
+  Call RecordInstallStage
+  StrCmp $Interactive "1" 0 cancel_staged
+  CreeWizard::Retry /NOUNLOAD "旧版仍在运行或正在保存文件。请先完成编辑，再点重试。"
+  Pop $R2
+  StrCmp $R2 "retry" recheck_before_swap
+cancel_staged:
+  Call DropPreparedStage
+  Goto upgrade_cancel
+safe_to_swap:
+  StrCpy $InstallStage "swap-program-directory"
   StrCpy $R7 20
 swap_old_retry:
   StrCpy $R0 "rename-old-program-directory"
   ClearErrors
   Rename "$INSTDIR" "$PreviousDir"
   IfErrors 0 swap_new
+  StrCmp $Rechecked "1" wait_file_unlock
+  StrCpy $Rechecked "1"
+  Goto recheck_before_swap
+wait_file_unlock:
   IntOp $R7 $R7 - 1
-  StrCmp $R7 "0" failed
+  StrCmp $R7 "0" swap_exhausted
   Sleep 250
   Goto swap_old_retry
+swap_exhausted:
+  Call DropPreparedStage
+  StrCpy $R0 "rename-old-program-directory"
+  Goto failed
 swap_new:
   StrCpy $R0 "activate-staged-program-directory"
   ClearErrors
   Rename "$StageDir" "$INSTDIR"
   IfErrors swap_rollback
+  StrCpy $OldStopped "0"
   StrCpy $StageDir "$INSTDIR"
   StrCpy $ChildResult "0"
   Call RecordInstallStage
@@ -1022,14 +796,15 @@ swap_rollback:
   Rename "$PreviousDir" "$INSTDIR"
   IfErrors swap_rollback_failed
   StrCpy $PreviousDir ""
+  Call DropPreparedStage
   StrCpy $R0 "activate-staged-program-directory; old-directory-restored"
   Goto failed
 swap_rollback_failed:
+  StrCpy $OldStopped "0"
   StrCpy $R0 "activate-staged-program-directory; restore-failed"
   Goto failed
 program_ready:
-  Call BeginIndeterminate
-  !insertmacro CreeStage "正在配置" "验证并更新原生输入组件"
+  !insertmacro CreeStage 42 "验证并更新原生输入组件"
   StrCpy $InstallStage "write-install-metadata"
   StrCpy $R0 "write-uninstall-registry"
   ClearErrors
@@ -1038,8 +813,8 @@ program_ready:
   SetRegView 64
   ; Existing ARP version stays old until readiness passes, permitting repair retry.
   StrCmp $InPlace "1" arp_common
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.42 Beta"
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.42"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.43 Beta"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.43"
 arp_common:
   WriteRegStr HKLM "${UNINSTALLKEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
   WriteRegStr HKLM "${UNINSTALLKEY}" "InstallLocation" "$INSTDIR"
@@ -1085,7 +860,7 @@ register_checked:
   StrCpy $InstallStage "template-migration"
   StrCpy $ChildResult "start"
   Call RecordInstallStage
-  !insertmacro CreeStage "正在配置" "迁移用户配置及内置模板"
+  !insertmacro CreeStage 58 "迁移用户配置及内置模板"
   DetailPrint "迁移用户配置及内置模板"
   ClearErrors
   StrCpy $R0 "launch-error"
@@ -1102,7 +877,7 @@ migrate_check:
   StrCpy $InstallStage "deploy"
   StrCpy $ChildResult "start"
   Call RecordInstallStage
-  !insertmacro CreeStage "正在部署" "正在应用输入方案，请稍候"
+  !insertmacro CreeStage 70 "正在应用输入方案，请稍候"
   DetailPrint "正在应用输入方案"
   Call ReleaseUpgradeGuard
   ClearErrors
@@ -1137,7 +912,7 @@ skip_old_cache:
   StrCpy $InstallStage "service-launch"
   StrCpy $ChildResult "start"
   Call RecordInstallStage
-  !insertmacro CreeStage "正在验证" "启动输入服务并检查就绪状态"
+  !insertmacro CreeStage 88 "启动输入服务并检查就绪状态"
   DetailPrint "启动输入服务并验证实际会话"
   ClearErrors
   StrCpy $R0 "launch-error"
@@ -1155,7 +930,7 @@ skip_old_cache:
   DetailPrint "输入服务已就绪"
   ; Never equate service readiness with every host having reloaded its DLL.
   StrCpy $InstallStage "native-component-audit"
-  !insertmacro CreeStage "正在验证" "检查原生组件更新状态"
+  !insertmacro CreeStage 95 "检查原生组件更新状态"
   nsExec::ExecToStack /TIMEOUT=30000 '"$INSTDIR\CreeIMESettings.exe" --native-audit'
   Pop $R0
   Pop $R1
@@ -1180,14 +955,15 @@ native_audit_done:
   StrCpy $R0 "commit-version"
   ClearErrors
   SetRegView 64
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.42 Beta"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.43 Beta"
   IfErrors failed
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.42"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.43"
   IfErrors failed
   StrCmp $InPlace "1" 0 done
   Delete "$INSTDIR\cree-upgrade-baseline\custom_phrase.dict.yaml"
   RMDir "$INSTDIR\cree-upgrade-baseline"
   ; Scope cleanup to this transaction and the verified, pristine prior release.
+  StrCmp $UpgradeFrom "V0.42" +7
   StrCmp $UpgradeFrom "V0.41" +6
   StrCmp $UpgradeFrom "V0.40" +5
   StrCmp $UpgradeFrom "V0.39" +4
@@ -1219,10 +995,11 @@ keep_previous:
   Call RecordInstallStage
   Goto done
 failed:
-  Call EndIndeterminate
   StrCpy $ChildResult $R0
   Call RecordInstallStage
-  Call ReleaseUpgradeGuard
+  Push $ChildResult
+  Call RestorePrevious
+  Pop $ChildResult
   StrCpy $R6 31
   StrCmp $InstallStage "native-register-or-replace" 0 +2
   StrCpy $R6 32
@@ -1240,19 +1017,22 @@ failed:
   StrCpy $R6 38
   StrCmp $InstallStage "native-component-audit" 0 +2
   StrCpy $R6 39
-  IfSilent +2
-  MessageBox MB_OK|MB_ICONSTOP "安装未完成。$\r$\n$\r$\n阶段：$InstallStage$\r$\n结果：$ChildResult$\r$\n$\r$\n用户数据未删除。备份：$BackupRoot$\r$\n旧程序：$PreviousDir"
+  !insertmacro CreeFailure "安装未完成。$\r$\n$\r$\n阶段：$InstallStage$\r$\n结果：$ChildResult$\r$\n$\r$\n用户数据未删除。备份：$BackupRoot$\r$\n旧程序：$PreviousDir"
   SetErrorLevel $R6
   Quit
 done:
-  Call EndIndeterminate
-  !insertmacro CreeStage "安装完成" "请查看原生组件更新状态"
+  Call ReleaseFrontGate
   StrCpy $InstallStage "complete"
   StrCpy $ChildResult "0"
   Call RecordInstallStage
+  ${If} $Interactive == "1"
+    CreeWizard::Finish /NOUNLOAD "ok" "$FinishMessage"
+  ${EndIf}
+  SetErrorLevel 0
 SectionEnd
 
 Function un.onInit
+  !insertmacro FrontEnd
   ; Validate registered identity and actual directory before launching elevated components.
   SetRegView 64
   ClearErrors
@@ -1267,10 +1047,16 @@ Function un.onInit
   Call un.ValidateProgramPath
   StrCmp $ChildResult "0" 0 wrong_path
   SetRegView 64
+  StrCmp $Interactive "1" 0 confirmed
+  CreeWizard::Open /NOUNLOAD "remove" "" "$INSTDIR"
+  Pop $R0
+  StrCmp $R0 "" 0 confirmed
+  SetErrorLevel 1
+  Quit
+confirmed:
   Return
 wrong_path:
-  IfSilent +2
-  MessageBox MB_OK|MB_ICONSTOP "Invalid Cree IME uninstall location. No files were removed."
+  !insertmacro CreeFailure "卸载路径验证失败，未删除任何文件。"
   SetErrorLevel 20
   Quit
 FunctionEnd
@@ -1293,17 +1079,20 @@ Section "Uninstall"
   IfErrors default_restore_failed
   StrCmp $R0 "0" 0 default_restore_failed
 skip_default_restore:
+  !insertmacro CreeStage 23 "正在停止输入服务"
   DetailPrint "Stopping Cree IME service"
   ClearErrors
   ExecWait '"$INSTDIR\CreeIMEServer.exe" /quit' $R0
   IfErrors stop_failed
   StrCmp $R0 "0" 0 stop_failed
+  !insertmacro CreeStage 52 "正在移除输入组件"
   DetailPrint "Unregistering Cree IME native components"
   ClearErrors
   ExecWait '"$INSTDIR\CreeIMESetup.exe" /u' $R0
   IfErrors native_failed
   StrCmp $R0 "0" 0 native_failed
   ; Delete only installer-owned shared data. A modified or unknown file is preserved.
+  !insertmacro CreeStage 78 "正在核对并清理程序文件"
   StrCpy $PathMode "Clean"
   Call un.ValidateProgramPath
   StrCmp $ChildResult "0" 0 cleanup_failed
@@ -1354,8 +1143,7 @@ settings_open:
   StrCpy $R2 "请先关闭 Cree IME 设置窗口，再卸载。"
   StrCmp $R0 "11" +2
   StrCpy $R2 "设置后台进程尚未退出或无法验证。请保存工作，等待任务结束后再卸载。"
-  IfSilent +2
-  MessageBox MB_OK|MB_ICONINFORMATION "$R2"
+  !insertmacro CreeFailure "$R2"
   SetErrorLevel $R1
   Quit
 default_restore_failed:
@@ -1370,9 +1158,11 @@ native_failed:
 cleanup_failed:
   StrCpy $R1 23
 report_failed:
-  IfSilent +2
-  MessageBox MB_OK|MB_ICONSTOP "Cree IME uninstall failed (stage $R1)."
+  !insertmacro CreeFailure "卸载未完成，错误代码 $R1。请关闭正在使用输入法的程序，再试一次。"
   SetErrorLevel $R1
   Quit
 finished:
+  ${If} $Interactive == "1"
+    CreeWizard::Finish /NOUNLOAD "ok" "程序已移除，个人词库、姓名和设置已保留。"
+  ${EndIf}
 SectionEnd

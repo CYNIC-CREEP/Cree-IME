@@ -126,3 +126,33 @@ button.setting.section-toggle:not(:last-child)::after{
 }
 button.setting.section-toggle>svg{display:block;flex-shrink:0;align-self:center}
 @media(prefers-reduced-motion:reduce){button.setting.section-toggle::before{transition:none}}
+
+/* One surface per row. The overlay expands the main click target; the
+   independent actions remain above it and never activate the row itself. */
+.panel .vocab-row{
+  position:relative;isolation:isolate;display:flex;align-items:center;gap:6px;
+  margin-inline:calc(-1 * var(--panel-gutter));padding-inline:var(--panel-gutter);
+  min-height:54px;border:0
+}
+.vocab-row:not(:last-child)::after{
+  content:"";pointer-events:none;position:absolute;bottom:0;inset-inline:var(--panel-gutter);
+  height:1px;background:var(--line)
+}
+.vocab-row>button.vocab-hit, .vocab-row>button.vocab-hit:not(:disabled):hover,
+.vocab-row>button.vocab-hit:active{
+  position:static;min-width:0;flex:1 1 auto;align-self:stretch;align-items:center;text-align:left;
+  padding:0;gap:12px;background:transparent;transform:none;transition:none;box-shadow:none
+}
+.vocab-row>button.vocab-hit::after{content:"";position:absolute;inset:0}
+.vocab-row>button.vocab-hit::before{
+  content:"";position:absolute;inset:var(--row-inset);pointer-events:none;z-index:-1;
+  border-radius:calc(var(--radius-card) - var(--row-inset) - 1px)
+}
+.vocab-row>button.vocab-hit:not(:disabled):hover::before{background:var(--hover)}
+.vocab-row>button.vocab-hit[aria-pressed=true]::before{background:var(--selected)}
+.vocab-row>button.vocab-hit:focus-visible{outline:none}
+.vocab-row>button.vocab-hit:focus-visible::before{box-shadow:inset 0 0 0 2px var(--accent)}
+.vocab-row>.vocab-actions{position:relative;z-index:1;flex:none}
+.vocab-row .row-actions.vocab-actions{pointer-events:none}
+.vocab-row .row-actions.vocab-actions>button{pointer-events:auto}
+.vocab-row button.icon-button:not(:disabled):hover,.vocab-row button.icon-button:active{transform:none}

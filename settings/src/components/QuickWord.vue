@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {useUpgradeDraft} from '../services/upgradeGuard'
 import {computed,nextTick,onBeforeUnmount,onMounted,ref,watch} from 'vue'
 import {invoke} from '@tauri-apps/api/core'
 import {X} from 'lucide-vue-next'
@@ -8,6 +9,7 @@ import {openQuickWord,quickWordOpen,quickWordRevision} from '../services/quickWo
 const box=ref<HTMLDialogElement>(),field=ref<HTMLInputElement>()
 const input=ref(''),word=computed(()=>input.value.trim()),choices=ref<string[][]>([])
 const readings=ref<string[]>([]),problem=ref(''),reading=ref(false),saving=ref(false)
+useUpgradeDraft(()=>quickWordOpen.value && input.value.length>0)
 const ready=computed(()=>isNative && !busy.value && !saving.value && !reading.value &&
   !problem.value && readings.value.length>0 && readings.value.length===Array.from(word.value).length)
 

@@ -1,7 +1,7 @@
-name: Cree IME V0.42 Beta build and tests
+name: Cree IME V0.43 Beta build and tests
 on:
   push:
-    branches: [v0.42-beta, draft/v0.42-review]
+    branches: [v0.43-beta, draft/v0.43-review]
   workflow_dispatch:
     inputs:
       sign:
@@ -117,9 +117,6 @@ jobs:
       - name: Exercise orphan message pump, live model lock and CLI exclusions
         shell: powershell
         run: ./scripts/test-idle-settings.ps1
-      - name: Execute production NSIS path guard in actual silent processes
-        shell: pwsh
-        run: ./scripts/ci-path-guard.ps1
       - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
@@ -130,20 +127,26 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Artwork dependencies failed' }
           python scripts/make_installer_art.py
           if ($LASTEXITCODE -ne 0) { throw 'Artwork generation failed' }
-      - name: Real MUI2 header screenshot before native build
+      - name: Build the production Unicode x86 installer front end
+        shell: pwsh
+        run: ./scripts/build-wizard.ps1 -Probe
+      - name: Execute production NSIS path guard in actual silent processes
+        shell: pwsh
+        run: ./scripts/ci-path-guard.ps1
+      - name: Inspect the blue wizard, consent and progress before native build
         shell: powershell
         run: ./scripts/ci-installer-ui.ps1 -Scenario header-probe
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: cree-v042-path-guard-diagnostics
+          name: cree-v043-path-guard-diagnostics
           path: |
             path-guard-diagnostics/
             installer-ui-evidence/
           if-no-files-found: warn
           retention-days: 7
   native:
-    if: github.ref == 'refs/heads/v0.42-beta'
+    if: github.ref == 'refs/heads/v0.43-beta'
     needs: [preflight, installer-path-preflight]
     environment: ${{ inputs.sign && 'release-signing' || 'beta-build' }}
     permissions:
@@ -182,7 +185,7 @@ jobs:
           python tests/test_stage.py
           if ($LASTEXITCODE -ne 0) { throw 'stage tests failed' }
           python tests/test_v020_contracts.py
-          if ($LASTEXITCODE -ne 0) { throw 'V0.42 contracts failed' }
+          if ($LASTEXITCODE -ne 0) { throw 'V0.43 contracts failed' }
           python tests/test_atomic_panel.py
           if ($LASTEXITCODE -ne 0) { throw 'atomic panel contracts failed' }
       - uses: microsoft/setup-msbuild@v2
@@ -275,15 +278,18 @@ jobs:
         if: ${{ inputs.sign == true }}
         shell: pwsh
         run: ./scripts/verify-signatures.ps1 -Paths @('cree/output/cree.dll','cree/output/creex64.dll','cree/output/cree.ime','cree/output/creex64.ime','cree/output/CreeSetup.exe','cree/output/CreeServer.exe','cree/output/CreeDeployer.exe','cree/output/CreeIMESettings.exe','cree/output/Win32/CreeServer.exe','cree/output/Win32/CreeDeployer.exe') -RequireTrusted
+      - name: Compile the installer front end
+        shell: pwsh
+        run: ./scripts/build-wizard.ps1
       - name: Build ordinary Beta installer
         shell: pwsh
         run: |
           $nsis = Join-Path ${env:ProgramFiles(x86)} 'NSIS/Bin/makensis.exe'
           if (!(Test-Path $nsis)) { throw 'NSIS not found' }
           New-Item -ItemType Directory -Force cree/output/archives | Out-Null
-          & $nsis cree/output/install-cree.nsi
+          & $nsis /INPUTCHARSET UTF8 cree/output/install-cree.nsi
           if ($LASTEXITCODE -ne 0) { throw 'NSIS build failed' }
-          $installer = 'cree/output/archives/Cree-IME-V0.42-Setup.exe'
+          $installer = 'cree/output/archives/Cree-IME-V0.43-Setup.exe'
           if (!(Test-Path $installer -PathType Leaf)) { throw 'Installer missing' }
           Get-FileHash $installer -Algorithm SHA256
       - name: Sign final installer
@@ -296,24 +302,24 @@ jobs:
           file-digest: SHA256
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
           timestamp-digest: SHA256
-          files: ${{ github.workspace }}/cree/output/archives/Cree-IME-V0.42-Setup.exe
+          files: ${{ github.workspace }}/cree/output/archives/Cree-IME-V0.43-Setup.exe
       - name: Verify final Authenticode status and digest
         shell: pwsh
         run: |
           $required = '${{ inputs.sign }}' -eq 'true'
-          ./scripts/verify-signatures.ps1 -Paths @('cree/output/archives/Cree-IME-V0.42-Setup.exe') -RequireTrusted:$required
+          ./scripts/verify-signatures.ps1 -Paths @('cree/output/archives/Cree-IME-V0.43-Setup.exe') -RequireTrusted:$required
       # Internal diagnostic artifact, never a final release. Preserve compiled input
       # if the runtime smoke test fails; only the gated artifact is delivered.
       - uses: actions/upload-artifact@v6
         with:
           name: cree-UNVERIFIED-installer-${{ github.sha }}
-          path: cree/output/archives/Cree-IME-V0.42-Setup.exe
+          path: cree/output/archives/Cree-IME-V0.43-Setup.exe
           if-no-files-found: error
           retention-days: 3
       - uses: actions/upload-artifact@v6
         with:
-          name: cree-v042-beta-staging-${{ github.sha }}
-          path: cree/output/archives/Cree-IME-V0.42-Setup.exe
+          name: cree-v043-beta-staging-${{ github.sha }}
+          path: cree/output/archives/Cree-IME-V0.43-Setup.exe
           if-no-files-found: error
           retention-days: 7
       - name: Collect compile-only artifacts
@@ -361,7 +367,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v7
         with:
-          name: cree-v042-beta-staging-${{ github.sha }}
+          name: cree-v043-beta-staging-${{ github.sha }}
           path: smoke-input
       - uses: actions/download-artifact@v7
         with:
@@ -373,7 +379,7 @@ jobs:
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: cree-v042-install-diagnostics-${{ matrix.location }}
+          name: cree-v043-install-diagnostics-${{ matrix.location }}
           path: smoke-diagnostics/
           if-no-files-found: warn
           retention-days: 7
@@ -387,7 +393,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v7
         with:
-          name: cree-v042-beta-staging-${{ github.sha }}
+          name: cree-v043-beta-staging-${{ github.sha }}
           path: smoke-input
       - name: Install verified upstream Weasel 0.17.4 on disposable runner
         shell: pwsh
@@ -414,12 +420,16 @@ jobs:
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: cree-v042-coexistence-diagnostics
+          name: cree-v043-coexistence-diagnostics
           path: smoke-diagnostics/
           if-no-files-found: warn
           retention-days: 7
   idle-upgrade:
     needs: native
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [startup, idle]
     runs-on: windows-2022
     timeout-minutes: 20
     steps:
@@ -428,17 +438,17 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v7
         with:
-          name: Cree IME V0.41
-          run-id: 52099315111
+          name: Cree IME V0.42
+          run-id: 52345253233
           github-token: ${{ github.token }}
           path: previous
       - uses: actions/download-artifact@v7
         with:
-          name: cree-v042-beta-staging-${{ github.sha }}
+          name: cree-v043-beta-staging-${{ github.sha }}
           path: update
-      - name: Upgrade a real installation with no visible settings window
+      - name: Verify automatic exit on startup and when only a message pump remains
         shell: powershell
-        run: ./scripts/ci-idle-upgrade.ps1
+        run: ./scripts/ci-idle-upgrade.ps1 -Scenario ${{ matrix.scenario }}
   notepad-wrap:
     needs: native
     runs-on: windows-2022
@@ -449,13 +459,13 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v7
         with:
-          name: Cree IME V0.41
-          run-id: 52099315111
+          name: Cree IME V0.42
+          run-id: 52345253233
           github-token: ${{ github.token }}
           path: baseline
       - uses: actions/download-artifact@v7
         with:
-          name: cree-v042-beta-staging-${{ github.sha }}
+          name: cree-v043-beta-staging-${{ github.sha }}
           path: update
       - name: Enable Chinese for the disposable RichEdit user
         shell: powershell
@@ -466,7 +476,7 @@ jobs:
           Set-WinUserLanguageList $languages -Force
       - name: Compare scrolling, transient document changes and candidate motion at wrapped lines
         shell: pwsh
-        run: ./scripts/ci-wrap.ps1 -Baseline baseline/Cree-IME-V0.41-Setup.exe -Update update/Cree-IME-V0.42-Setup.exe
+        run: ./scripts/ci-wrap.ps1 -Baseline baseline/Cree-IME-V0.42-Setup.exe -Update update/Cree-IME-V0.43-Setup.exe
       - uses: actions/upload-artifact@v6
         with:
           name: external-highlight-comparison
@@ -485,13 +495,13 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v7
         with:
-          name: Cree IME V0.41
-          run-id: 52099315111
+          name: Cree IME V0.42
+          run-id: 52345253233
           github-token: ${{ github.token }}
           path: baseline
       - uses: actions/download-artifact@v7
         with:
-          name: cree-v042-beta-staging-${{ github.sha }}
+          name: cree-v043-beta-staging-${{ github.sha }}
           path: update
       - name: Enable Chinese for the disposable RichEdit user
         shell: powershell
@@ -502,7 +512,7 @@ jobs:
           Set-WinUserLanguageList $languages -Force
       - name: First-frame fixture
         shell: pwsh
-        run: ./scripts/ci-first-frame.ps1 -Baseline baseline/Cree-IME-V0.41-Setup.exe -Update update/Cree-IME-V0.42-Setup.exe
+        run: ./scripts/ci-first-frame.ps1 -Baseline baseline/Cree-IME-V0.42-Setup.exe -Update update/Cree-IME-V0.43-Setup.exe
       - uses: actions/upload-artifact@v6
         if: always()
         with:
@@ -520,7 +530,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v7
         with:
-          name: cree-v042-beta-staging-${{ github.sha }}
+          name: cree-v043-beta-staging-${{ github.sha }}
           path: smoke-input
       - name: Enable Chinese for the disposable RichEdit user
         shell: powershell
@@ -531,7 +541,7 @@ jobs:
           Set-WinUserLanguageList $languages -Force
       - name: Check mode icons, per-app punctuation, right-click names and personal dictionary deployment
         shell: pwsh
-        run: ./scripts/ci-mode-probe.ps1 -Installer smoke-input/Cree-IME-V0.42-Setup.exe
+        run: ./scripts/ci-mode-probe.ps1 -Installer smoke-input/Cree-IME-V0.43-Setup.exe
   performance:
     needs: native
     runs-on: windows-2022
@@ -546,13 +556,13 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v7
         with:
-          name: cree-v042-beta-staging-${{ github.sha }}
+          name: cree-v043-beta-staging-${{ github.sha }}
           path: smoke-input
       - name: Install candidate on disposable Windows VM
         shell: pwsh
         run: |
           if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or (Test-Path "$env:APPDATA/CreeIME")) { throw 'Requires disposable runner' }
-          $p = Start-Process 'smoke-input/Cree-IME-V0.42-Setup.exe' -ArgumentList /S -WindowStyle Hidden -PassThru
+          $p = Start-Process 'smoke-input/Cree-IME-V0.43-Setup.exe' -ArgumentList /S -WindowStyle Hidden -PassThru
           if (!$p.WaitForExit(420000) -or $p.ExitCode) { throw 'Performance install failed' }
           python -m pip install psutil
           if ($LASTEXITCODE) { throw 'psutil unavailable' }
@@ -636,7 +646,7 @@ jobs:
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: cree-v042-${{ matrix.scenario }}
+          name: cree-v043-${{ matrix.scenario }}
           path: |
             soak.jsonl
             tsf_host.exe
@@ -657,24 +667,24 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v7
         with:
-          name: cree-v042-beta-staging-${{ github.sha }}
+          name: cree-v043-beta-staging-${{ github.sha }}
           path: smoke-input
       - name: Prepare verified Beta delivery
         if: success()
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force delivery | Out-Null
-          Copy-Item smoke-input/Cree-IME-V0.42-Setup.exe delivery/
+          Copy-Item smoke-input/Cree-IME-V0.43-Setup.exe delivery/
           Copy-Item docs/INSTALL_BETA.md delivery/README.md
           Copy-Item tools/perf delivery/Perf-Audit -Recurse
           $required = '${{ inputs.sign }}' -eq 'true'
-          ./scripts/verify-signatures.ps1 -Paths @('delivery/Cree-IME-V0.42-Setup.exe') -RequireTrusted:$required -Report 'delivery/SIGNATURE.json'
-          $hash = (Get-FileHash delivery/Cree-IME-V0.42-Setup.exe -Algorithm SHA256).Hash
-          "$hash  Cree-IME-V0.42-Setup.exe" | Set-Content delivery/SHA256.txt
+          ./scripts/verify-signatures.ps1 -Paths @('delivery/Cree-IME-V0.43-Setup.exe') -RequireTrusted:$required -Report 'delivery/SIGNATURE.json'
+          $hash = (Get-FileHash delivery/Cree-IME-V0.43-Setup.exe -Algorithm SHA256).Hash
+          "$hash  Cree-IME-V0.43-Setup.exe" | Set-Content delivery/SHA256.txt
       - uses: actions/upload-artifact@v6
         if: success()
         with:
-          name: Cree IME V0.42
+          name: Cree IME V0.43
           path: delivery/
           if-no-files-found: error
           retention-days: 90
@@ -684,7 +694,7 @@ jobs:
       fail-fast: false
       matrix:
         # Routine builds test the two most recent versions. Full history remains opt-in.
-        include: ${{ fromJSON(inputs.full_history && '[{"baseline":"V0.20","run":47592665811},{"baseline":"V0.21","run":47621052349},{"baseline":"V0.22","run":47632498868},{"baseline":"V0.23","run":47638974033},{"baseline":"V0.24","run":47660384077,"artifact":"cree-v024-beta-staging-71383a31e284458a7907f81f13638e944c80b4c2"},{"baseline":"V0.25","run":47667606807},{"baseline":"V0.26","run":47673158011},{"baseline":"V0.27","run":47752638411},{"baseline":"V0.28","run":47797100925},{"baseline":"V0.29","run":47806772736},{"baseline":"V0.30","run":47839204007},{"baseline":"V0.31","run":47873185476},{"baseline":"V0.32","run":47884236188},{"baseline":"V0.33","run":47960234076},{"baseline":"V0.34","run":51334061697,"artifact":"upgrade-input-V0.34"},{"baseline":"V0.35","run":51334061697,"artifact":"upgrade-input-V0.35"},{"baseline":"V0.36","run":51348957189,"artifact":"Cree IME V0.36"},{"baseline":"V0.37","run":51498261021,"artifact":"Cree IME V0.37"},{"baseline":"V0.38","run":51881045824,"artifact":"Cree IME V0.38"},{"baseline":"V0.39","run":51895733669,"artifact":"Cree IME V0.39"},{"baseline":"V0.40","run":52036372936,"artifact":"Cree IME V0.40"},{"baseline":"V0.41","run":52099315111,"artifact":"Cree IME V0.41"}]' || '[{"baseline":"V0.40","run":52036372936,"artifact":"Cree IME V0.40"},{"baseline":"V0.41","run":52099315111,"artifact":"Cree IME V0.41"}]') }}
+        include: ${{ fromJSON(inputs.full_history && '[{"baseline":"V0.20","run":47592665811},{"baseline":"V0.21","run":47621052349},{"baseline":"V0.22","run":47632498868},{"baseline":"V0.23","run":47638974033},{"baseline":"V0.24","run":47660384077,"artifact":"cree-v024-beta-staging-71383a31e284458a7907f81f13638e944c80b4c2"},{"baseline":"V0.25","run":47667606807},{"baseline":"V0.26","run":47673158011},{"baseline":"V0.27","run":47752638411},{"baseline":"V0.28","run":47797100925},{"baseline":"V0.29","run":47806772736},{"baseline":"V0.30","run":47839204007},{"baseline":"V0.31","run":47873185476},{"baseline":"V0.32","run":47884236188},{"baseline":"V0.33","run":47960234076},{"baseline":"V0.34","run":51334061697,"artifact":"upgrade-input-V0.34"},{"baseline":"V0.35","run":51334061697,"artifact":"upgrade-input-V0.35"},{"baseline":"V0.36","run":51348957189,"artifact":"Cree IME V0.36"},{"baseline":"V0.37","run":51498261021,"artifact":"Cree IME V0.37"},{"baseline":"V0.38","run":51881045824,"artifact":"Cree IME V0.38"},{"baseline":"V0.39","run":51895733669,"artifact":"Cree IME V0.39"},{"baseline":"V0.40","run":52036372936,"artifact":"Cree IME V0.40"},{"baseline":"V0.41","run":52099315111,"artifact":"Cree IME V0.41"},{"baseline":"V0.42","run":52345253233,"artifact":"Cree IME V0.42"}]' || '[{"baseline":"V0.41","run":52099315111,"artifact":"Cree IME V0.41"},{"baseline":"V0.42","run":52345253233,"artifact":"Cree IME V0.42"}]') }}
     runs-on: windows-2022
     timeout-minutes: 65
     steps:
@@ -699,19 +709,19 @@ jobs:
           path: upgrade-old
       - uses: actions/download-artifact@v7
         with:
-          name: cree-v042-beta-staging-${{ github.sha }}
+          name: cree-v043-beta-staging-${{ github.sha }}
           path: upgrade-new
       - uses: actions/download-artifact@v7
         with:
           name: cree-ipc-benchmark-${{ github.sha }}
           path: benchmark
-      - name: Install pinned previous artifact and upgrade in place to V0.42
+      - name: Install pinned previous artifact and upgrade in place to V0.43
         shell: pwsh
         run: ./scripts/ci-upgrade-smoke.ps1 -Baseline '${{ matrix.baseline }}'
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: cree-v042-upgrade-diagnostics-${{ matrix.baseline }}
+          name: cree-v043-upgrade-diagnostics-${{ matrix.baseline }}
           path: upgrade-diagnostics/
           if-no-files-found: warn
           retention-days: 7
@@ -730,13 +740,13 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v7
         with:
-          name: cree-v042-beta-staging-${{ github.sha }}
+          name: cree-v043-beta-staging-${{ github.sha }}
           path: smoke-input
       - uses: actions/download-artifact@v7
         if: matrix.scenario == 'upgrade'
         with:
-          name: Cree IME V0.41
-          run-id: 52099315111
+          name: Cree IME V0.42
+          run-id: 52345253233
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: upgrade-old
       - name: Capture actual interactive installer windows
@@ -745,7 +755,7 @@ jobs:
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: cree-v042-installer-ui-evidence-${{ matrix.scenario }}
+          name: cree-v043-installer-ui-evidence-${{ matrix.scenario }}
           path: installer-ui-evidence/
           if-no-files-found: error
           retention-days: 7

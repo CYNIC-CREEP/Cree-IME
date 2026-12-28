@@ -25,20 +25,21 @@ const defaultPalette:Palette={mode:'system',background:'#FFFFFF',text:'#222222',
 export const palette=ref<Palette>({...defaultPalette})
 export const paletteReady=ref(false)
 let loadingPalette:Promise<void>|null=null
-let savedPalette=JSON.stringify(defaultPalette)
+const savedPalette=ref(JSON.stringify(defaultPalette))
+export function hasThemeDraft(){return paletteReady.value && JSON.stringify(palette.value)!==savedPalette.value}
 export async function loadPalette(){
  if(paletteReady.value||!isNative)return
  if(loadingPalette)return loadingPalette
- loadingPalette=(async()=>{try{const value=await invoke<Palette>('candidate_theme');palette.value=value;savedPalette=JSON.stringify(value);paletteReady.value=true}catch(e){error.value=String(e)}finally{loadingPalette=null}})()
+ loadingPalette=(async()=>{try{const value=await invoke<Palette>('candidate_theme');palette.value=value;savedPalette.value=JSON.stringify(value);paletteReady.value=true}catch(e){error.value=String(e)}finally{loadingPalette=null}})()
  return loadingPalette
 }
 // One shared draft survives page changes. Apply is the only theme save/deploy action.
 export async function applySettings(full=false){
  if(!isNative||busy.value)return false
- if(paletteReady.value&&JSON.stringify(palette.value)!==savedPalette){
+ if(hasThemeDraft()){
   const snapshot={...palette.value}
   if(!await act('set_candidate_theme',{theme:snapshot},'主题已保存'))return false
-  savedPalette=JSON.stringify(snapshot)
+  savedPalette.value=JSON.stringify(snapshot)
  }
  return act(full?'deploy_full':'deploy')
 }

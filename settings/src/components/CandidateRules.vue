@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {useUpgradeDraft} from '../services/upgradeGuard'
 import {computed,ref,onMounted,onUnmounted} from 'vue'
 import {ChevronRight,Plus,X} from 'lucide-vue-next'
 import {invoke} from '@tauri-apps/api/core'
@@ -21,6 +22,7 @@ const visible=computed(()=>rows.value.filter(r=>r.action===tab.value &&
  (r.code+' '+r.text).includes(filter.value.trim().toLowerCase())))
 const sections=computed(()=>groups.filter(g=>g.value!=='up'||rows.value.some(r=>r.action==='up')))
 let epoch=0
+useUpgradeDraft(()=>editing.value)
 async function load(){
  if(!isNative)return
  const ticket=++epoch

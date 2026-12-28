@@ -4,6 +4,7 @@ import {invoke} from '@tauri-apps/api/core'
 import {Plus, Download, Upload, Trash2, Search, CheckSquare, Pencil, RefreshCw, X} from 'lucide-vue-next'
 import {busy, error, isNative, notice} from '../services/native'
 import {nameDraft} from '../services/nameDraft'
+import {useUpgradeDraft} from '../services/upgradeGuard'
 import CreeSelect from './CreeSelect.vue'
 import HelpTip from './HelpTip.vue'
 
@@ -13,6 +14,7 @@ type Preview = {entries:Entry[], duplicates:number, ambiguous:number}
 type Action = 'edit'|'export'|'remove'|'select'|'list'
 const state=ref<Library>({entries:[], revision:''})
 const action=ref<Action>('list')
+useUpgradeDraft(()=>action.value==='edit')
 const draft=ref(''), checked=ref<Preview|null>(null), previous=ref<Entry|null>(null)
 const selected=ref(new Set<string>()), query=ref(''), limit=ref(30)
 const loading=ref(false), format=ref('tsv')
@@ -162,13 +164,13 @@ onMounted(async()=>{await load();await takeDraft()})
 <template v-else>
   <div class="search"><Search :size="17"/><input v-model="query" placeholder="搜索姓名、拼音或首字母"/></div>
   <div class="panel names-list">
-    <div v-for="{item} in results.slice(0,limit)" :key="key(item)" class="name-row">
-      <button class="name-hit" :aria-pressed="action==='select'?selected.has(key(item)):undefined" :disabled="inactive" @click="action==='select'?choose(item):start(item)">
+    <div v-for="{item} in results.slice(0,limit)" :key="key(item)" class="vocab-row name-row">
+      <button class="vocab-hit name-hit" :aria-pressed="action==='select'?selected.has(key(item)):undefined" :disabled="inactive" @click="action==='select'?choose(item):start(item)">
         <span><span>{{item.name}}</span><small>{{item.code}}</small></span>
         <CheckSquare v-if="action==='select'" :class="{off:!selected.has(key(item))}" :size="17"/>
         <Pencil v-else :size="16"/>
       </button>
-      <button v-if="action!=='select'" class="icon-button" :aria-label="'删除 '+item.name" :disabled="inactive" @click="selected.add(key(item));action='remove'"><Trash2 :size="16"/></button>
+      <button v-if="action!=='select'" class="icon-button vocab-actions" :aria-label="'删除 '+item.name" :disabled="inactive" @click="selected.add(key(item));action='remove'"><Trash2 :size="16"/></button>
     </div>
     <p v-if="!results.length" class="empty">{{loading?'正在读取…':query?'没有找到姓名':'还没有添加姓名'}}</p>
     <button v-if="results.length>limit" class="more" @click="limit+=30">显示更多</button>
@@ -180,15 +182,13 @@ onMounted(async()=>{await load();await takeDraft()})
 .names-form .row-actions,.names-export .row-actions{justify-content:flex-end;gap:12px}
 .names-export .row-actions{padding-block:12px}
 .summary{display:flex;flex-wrap:wrap;gap:12px;color:var(--muted);font-size:13px}
-.names-list{margin-top:12px;padding-inline:0;overflow:hidden}
-.name-row{display:flex;align-items:stretch;padding:6px;position:relative}
-.name-row+.name-row::before{content:"";position:absolute;inset:0 22px auto;height:1px;background:var(--line)}
-.name-hit{display:flex;align-items:center;text-align:left;flex:1;justify-content:space-between;gap:12px;padding:9px 16px;min-width:0;border-radius:var(--radius-control);min-height:56px}
-.name-hit:not(:disabled):hover{background:var(--hover);transform:none}
-.name-hit[aria-pressed="true"]{background:var(--selected);color:var(--accent)}
+.names-list{margin-top:12px}
+.names-list .name-row{min-height:68px}
+.name-hit{display:flex;justify-content:space-between}
+.name-hit[aria-pressed="true"]{color:var(--accent)}
 .name-hit small{display:block;color:var(--muted);overflow-wrap:anywhere}
 .name-hit svg{flex:none;color:var(--muted)}
 .name-hit .off{opacity:.35}
-.name-row>.icon-button{margin-inline:4px 6px;align-self:center}
+
 .personal-heading{flex-wrap:wrap;gap:8px}
 </style>

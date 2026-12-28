@@ -6,6 +6,7 @@ mod app_rules;
 mod lexicon;
 mod names;
 mod ci_personal;
+mod upgrade_guard;
 mod scel;
 mod app_icons;
 mod system_input;
@@ -111,13 +112,16 @@ fn main() {
         }
         std::process::exit(if result.is_ok(){0}else{1});
     }
+    // All installer maintenance commands above must still run under the lock.
+    // Prevent a user shortcut from relaunching a GUI during a directory swap.
+    if upgrade_guard::installing() { return; }
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
-            names::take_name_draft,names::list_names,names::preview_names,names::save_names,names::pick_names,names::export_names,
+            upgrade_guard::set_upgrade_draft,names::take_name_draft,names::list_names,names::preview_names,names::save_names,names::pick_names,names::export_names,
             lexicon::quick_word_options,lexicon::save_quick_word,settings::read_status,settings::set_horizontal,settings::set_page_size,settings::deploy,settings::deploy_full,diagnostics::run_diagnostics,habits::usage_report,diagnostics::finish_diagnostics,diagnostics::copy_report_file,diagnostics::open_report_dir,native_audit::native_component_audit,settings::reset_learning,settings::deployment_progress,lexicon::inspect_pack,settings::open_user_dir,settings::copy_phrase,app_rules::set_app_rule,app_rules::app_options,settings::read_phrases,settings::save_phrase,settings::maintenance,app_rules::remove_app_rule,settings::running_apps,app_icons::app_icons,app_icons::choose_exe_icon,settings::choose_exe,settings::remove_phrase,settings::set_candidate_style,settings::candidate_theme,settings::set_candidate_theme,settings::export_candidate_theme,settings::import_candidate_theme,settings::set_input_option,settings::read_candidate_rules,settings::edit_candidate_rule,settings::query_candidates,settings::panel_hotkey,settings::set_panel_hotkey,settings::reset_shortcuts,lexicon::inventory,lexicon::list_packs,lexicon::import_pack,lexicon::update_pack,lexicon::delete_pack,lexicon::personal_words,lexicon::read_import,lexicon::import_words,lexicon::export_words,lexicon::remove_word,lexicon::model_info,lexicon::import_model,lexicon::download_model,lexicon::model_progress,lexicon::cancel_model,lexicon::pause_model,lexicon::inspect_import,lexicon::preview_dictionary,lexicon::open_dictionary,lexicon::set_contextual,lexicon::open_model_source,lexicon::set_learning,lexicon::system_fonts,lexicon::search_dictionary,lexicon::search_pack,lexicon::edit_word,lexicon::dictionary_conflicts,lexicon::rename_pack,lexicon::export_pack,lexicon::backup_vocab,system_input::system_autostart_status,system_input::set_autostart])
         .on_window_event(|_window,event| {
             if let tauri::WindowEvent::CloseRequested { api, .. }=event {
-                if lexicon::model_active() || settings::WRITE_LOCK.try_lock().is_err(){api.prevent_close();}
+                if lexicon::model_active() || settings::WRITE_LOCK.try_lock().is_err() || upgrade_guard::veto_close(){api.prevent_close();}
             }
         })
         .run(tauri::generate_context!())

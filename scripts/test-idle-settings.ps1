@@ -53,3 +53,4 @@ try{
     }
     if(!(Get-ChildItem -LiteralPath $root -Force)){[IO.Directory]::Delete($root,$false)}
 }
+& (Join-Path $PSScriptRoot 'test-upgrade-retry.ps1')

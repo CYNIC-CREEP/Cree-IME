@@ -1,3 +1,4 @@
+import {plainCode,wordMatches} from '../settings/src/services/vocabulary'
 import {manual,searchManual} from '../settings/src/services/manual'
 import {guideGroup,guideCodes,compactValue,formulaTips} from '../settings/src/services/guide-format'
 function check(v:boolean,label:string){if(!v)throw new Error(label)}
@@ -43,3 +44,23 @@ for(const [code,period] of [['/ztj','7'],['/ytj','30'],['/ntj','365']]){
 }
 check(searchManual('不存在的手册词条777').length===0&&searchManual('  ').length===0,'no stale results')
 console.log('PASS: offline manual search and tables, '+sections.size+' categories, '+topics.size+' topics')
+
+// Both imported groups and quick phrases are routes inside the vocabulary page.
+const allTopics=manual.flatMap(section=>section.topics)
+for(const id of ['shortcut-phrase','manage-phrases','formula']){
+ check(allTopics.find(t=>t.id===id)?.where?.startsWith('词库 → 短语')===true,'phrase destination '+id)
+}
+for(const id of ['personal','packs','coin']){
+ check(allTopics.find(t=>t.id===id)?.where==='词库 → 个人词库','personal destination '+id)
+}
+check(finds('导入词库','packs')&&finds('保存为分组','packs'),'group management discoverable')
+check(!JSON.stringify(manual).includes('关于 → 重启输入法服务'),'removed restart shortcut')
+check(!JSON.stringify(manual).includes('词库 → 导入词库'),'removed import tab')
+const original={word:'旅行',code:'lǚ xíng'}
+for(const query of ['旅','旅行','lvxing','lv xing','lǚ','xíng']){
+ check(wordMatches(original,query,plainCode(query)),'personal search '+query)
+}
+check(!wordMatches(original,'lu',plainCode('lu')),'respect u and v in dictionary search')
+check(!wordMatches(original,"'",plainCode("'")),'empty romanization is not a wildcard')
+check(original.code==='lǚ xíng','keep original tone marks')
+console.log('PASS: merged vocabulary, phrase and diagnostics destinations, personal search')

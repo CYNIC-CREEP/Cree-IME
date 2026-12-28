@@ -2,7 +2,8 @@
 import {computed,ref,onUnmounted} from 'vue'
 import {invoke} from '@tauri-apps/api/core'
 import ReportDialog from './ReportDialog.vue'
-import {busy,isNative} from '../services/native'
+import {Activity,FolderOpen} from 'lucide-vue-next'
+import {act,busy,isNative} from '../services/native'
 import {components,checkComponents} from '../services/componentAudit'
 import HelpTip from './HelpTip.vue'
 const running=ref(false),ending=ref(false),seconds=ref(30),error=ref('')
@@ -30,9 +31,9 @@ async function diagnose(){
 onUnmounted(()=>clearInterval(timer))
 </script>
 <template>
-<div class="panel">
+<div class="panel diagnostic-tools">
  <div class="setting">
-  <span class="field-label">输入法诊断<HelpTip text="检查组件和配置，采集最多 30 秒候选窗位置与耗时，结束后自动导出诊断报告。不记录输入文字，不上传。"/></span>
+  <span class="field-label"><Activity :size="18" aria-hidden="true"/>输入法诊断<HelpTip text="检查组件和配置，采集最多 30 秒候选窗位置与耗时，结束后自动导出诊断报告。不记录输入文字，不上传。"/></span>
   <button class="primary" :disabled="!isNative||ending||(!running&&busy)" @click="diagnose">{{button}}</button>
  </div>
  <div v-if="running" class="progress" role="status">
@@ -40,6 +41,14 @@ onUnmounted(()=>clearInterval(timer))
    <span v-if="!ending">{{seconds}} 秒</span>
  </div>
  <div v-if="error" role="alert">{{error}}</div>
+ <div class="setting folders">
+  <span class="field-label"><FolderOpen :size="18" aria-hidden="true"/>打开目录</span>
+  <div class="row-actions">
+   <button class="primary" aria-label="打开用户目录" :disabled="!isNative||busy" @click="act('open_user_dir')">用户</button>
+   <button class="primary" aria-label="打开程序目录" :disabled="!isNative||busy" @click="act('maintenance',{action:'program'})">程序</button>
+   <button class="primary" aria-label="打开日志目录" :disabled="!isNative||busy" @click="act('maintenance',{action:'logs'})">日志</button>
+  </div>
+ </div>
 </div>
 <ReportDialog ref="dialog">
  <details v-if="components?.stale_apps.length"><summary>部分应用仍在使用旧组件</summary>
@@ -49,6 +58,9 @@ onUnmounted(()=>clearInterval(timer))
 </ReportDialog>
 </template>
 <style scoped>
+.diagnostic-tools .field-label{gap:12px}
+.diagnostic-tools .field-label>svg{color:var(--accent);flex:none}
+.folders,.folders .row-actions{flex-wrap:wrap}
 .progress{display:flex;align-items:center;gap:8px;justify-content:space-between;padding:0 0 16px}
 .progress span:last-child{white-space:nowrap}
 </style>

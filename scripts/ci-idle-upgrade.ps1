@@ -1,5 +1,6 @@
-# Disposable runner only. Install the real prior release and reproduce the
-# remaining windowless GUI message loop in that installation.
+# Disposable runner only. Verify two actual updates, one started while
+# both V0.42 processes are launching and one with a lingering GUI loop.
+param([ValidateSet('startup','idle')][string]$Scenario='idle')
 $ErrorActionPreference='Stop'
 if($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows'){throw 'Disposable Windows runner required'}
 $root=Split-Path -Parent $PSScriptRoot
@@ -17,21 +18,67 @@ function Install-CreeFixture([string]$path,[string]$version) {
     $entry=Get-ItemProperty -LiteralPath $key
     if($entry.DisplayVersion -ne $version -or $entry.InstallLocation -ne $dir){throw 'Unexpected installed release'}
 }
-Install-CreeFixture 'previous/Cree-IME-V0.41-Setup.exe' 'V0.41'
+function Assert-CreeFixtureReady {
+    $ready=Start-Process -FilePath $server -ArgumentList '/ready' -WindowStyle Hidden -PassThru
+    if(!$ready.WaitForExit(60000) -or $ready.ExitCode -ne 0){throw 'Installed service did not accept a real Rime session'}
+    $running=@(Get-Process -Name CreeIMEServer -ErrorAction SilentlyContinue)
+    if($running.Count -ne 1 -or $running[0].Path -ne $server){throw 'Expected exactly one installed service'}
+    # Retain the original kernel handle, even if its PID is reused after exit.
+    if($running[0].Handle -eq [IntPtr]::Zero){throw 'Failed to retain the service handle'}
+    return $running[0]
+}
+Install-CreeFixture 'previous/Cree-IME-V0.42-Setup.exe' 'V0.42'
 $exe=Join-Path $dir 'CreeIMESettings.exe'
+$server=Join-Path $dir 'CreeIMEServer.exe'
 $custom=Join-Path $data 'cree.custom.yaml'
 $before=(Get-FileHash -LiteralPath $custom).Hash
-# Keep the authentic binary and make a deliberate nonstandard old program tree.
-# The ordinary upgrade tests still exercise the unmodified settings executable.
-if((Resolve-Path -LiteralPath $dir).ProviderPath -ne $dir -or ((Get-Item -LiteralPath $dir).Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Unexpected program directory'}
-Move-Item -LiteralPath $exe -Destination (Join-Path $dir 'original-settings.exe')
-$source=Join-Path $root 'tests\idle_settings_fixture.cs'
-Add-Type -TypeDefinition ([IO.File]::ReadAllText($source)) -OutputAssembly $exe -OutputType WindowsApplication -ReferencedAssemblies ([Diagnostics.Process].Assembly.Location)
-$loop=Start-Process -FilePath $exe -WindowStyle Hidden -PassThru
-Start-Sleep -Milliseconds 1000
-if($loop.HasExited -or $loop.MainWindowHandle -ne [IntPtr]::Zero){throw 'Did not reproduce windowless settings'}
-Install-CreeFixture 'update/Cree-IME-V0.42-Setup.exe' 'V0.42'
-if(!$loop.HasExited -or $loop.ExitCode -ne 0){throw 'GUI loop did not exit through WM_QUIT'}
+$oldServer=Assert-CreeFixtureReady
+if($Scenario -eq 'startup'){
+    # Reset only the initial fixture process, then give both real new
+    # processes to the installer without waiting for a window or IPC.
+    $quit=Start-Process -FilePath $server -ArgumentList '/quit' -WindowStyle Hidden -PassThru
+    if(!$quit.WaitForExit(10000) -or $quit.ExitCode -ne 0 -or !$oldServer.WaitForExit(30000)){
+        throw 'Could not prepare a genuine service startup'
+    }
+    $oldServer=Start-Process -FilePath $server -ArgumentList '/ensure' -WindowStyle Hidden -PassThru
+    # This fixture needs a real visible GUI on the disposable desktop.
+    $oldSettings=Start-Process -FilePath $exe -WindowStyle Normal -PassThru
+    if($oldServer.HasExited -or $oldSettings.HasExited){throw 'Old processes not running at update launch'}
+}else{
+    # Keep the authentic binary and make a deliberate nonstandard old program tree.
+    # The startup and interactive upgrade jobs use the unmodified executable.
+    if((Resolve-Path -LiteralPath $dir).ProviderPath -ne $dir -or ((Get-Item -LiteralPath $dir).Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Unexpected program directory'}
+    Move-Item -LiteralPath $exe -Destination (Join-Path $dir 'original-settings.exe')
+    $source=Join-Path $root 'tests\idle_settings_fixture.cs'
+    Add-Type -TypeDefinition ([IO.File]::ReadAllText($source)) -OutputAssembly $exe -OutputType WindowsApplication -ReferencedAssemblies ([Diagnostics.Process].Assembly.Location)
+    $oldSettings=Start-Process -FilePath $exe -WindowStyle Hidden -PassThru
+    Start-Sleep -Milliseconds 1000
+    if($oldSettings.HasExited -or $oldSettings.MainWindowHandle -ne [IntPtr]::Zero){throw 'Did not reproduce windowless settings'}
+}
+$started=$oldServer.StartTime
+Install-CreeFixture 'update/Cree-IME-V0.43-Setup.exe' 'V0.43'
+if(!$oldSettings.HasExited -or $oldSettings.ExitCode -ne 0){throw 'Previous settings did not exit normally'}
+if(!$oldServer.HasExited -or $oldServer.ExitCode -ne 0){throw 'Previous service did not exit normally'}
 if((Get-FileHash -LiteralPath $custom).Hash -ne $before){throw 'User configuration changed'}
 if((Get-Content -LiteralPath (Join-Path $dir 'cree-install-stage.log')) -notcontains 'complete | result=0'){throw 'No completion record'}
-Write-Host 'PASS: real V0.41 upgrade with a windowless fixture, graceful GUI exit, profile preserved'
+$newServer=Assert-CreeFixtureReady
+if($newServer.Id -eq $oldServer.Id -and $newServer.StartTime -le $started){throw 'Old service survived swap'}
+if(Get-Process -Name CreeIMESettings -ErrorAction SilentlyContinue){throw 'Residual settings after update'}
+Write-Host "PASS: V0.42 $Scenario settings and service exited, V0.43 verified the profile and a real session"
+
+# Check V0.43's gate at the GUI entry point. Installer CLI commands still
+# have to work while the installer is holding the mutex.
+$created=$false
+$gate=[Threading.Mutex]::new($false,'CreeIMEUpgradeInProgress',[ref]$created)
+try{
+    if(!$created){throw 'Installer failed to release the upgrade mutex'}
+    $blocked=Start-Process -FilePath $exe -WindowStyle Hidden -PassThru
+    if(!$blocked.WaitForExit(15000) -or $blocked.ExitCode -ne 0){throw 'GUI startup was not deferred during upgrade'}
+    $report=Join-Path $env:RUNNER_TEMP ('CreeUpgradeCheck-'+[guid]::NewGuid().ToString('N')+'.txt')
+    $check=Start-Process -FilePath $exe -ArgumentList ('--diagnostic-report "' + $report + '"') -WindowStyle Hidden -PassThru
+    if(!$check.WaitForExit(90000) -or $check.ExitCode -ne 0 -or !(Test-Path -LiteralPath $report -PathType Leaf) -or (Get-Item -LiteralPath $report).Length -eq 0){
+        throw 'Maintenance mode must be available during upgrade'
+    }
+}finally{$gate.Dispose()}
+if($newServer.HasExited){throw 'Upgrade guard interrupted the new service'}
+Write-Host 'PASS: upgrade defers settings relaunch without blocking installer CLI'

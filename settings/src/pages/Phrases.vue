@@ -6,6 +6,7 @@ import {invoke} from '@tauri-apps/api/core'
 import {guideEntries,emojiEntries} from '../services/guide'
 import {guideGroup,guideCodes,compactValue,formulaTips} from '../services/guide-format'
 import CreeSelect from '../components/CreeSelect.vue'
+import {useUpgradeDraft} from '../services/upgradeGuard'
 type GuideRow=Phrase & {readonly?:boolean,tip?:string,personal?:boolean}
 const codeField=ref<HTMLInputElement>(),advanced=ref(false),scope=ref('全部')
 const expanded=ref('')
@@ -27,6 +28,7 @@ const groups=computed(()=>['全部',...new Set(scoped.value.map(p=>p.group))])
 const filtered=computed(()=>scoped.value.filter(p=>(group.value==='全部'||p.group===group.value)&&[p.code,p.value,p.rime_text,p.group,p.tip??''].some(v=>v.toLowerCase().includes(query.value.trim().toLowerCase()))))
 
 const editing=ref(false),oldCode=ref(''),oldText=ref(''),code=ref(''),value=ref(''),weight=ref(100),editGroup=ref('自定义'),remove=shallowRef<Phrase|null>(null)
+useUpgradeDraft(()=>editing.value)
 watch([query,group,scope],()=>{limit.value=20;expanded.value='';remove.value=null})
 function toggle(p:GuideRow){
  const key=p.code+'|'+p.rime_text
@@ -44,8 +46,7 @@ async function del(){if(!remove.value)return;if(await act('remove_phrase',{code:
 async function copy(v:string){try{if(isNative)await invoke('copy_phrase',{value:v});else await navigator.clipboard.writeText(v);notice.value='已复制'}catch(e){error.value=String(e)}}
 </script>
 <template>
- <section class="page quick-phrases">
-  <div class="page-heading"><h1>短语</h1></div>
+ <section class="quick-phrases" aria-label="短语">
   <div class="guide-search-row">
    <div class="search"><Search :size="18"/>
     <input v-model="query" placeholder="搜索编码或内容" aria-label="搜索短语" @input="limit=20"/>
@@ -83,11 +84,11 @@ async function copy(v:string){try{if(isNative)await invoke('copy_phrase',{value:
      <button class="primary" :disabled="busy" @click="del">删除</button>
      <button :disabled="busy" @click="remove=null">取消</button>
     </div>
-    <div v-else class="phrase-row">
-     <button class="phrase-hit" :aria-expanded="expanded===p.code+'|'+p.rime_text" @click="toggle(p)">
+    <div v-else class="vocab-row phrase-row">
+     <button class="vocab-hit phrase-hit" :aria-expanded="expanded===p.code+'|'+p.rime_text" @click="toggle(p)">
       <code :title="p.code">{{p.code}}</code><span class="phrase-value" :title="p.value">{{compactValue(p.value)}}</span>
      </button>
-     <div class="row-actions">
+     <div class="row-actions vocab-actions">
       <button v-if="!p.readonly" class="icon-button" title="编辑短语" :disabled="busy||editing" @click="edit(p)"><Pencil :size="15"/></button>
       <button v-if="!p.readonly" class="icon-button" title="删除短语" :disabled="!isNative||busy||editing" @click="remove=p"><Trash2 :size="15"/></button>
       <button v-if="p.readonly" class="icon-button" title="使用说明" @click="toggle(p)"><Info :size="15"/></button>
@@ -98,7 +99,7 @@ async function copy(v:string){try{if(isNative)await invoke('copy_phrase',{value:
       <small v-if="p.tip">{{p.tip}}</small><pre>{{p.value}}</pre>
     </div>
    </template>
-   <p v-if="!filtered.length" class="empty">{{scope==='我的短语'&&!query&&group==='全部'?'点右上角的加号添加短语':'没有匹配结果'}}</p>
+   <p v-if="!filtered.length" class="empty">{{scope==='我的短语'&&!query&&group==='全部'?'点搜索框旁的加号添加短语':'没有匹配结果'}}</p>
    <button v-if="filtered.length>limit" class="more" @click="limit+=20">显示更多</button>
   </div>
  </section>
@@ -115,11 +116,8 @@ async function copy(v:string){try{if(isNative)await invoke('copy_phrase',{value:
 .phrase-advanced{display:inline-flex;gap:6px;align-items:center;color:var(--accent);padding:8px 0}
 .rotated{transform:rotate(180deg)}
 .phrase-warning{font-size:13px;color:var(--muted)}
-.quick-phrases .phrase-row{display:flex;gap:4px;position:relative}
-.phrase-hit{display:grid;grid-template-columns:minmax(52px,30%) minmax(0,1fr);align-items:center;text-align:left;gap:12px;min-width:0;flex:1;align-self:stretch;padding:0;background:none}
-.phrase-hit:after{content:"";position:absolute;inset:0 -12px}
-.phrase-hit:hover:before{content:"";position:absolute;background:color-mix(in srgb,var(--accent) 7%,transparent);inset:5px -12px;border-radius:12px;pointer-events:none}
-.phrase-row .row-actions{position:relative}
+.phrase-hit{display:grid;grid-template-columns:clamp(54px,14vw,158px) minmax(0,1fr)}
+.phrase-filters .cree-select :deep(.select-trigger){width:100%}
 .phrase-hit code,.phrase-hit .phrase-value{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .quick-phrases .confirm-row{min-height:54px;padding:6px 0;border-bottom:1px solid var(--line)}
 </style>
