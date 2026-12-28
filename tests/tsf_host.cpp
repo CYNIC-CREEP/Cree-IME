@@ -313,7 +313,9 @@ static void nameMenuProbe(HWND root,HWND edit,ITfKeystrokeMgr* keys){
     };
     for(int i=0;i<250;++i){
       if(ours()){
-        for(WORD key:{VK_END,VK_RETURN}){
+        // End alone can dismiss the tracked popup without selecting a command.
+        // Navigate the five enabled entries, the same path as menuProbe.
+        for(WORD key:{VK_DOWN,VK_DOWN,VK_DOWN,VK_DOWN,VK_DOWN,VK_RETURN}){
           if(!ours())return;
           INPUT inputs[2]{};
           inputs[0].type=inputs[1].type=INPUT_KEYBOARD;
