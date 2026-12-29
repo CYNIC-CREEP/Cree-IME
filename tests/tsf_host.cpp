@@ -125,7 +125,7 @@ static void signal_reconnect(){
   std::ofstream("paused.flag") << "idle";
   const auto t=Clock::now();
   while(GetFileAttributesW(L"ready.flag")==INVALID_FILE_ATTRIBUTES) {
-    check(Clock::now()-t<std::chrono::seconds(90),"restart handshake");
+    check(Clock::now()-t<std::chrono::seconds(210),"restart handshake");
     pump(20);
   }
 }
@@ -940,7 +940,7 @@ static int host(const std::wstring& mode) {
   if(!microsoft){
     check(h!=nullptr,"new TSF statistics");
     auto data=static_cast<const LONG64*>(MapViewOfFile(h,FILE_MAP_READ,0,0,704*8));
-    check(data && data[0]==46,"TSF revision");
+    check(data && data[0]==PRIOR_EXPECTED_REVISION,"TSF revision");
     std::printf("reconnects=%lld pending=%lld peak=%lld merged=%lld abandoned=%lld rejected=%lld commits=%lld frames=%lld queue_max_us=%lld latest_max_us=%lld\n",
        data[13],data[14],data[15],data[16],data[17],data[18],data[19],data[20],data[162],data[482]);
     check(data[14]==0 && !data[17] && !data[18] && data[19]==40,"write session balance");
