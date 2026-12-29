@@ -61,7 +61,6 @@ function libraryKey(event:KeyboardEvent){
  }else leaveLibrary()
 }
 watch(tab,async(current,previous)=>{
- if(current==='overview'&&previous!=='library')conflicts.value=null
  const back=previous==='library'&&current==='overview'
  await nextTick()
  if(tab.value!==current)return
@@ -114,9 +113,24 @@ const modelLabel=computed(()=>{
  return file.bytes===file.expected_bytes?'已下载':'文件大小异常'
 })
 const searchQuery=ref(''),searchOffset=ref(0),searchPage=ref<{rows:string[][],total:number}|null>(null)
-const conflicts=ref<{duplicate_keys:number,weight_conflicts:number,examples:string[]}|null>(null)
+type ConflictReport={duplicate_keys:number,weight_conflicts:number,examples:string[]}
+const conflictDialog=ref<HTMLDialogElement|null>(null)
+const conflicts=ref<ConflictReport|null>(null)
+const checking=ref(false),checkError=ref('')
 async function searchDictionary(offset=0){const epoch=++previewEpoch;searchOffset.value=Math.max(0,offset);previewLoading.value=true;previewError.value='';try{const p=await invoke<{rows:string[][],total:number}>('search_dictionary',{name:previewName.value,query:searchQuery.value.trim(),offset:searchOffset.value});if(epoch===previewEpoch)searchPage.value=p}catch(e){if(epoch===previewEpoch)previewError.value=String(e)}finally{if(epoch===previewEpoch)previewLoading.value=false}}
-async function checkConflicts(){try{conflicts.value=await invoke('dictionary_conflicts')}catch(e){error.value=String(e)}}
+async function checkConflicts(){
+ const box=conflictDialog.value
+ if(!isNative||busy.value||!box)return
+ if(!box.open)box.showModal()
+ // Closing and reopening while the native check runs should reuse the same request.
+ if(checking.value)return
+ checking.value=true
+ checkError.value=''
+ conflicts.value=null
+ try{conflicts.value=await invoke<ConflictReport>('dictionary_conflicts')}
+ catch(e){checkError.value=String(e)}
+ finally{checking.value=false}
+}
 const reportBusy=ref(false)
 const report=ref<InstanceType<typeof ReportDialog>|null>(null)
 async function makeReport(){
@@ -190,7 +204,38 @@ async function toggle(cmd:string,value:boolean){if(await act(cmd,{value},'已保
   <ChevronRight :size="16" aria-hidden="true"/>
  </button>
 </div>
-<h2 class="section-label">词库维护</h2><div class="panel"><div class="setting"><span class="field-label">词条冲突<HelpTip text="检查个人词条及已启用分组中的重复编码和权重差异，不会自动删除词条。"/></span><button class="primary maintenance-action" :disabled="!isNative||busy" @click="checkConflicts">检查</button></div><div v-if="conflicts" class="maintenance-results"><small>重复 {{conflicts.duplicate_keys}} 组，权重冲突 {{conflicts.weight_conflicts}} 组（个人词条及已启用分组）</small><small v-for="(v,i) in conflicts.examples" :key="i">{{v}}</small></div><div class="setting"><span class="field-label">词库备份<HelpTip text="备份个人词条、姓名和所有词库分组。不含模型或其他设置。"/></span><button class="primary maintenance-action" :disabled="!isNative||busy" @click="backupVocab">备份</button></div></div><h2 class="section-label">语法模型</h2><div class="panel"><div class="setting"><span class="field-label">万象 LTS<HelpTip text="本地语法模型，辅助整句拼音切分与候选排序。下载后部署，不能保证每句都更准确。"/></span><span class="pill">{{modelLabel}}</span></div><div v-if="!model?.present&&!modelBusy&&progress.phase!=='paused'" class="setting"><button class="primary" :disabled="!isNative||busy" @click="downloadConfirm=true"><Download :size="16"/>下载模型</button><div class="row-actions"><button class="icon-button" title="导入本地模型" :disabled="!isNative||busy" @click="modelAction('import_model')"><Upload :size="18"/></button><button class="icon-button" title="官方来源" :disabled="!isNative||busy" @click="act('open_model_source')"><ExternalLink :size="17"/></button></div></div><div v-if="modelBusy||(!model?.present&&progress.phase==='paused')" class="transfer-panel" role="status"><div class="transfer-meta"><span>{{transferLabel}}</span><strong v-if="['downloading','paused'].includes(progress.phase)">{{modelPercent.toFixed(1)}}%</strong></div><progress v-if="progress.phase!=='importing'" :value="progress.bytes" :max="progress.total" aria-label="模型下载进度"/><div class="transfer-meta"><small v-if="progress.phase!=='importing'">{{mb(progress.bytes)}} / {{mb(progress.total)}}</small><small v-if="progress.phase==='downloading'&&modelSpeed>0">{{mb(modelSpeed)}}/s</small><div class="transfer-controls"><button v-if="progress.phase==='paused'&&!modelBusy" class="icon-button" title="继续下载" aria-label="继续下载" @click="modelAction('download_model')"><Play :size="18"/></button><button v-if="progress.phase==='downloading'" class="icon-button" title="暂停下载" aria-label="暂停下载" :disabled="progress.pause_requested||progress.cancel_requested" @click="pauseTransfer"><Pause :size="18"/></button><button v-if="['downloading','verifying','paused'].includes(progress.phase)" class="icon-button" :disabled="progress.cancel_requested" aria-label="取消下载" title="取消下载" @click="cancelTransfer"><X :size="18"/></button></div></div></div><div v-if="downloadConfirm&&!modelBusy" class="confirm-row"><span>从官方来源下载语法模型（约 380 MB）？</span><button class="primary" :disabled="busy" @click="modelAction('download_model')">下载</button><button @click="downloadConfirm=false">取消</button></div><div class="setting"><span class="field-label">模型上下文预测<HelpTip text="使用已校验的 LTS 模型进行上下文预测，不改变个人学习词频或万象独立的上下文调频开关。"/></span><CreeSwitch label="模型上下文预测" :model-value="inv?.contextual??false" :disabled="!isNative||busy||modelBusy||!model?.present" @update:model-value="toggle('set_contextual',$event)"/></div></div></template>
+<h2 class="section-label">词库维护</h2>
+<div class="panel">
+ <div class="setting">
+  <span class="field-label">词条冲突<HelpTip text="检查重复词条和权重差异，不会自动删除词条。"/></span>
+  <button class="primary maintenance-action" aria-haspopup="dialog" :disabled="!isNative||busy" @click="checkConflicts">检查</button>
+ </div>
+ <div class="setting"><span class="field-label">词库备份<HelpTip text="备份个人词条、姓名和所有词库分组。不含模型或其他设置。"/></span><button class="primary maintenance-action" :disabled="!isNative||busy" @click="backupVocab">备份</button></div></div>
+<dialog ref="conflictDialog" class="dict-dialog summary-dialog conflict-dialog" aria-labelledby="conflict-title">
+ <header class="dialog-heading">
+  <h2 id="conflict-title">词条冲突</h2>
+  <button class="icon-button" aria-label="关闭" @click="conflictDialog?.close()"><X :size="18"/></button>
+ </header>
+ <p v-if="checking" role="status">正在检查词条…</p>
+ <template v-else-if="checkError">
+  <p role="alert">{{checkError}}</p>
+  <footer class="dialog-actions">
+   <button @click="conflictDialog?.close()">取消</button>
+   <button class="primary" :disabled="busy" @click="checkConflicts">重试</button>
+  </footer>
+ </template>
+ <template v-else-if="conflicts">
+  <p v-if="!conflicts.duplicate_keys" role="status">未发现重复词条或权重冲突</p>
+  <template v-else>
+   <p role="status">重复词条 {{conflicts.duplicate_keys}} 组，权重冲突 {{conflicts.weight_conflicts}} 组</p>
+   <ul v-if="conflicts.examples.length" aria-label="重复词条示例" class="conflict-list" tabindex="0">
+    <li v-for="(example,i) in conflicts.examples" :key="i">{{example}}</li>
+   </ul>
+   <small v-if="conflicts.duplicate_keys>conflicts.examples.length">仅展示前 {{conflicts.examples.length}} 组</small>
+  </template>
+ </template>
+</dialog>
+<h2 class="section-label">语法模型</h2><div class="panel"><div class="setting"><span class="field-label">万象 LTS<HelpTip text="本地语法模型，辅助整句拼音切分与候选排序。下载后部署，不能保证每句都更准确。"/></span><span class="pill">{{modelLabel}}</span></div><div v-if="!model?.present&&!modelBusy&&progress.phase!=='paused'" class="setting"><button class="primary" :disabled="!isNative||busy" @click="downloadConfirm=true"><Download :size="16"/>下载模型</button><div class="row-actions"><button class="icon-button" title="导入本地模型" :disabled="!isNative||busy" @click="modelAction('import_model')"><Upload :size="18"/></button><button class="icon-button" title="官方来源" :disabled="!isNative||busy" @click="act('open_model_source')"><ExternalLink :size="17"/></button></div></div><div v-if="modelBusy||(!model?.present&&progress.phase==='paused')" class="transfer-panel" role="status"><div class="transfer-meta"><span>{{transferLabel}}</span><strong v-if="['downloading','paused'].includes(progress.phase)">{{modelPercent.toFixed(1)}}%</strong></div><progress v-if="progress.phase!=='importing'" :value="progress.bytes" :max="progress.total" aria-label="模型下载进度"/><div class="transfer-meta"><small v-if="progress.phase!=='importing'">{{mb(progress.bytes)}} / {{mb(progress.total)}}</small><small v-if="progress.phase==='downloading'&&modelSpeed>0">{{mb(modelSpeed)}}/s</small><div class="transfer-controls"><button v-if="progress.phase==='paused'&&!modelBusy" class="icon-button" title="继续下载" aria-label="继续下载" @click="modelAction('download_model')"><Play :size="18"/></button><button v-if="progress.phase==='downloading'" class="icon-button" title="暂停下载" aria-label="暂停下载" :disabled="progress.pause_requested||progress.cancel_requested" @click="pauseTransfer"><Pause :size="18"/></button><button v-if="['downloading','verifying','paused'].includes(progress.phase)" class="icon-button" :disabled="progress.cancel_requested" aria-label="取消下载" title="取消下载" @click="cancelTransfer"><X :size="18"/></button></div></div></div><div v-if="downloadConfirm&&!modelBusy" class="confirm-row"><span>从官方来源下载语法模型（约 380 MB）？</span><button class="primary" :disabled="busy" @click="modelAction('download_model')">下载</button><button @click="downloadConfirm=false">取消</button></div><div class="setting"><span class="field-label">模型上下文预测<HelpTip text="使用已校验的 LTS 模型进行上下文预测，不改变个人学习词频或万象独立的上下文调频开关。"/></span><CreeSwitch label="模型上下文预测" :model-value="inv?.contextual??false" :disabled="!isNative||busy||modelBusy||!model?.present" @update:model-value="toggle('set_contextual',$event)"/></div></div></template>
 <KeepAlive>
  <PersonalWords v-if="tab==='personal'"/>
  <NamesList v-else-if="tab==='names'"/>
@@ -203,6 +248,11 @@ async function toggle(cmd:string,value:boolean){if(await act(cmd,{value},'已保
 </form><div v-if="searchPage" class="row-actions dict-pagination"><button :disabled="searchOffset===0||previewLoading" @click="searchDictionary(searchOffset-100)">上一页</button><small>{{searchPage.total?searchOffset+1:0}}–{{Math.min(searchOffset+100,searchPage.total)}} / {{searchPage.total}}</small><button :disabled="searchOffset+100>=searchPage.total||previewLoading" @click="searchDictionary(searchOffset+100)">下一页</button></div><div class="dict-sample"><div v-for="(row,i) in (searchPage?.rows??preview.rows)" :key="i" class="dict-row"><span v-for="(cell,j) in row" :key="j">{{cell}}</span></div><p v-if="!(searchPage?.rows??preview.rows).length" class="empty">该文件为索引、空词库，或采样范围内无词条。</p></div><small v-if="preview.limited&&!searchPage">默认显示前 100 条；使用搜索可检索全部直接词条。</small></template></dialog>
 </section></template>
 <style scoped>
+.conflict-dialog p{margin:14px 0 2px;overflow-wrap:anywhere}
+.conflict-list{margin-top:14px;padding:0;max-height:min(43vh,300px);overflow:auto;overscroll-behavior:contain;list-style:none;user-select:text;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.conflict-list li{padding:10px 0;border-top:1px solid var(--line);line-height:1.55;overflow-wrap:anywhere}
+.conflict-list:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
 .library-heading{justify-content:flex-start;align-items:center;gap:12px}
 .library-heading .back{width:38px;height:38px;border:1px solid var(--line);background:var(--paper);border-radius:50%;color:var(--ink)}
 .library-heading .back:hover{background:var(--hover);color:var(--accent);transform:none}

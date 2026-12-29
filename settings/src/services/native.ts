@@ -18,7 +18,44 @@ export const busy=ref(false)
 export const notice=ref('')
 export const busyMessage=ref('正在处理…')
 export async function refresh(){if(!isNative){status.value={installed:false,horizontal:true,page_size:6,font_point:13,corner_radius:14,font_face:'Microsoft YaHei UI',label_font_face:'Segoe UI',comment_font_face:'Microsoft YaHei UI',label_font_point:10,comment_font_point:10,round_corner:8,candidate_spacing:14,margin_x:10,margin_y:8,shadow_radius:8,shift_l:'commit_code',shift_r:'temporary',global_ascii:false,remember_app_language:false,english_completion:false,cree_uv:true,cree_emoji:true,cree_kaomoji:true,cree_extra_count:2,typora_inline:true,rules:{},user_dir:''};return}try{status.value=await invoke<Status>('read_status');error.value=''}catch(e){error.value=String(e)}}
-export async function act(command:string,args:Record<string,unknown>={},message='已完成'){if(!isNative||busy.value)return false;busy.value=true;busyMessage.value=command==='deploy'||command==='deploy_full'?'正在修改配置中':'正在处理…';error.value='';notice.value='';const deployment=command==='deploy'||command==='deploy_full';let timer:ReturnType<typeof setInterval>|undefined;let active=true;if(deployment)timer=setInterval(async()=>{try{const p=await invoke<string>('deployment_progress');if(active&&busy.value)busyMessage.value=p}catch{}},300);try{const result=await invoke(command,args);await refresh();if(error.value)return false;notice.value=(command==='deploy'||command==='deploy_full')&&typeof result==='string'?result:message;return true}catch(e){error.value=String(e);return false}finally{active=false;clearInterval(timer);busy.value=false}}
+export async function act(command:string,args:Record<string,unknown>={},message='已完成'){
+ if(!isNative||busy.value)return false
+ const explicitApply=command==='apply_and_restart'
+ const deployment=explicitApply||command==='deploy'||command==='deploy_full'
+ busy.value=true
+ busyMessage.value=explicitApply?'正在应用配置…':deployment?'正在修改配置中':'正在处理…'
+ error.value=''
+ notice.value=''
+ let timer:ReturnType<typeof setInterval>|undefined
+ let active=true
+ try{
+   // Keep the save and restart under one UI busy state. Never restart when
+   // a palette write fails, and do not submit unrelated unfinished editors.
+   if(explicitApply&&hasThemeDraft()){
+     const snapshot={...palette.value}
+     await invoke('set_candidate_theme',{theme:snapshot})
+     savedPalette.value=JSON.stringify(snapshot)
+   }
+   if(deployment)timer=setInterval(async()=>{
+     try{
+       const phase=await invoke<string>('deployment_progress')
+       if(active&&busy.value&&phase)busyMessage.value=phase
+     }catch{/* The action itself reports errors. */}
+   },300)
+   const result=await invoke(command,args)
+   await refresh()
+   if(error.value)return false
+   notice.value=deployment&&typeof result==='string'?result:message
+   return true
+ }catch(e){
+   error.value=String(e)
+   return false
+ }finally{
+   active=false
+   clearInterval(timer)
+   busy.value=false
+ }
+}
 
 export type Palette={mode:string,background:string,text:string,highlight:string,highlight_text:string,opacity:number}
 const defaultPalette:Palette={mode:'system',background:'#FFFFFF',text:'#222222',highlight:'#E4EDFC',highlight_text:'#4277CD',opacity:100}
@@ -33,13 +70,7 @@ export async function loadPalette(){
  loadingPalette=(async()=>{try{const value=await invoke<Palette>('candidate_theme');palette.value=value;savedPalette.value=JSON.stringify(value);paletteReady.value=true}catch(e){error.value=String(e)}finally{loadingPalette=null}})()
  return loadingPalette
 }
-// One shared draft survives page changes. Apply is the only theme save/deploy action.
-export async function applySettings(full=false){
- if(!isNative||busy.value)return false
- if(hasThemeDraft()){
-  const snapshot={...palette.value}
-  if(!await act('set_candidate_theme',{theme:snapshot},'主题已保存'))return false
-  savedPalette.value=JSON.stringify(snapshot)
- }
- return act(full?'deploy_full':'deploy')
+// The home tile and the page action use the same explicit restart path.
+export function applySettings(full=false){
+ return act('apply_and_restart',{full})
 }

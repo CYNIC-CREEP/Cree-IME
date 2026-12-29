@@ -222,7 +222,8 @@ fn phase(n:u8){DEPLOY_PHASE.store(n,std::sync::atomic::Ordering::Release)}
 #[tauri::command]
 pub fn deployment_progress()->String{
  match DEPLOY_PHASE.load(std::sync::atomic::Ordering::Acquire){
-  1=>"正在检查配置",2=>"正在快速更新配置",3=>"正在部署输入方案",4=>"正在验证配置",_=>"正在修改配置中"
+  1=>"正在检查配置",2=>"正在快速更新配置",3=>"正在部署输入方案",4=>"正在验证配置",
+  5=>"正在重启并检查输入服务",_=>"正在修改配置中"
  }.into()
 }
 struct DeployPhase;
@@ -247,9 +248,13 @@ fn write_cache(user:&Path,path:&Path,value:&str){
 }
 fn run_deploy(full:bool)->Result<String,String>{
     let _lock=WRITE_LOCK.lock().map_err(err)?;
+    let _phase=DeployPhase;
+    deploy_locked(full)
+}
+fn deploy_locked(full:bool)->Result<String,String>{
     let(root,user)=platform::paths()?;
     let timer=std::time::Instant::now();
-    let _phase=DeployPhase;phase(1);
+    phase(1);
     let cache=user.join("cree-deploy-fingerprint-v011");
     let before=if full{None}else{deploy_fingerprint(&root,&user).ok()};
     let fast=!full && before.is_some() && check_regular(&cache,false).is_ok() && fs::read_to_string(&cache).ok().as_ref()==before.as_ref();
@@ -294,6 +299,32 @@ pub async fn deploy()->Result<String,String>{
 #[tauri::command]
 pub async fn deploy_full()->Result<String,String>{
     tauri::async_runtime::spawn_blocking(||run_deploy(true)).await.map_err(err)?
+}
+
+// Quick Word, dictionary and CI callers keep the existing deployment semantics.
+// Only an explicit Apply requests a fresh service, even after a verified no-op.
+#[cfg(windows)]
+fn apply_locked(full: bool) -> Result<String, String> {
+    let _lock = WRITE_LOCK.try_lock().map_err(|_| "正在写入配置，请稍后重试")?;
+    let _applying = crate::service_restart::begin_apply()?;
+    let _phase = DeployPhase;
+    let (root, _) = platform::paths()?;
+    deploy_locked(full)?;
+    phase(5);
+    crate::service_restart::restart(&root)
+        .map_err(|e| format!("配置已保存，未能确认输入服务重启。{e}"))?;
+    Ok("配置已应用，输入服务已重启".into())
+}
+
+#[tauri::command]
+pub async fn apply_and_restart(full: bool) -> Result<String, String> {
+    #[cfg(windows)]
+    return tauri::async_runtime::spawn_blocking(move || apply_locked(full)).await.map_err(err)?;
+    #[cfg(not(windows))]
+    {
+        let _ = full;
+        Err("仅支持 Windows".into())
+    }
 }
 #[tauri::command]
 pub fn open_user_dir()->Result<(),String>{let(_,u)=platform::paths()?;platform::open_folder(&u)}
@@ -436,10 +467,14 @@ pub async fn maintenance(action:String)->Result<(),String>{
           "program" => platform::open_folder(&root),
           "logs" => platform::open_folder(&std::env::temp_dir().join("rime.cree-ime")),
           "restart" => {
-            let exe=root.join("CreeIMEServer.exe");
-            let code=Command::new(&exe).arg("/quit").status().map_err(err)?;
-            if !code.success(){return Err("服务停止失败".into())}
-            Command::new(exe).spawn().map(|_|()).map_err(err)
+            #[cfg(windows)]
+            {
+              let _lock=WRITE_LOCK.try_lock().map_err(|_|"正在写入配置，请稍后重试")?;
+              let _applying=crate::service_restart::begin_apply()?;
+              crate::service_restart::restart(&root)
+            }
+            #[cfg(not(windows))]
+            Err("仅支持 Windows".into())
           },
           _=>Err("未知维护操作".into())
         }

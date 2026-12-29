@@ -177,7 +177,7 @@ async function save(row:Rule | (Omit<Rule,'action'>&{action:'reset'})){
     <button v-for="item in groups" :key="item.value" type="button" :aria-pressed="action===item.value"
       :disabled="busy" @click="action=item.value">{{item.verb}}</button>
   </div>
-  <footer>
+  <footer class="dialog-actions">
     <button type="button" class="icon-button cancel" aria-label="取消添加" title="取消" :disabled="busy" @click="close"><X :size="18"/></button>
     <button type="submit" class="primary" :disabled="busy||!loaded||!normalized||!text.trim()">保存</button>
   </footer>

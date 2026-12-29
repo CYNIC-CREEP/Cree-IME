@@ -49,14 +49,19 @@ onMounted(()=>{
   }).catch(e=>error.value=String(e))
   media.addEventListener('change',theme);window.addEventListener('keydown',clearEscFocus);void refreshTransfer();void checkComponents()})
 let toastTimer:ReturnType<typeof setTimeout>|undefined
-watch([notice,busy,error,componentFeedback],()=>{
+watch([notice,busy,error,componentFeedback,()=>ui.page],()=>{
   clearTimeout(toastTimer)
+  // A completed component scan must not reappear behind a newer operation.
+  if(componentFeedback.value&&(ui.page!=='home'||busy.value||notice.value||error.value)){
+    componentFeedback.value=null
+    return
+  }
   if(busy.value||error.value)return
   if(notice.value)toastTimer=setTimeout(()=>notice.value='',2200)
   else if(componentFeedback.value)toastTimer=setTimeout(()=>componentFeedback.value=null,componentFeedback.value.warning?4600:2200)
 })
 onUnmounted(()=>{window.removeEventListener('focus',refreshPendingComponents);stopUpgradeGuard?.();media.removeEventListener('change',theme);window.removeEventListener('keydown',clearEscFocus);clearTimeout(toastTimer)})
-</script><template><div class="shell"><WindowBar v-if="isNative"/><QuickWord/><Sidebar/><main @scroll.passive="scrollEdge"><div v-if="ui.page!=='home'&&ui.page!=='about'" class="global-apply"><button class="primary" :disabled="!isNative||busy" @click="applySettings()"><RefreshCw :size="15"/>应用</button></div><div v-if="!isNative" class="preview-label">浏览器预览，不修改系统</div><Transition name="fade" mode="out-in"><KeepAlive include="About"><component :is="pages[ui.page]" :key="ui.page"/></KeepAlive></Transition><div v-if="busy" class="toast" role="status">{{busyMessage}}</div><div v-else-if="error||notice" class="toast" :class="{danger:error}" role="status"><component :is="error?AlertCircle:CheckCircle2" :size="17"/><span>{{error||notice}}</span><button aria-label="关闭提示" @click="error='';notice=''"><X :size="16"/></button></div>
+</script><template><div class="shell"><WindowBar v-if="isNative"/><QuickWord/><Sidebar/><main @scroll.passive="scrollEdge"><div v-if="ui.page!=='home'&&ui.page!=='about'" class="global-apply"><button class="primary" title="保存配色、应用配置并重启输入服务" :disabled="!isNative||busy" @click="applySettings()"><RefreshCw :size="15"/>应用</button></div><div v-if="!isNative" class="preview-label">浏览器预览，不修改系统</div><Transition name="fade" mode="out-in"><KeepAlive include="About"><component :is="pages[ui.page]" :key="ui.page"/></KeepAlive></Transition><div v-if="busy" class="toast" role="status">{{busyMessage}}</div><div v-else-if="error||notice" class="toast" :class="{danger:error}" role="status"><component :is="error?AlertCircle:CheckCircle2" :size="17"/><span>{{error||notice}}</span><button aria-label="关闭提示" @click="error='';notice=''"><X :size="16"/></button></div>
 <div v-else-if="componentFeedback" class="toast" role="status">
   <component :is="componentFeedback.warning?AlertCircle:CheckCircle2" :size="17" aria-hidden="true"/>
   <span>{{componentFeedback.message}}</span>

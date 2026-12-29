@@ -7,9 +7,9 @@ class Installer(unittest.TestCase):
  def test_installer_ui_patterns_match_release_pair(self):
     root=Path(__file__).resolve().parents[1]
     probe=(root/'scripts/ci-installer-ui.ps1').read_text(encoding='utf-8-sig')
-    current=re.search(r'Name "Cree IME (V\d+\.\d+\.\d+ Beta \d+)"',N)[1]
+    current=re.search(r'Name "Cree IME (V\d+\.\d+\.\d+)"',N)[1]
     previous=re.search(r"upgrade-old/Cree-IME-(V\d+\.\d+\.\d+-Beta\.\d+)-Setup\.exe",probe)[1].replace('-Beta.',' Beta ')
-    self.assertEqual((previous,current),('V0.44.1 Beta 1','V0.44.1 Beta 2'))
+    self.assertEqual((previous,current),('V0.44.1 Beta 2','V0.44.1'))
     self.assertIn('smoke-input/Cree-IME-'+current.replace(' Beta ','-Beta.')+'-Setup.exe',probe)
     self.assertIn('StrCmp $R0 "'+previous+'" upgrade_check',N)
     wizard=(root/'cree/wizard/CreeWizard.cpp').read_text(encoding='utf8')

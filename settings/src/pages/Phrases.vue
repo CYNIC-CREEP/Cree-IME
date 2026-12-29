@@ -1,11 +1,10 @@
 <script setup lang="ts">
-import {computed,ref,onMounted,watch,shallowRef,nextTick} from 'vue'
+import {computed,ref,onMounted,onBeforeUnmount,watch,shallowRef,nextTick} from 'vue'
 import {Copy,Search,X,Plus,Pencil,ChevronDown,Trash2,Info} from 'lucide-vue-next'
 import {catalog,livePhrases,refreshPhrases,notice,error,isNative,busy,act,type Phrase} from '../services/native'
 import {invoke} from '@tauri-apps/api/core'
 import {guideEntries,emojiEntries} from '../services/guide'
 import {guideGroup,guideCodes,compactValue,formulaTips} from '../services/guide-format'
-import CreeSelect from '../components/CreeSelect.vue'
 import {useUpgradeDraft} from '../services/upgradeGuard'
 type GuideRow=Phrase & {readonly?:boolean,tip?:string,personal?:boolean}
 const codeField=ref<HTMLInputElement>(),advanced=ref(false),scope=ref('全部')
@@ -24,7 +23,36 @@ const rows=computed<GuideRow[]>(()=>{
  return [...templates,...reference].filter(unique)
 })
 const scoped=computed(()=>scope.value==='我的短语'?rows.value.filter(p=>p.personal):rows.value)
-const groups=computed(()=>['全部',...new Set(scoped.value.map(p=>p.group))])
+const groups=computed(()=>[...new Set(scoped.value.map(p=>p.group))])
+const filters=ref<HTMLElement>()
+const showMore=ref(false)
+const groupSlots=ref(4)
+let sizeObserver:ResizeObserver|undefined
+onMounted(()=>{
+ if(!filters.value)return
+ sizeObserver=new ResizeObserver(([entry])=>{
+  // Reserve 190px for scope and disclosure. Each label takes at most 90px plus a 4px gap.
+  groupSlots.value=Math.max(1,Math.floor((entry.contentRect.width-190)/94))
+ })
+ sizeObserver.observe(filters.value)
+})
+onBeforeUnmount(()=>sizeObserver?.disconnect())
+const hasMore=computed(()=>groups.value.length>groupSlots.value)
+const visibleGroups=computed(()=>{
+ if(showMore.value||!hasMore.value)return groups.value
+ const first=groups.value.slice(0,groupSlots.value)
+ // If the user folds the extra categories, keep the active filter visible.
+ if(group.value!=='全部'&&!first.includes(group.value))first[first.length-1]=group.value
+ return first
+})
+watch(groups,list=>{
+ if(group.value!=='全部'&&!list.includes(group.value))group.value='全部'
+})
+function changeScope(filter:string){
+ scope.value=filter
+ group.value='全部'
+ showMore.value=false
+}
 const filtered=computed(()=>scoped.value.filter(p=>(group.value==='全部'||p.group===group.value)&&[p.code,p.value,p.rime_text,p.group,p.tip??''].some(v=>v.toLowerCase().includes(query.value.trim().toLowerCase()))))
 
 const editing=ref(false),oldCode=ref(''),oldText=ref(''),code=ref(''),value=ref(''),weight=ref(100),editGroup=ref('自定义'),remove=shallowRef<Phrase|null>(null)
@@ -71,7 +99,7 @@ async function copy(v:string){try{if(isNative)await invoke('copy_phrase',{value:
    <span v-if="sameCode" class="phrase-warning">此编码还有 {{sameCode}} 条短语，可在更多选项中调整顺序。</span>
    <div v-if="advanced" class="phrase-options">
     <label>分类<input v-model="editGroup" list="phrase-groups" placeholder="自定义"/></label>
-    <datalist id="phrase-groups"><option v-for="g in groups.filter(x=>x!=='全部')" :key="g" :value="g"/></datalist>
+    <datalist id="phrase-groups"><option v-for="g in groups" :key="g" :value="g"/></datalist>
     <label>权重<input v-model.number="weight" type="number" min="0" max="100000" title="同一编码下，数值越大越靠前"/></label>
    </div>
    <div class="phrase-footer">
@@ -79,11 +107,17 @@ async function copy(v:string){try{if(isNative)await invoke('copy_phrase',{value:
     <button class="primary" :disabled="busy||!isNative||!code.trim()||!value.trim()||!editGroup.trim()" @click="save">保存</button>
    </div>
   </div>
-  <div class="phrase-filters">
-   <div class="segment" aria-label="短语范围">
-    <button v-for="filter in ['全部','我的短语']" :key="filter" :class="{selected:scope===filter}" :aria-pressed="scope===filter" @click="scope=filter;group='全部'">{{filter}}</button>
-   </div>
-   <CreeSelect label="短语分类" :model-value="group" :options="groups.map(g=>({label:g==='全部'?'全部分类':g,value:g}))" @update:model-value="group=String($event)"/>
+  <div ref="filters" class="phrase-filters segment" role="group" aria-label="短语筛选">
+   <button type="button" :class="{selected:scope==='全部'&&group==='全部'}" :aria-pressed="scope==='全部'&&group==='全部'" @click="changeScope('全部')">全部</button>
+   <button type="button" :class="{selected:scope==='我的短语'}" :aria-pressed="scope==='我的短语'" @click="changeScope('我的短语')">我的短语</button>
+   <button v-for="g in visibleGroups" :key="g" type="button" class="category" :title="g"
+     :class="{selected:group===g}" :aria-pressed="group===g" @click="group=group===g?'全部':g">
+    <span>{{g}}</span>
+   </button>
+   <button v-if="hasMore" type="button" :aria-expanded="showMore" :aria-label="showMore?'收起分类':'更多分类'"
+     @click="showMore=!showMore">
+    {{showMore?'收起':'更多'}}<ChevronDown :size="15" :class="{rotated:showMore}" aria-hidden="true"/>
+   </button>
   </div>
   <div class="panel phrase-list">
    <template v-for="p in filtered.slice(0,limit)" :key="p.code+'|'+p.rime_text">
@@ -116,16 +150,17 @@ async function copy(v:string){try{if(isNative)await invoke('copy_phrase',{value:
 .quick-phrases .phrase-edit{padding:14px 18px 16px;gap:12px}
 .phrase-edit label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--muted);min-width:0}
 .phrase-edit input,.phrase-edit textarea{font-size:14px;color:var(--ink);padding:10px 12px;border-radius:13px}
-.phrase-footer,.phrase-heading,.phrase-filters{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.phrase-filters{margin:14px 0;flex-wrap:wrap}
-.phrase-filters .segment{margin:0}
-.phrase-filters .cree-select{width:140px}
+.phrase-footer,.phrase-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.phrase-filters{margin:14px 0;flex-wrap:wrap;align-items:center}
+.phrase-filters button{white-space:nowrap;min-width:0;gap:3px;padding:8px}
+.phrase-filters .category{max-width:min(100%,90px)}
+.phrase-filters .category span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.phrase-filters .category:focus-visible{outline-offset:-2px}
 .phrase-options{display:grid;grid-template-columns:1fr minmax(94px,30%);gap:12px}
 .phrase-advanced{display:inline-flex;gap:6px;align-items:center;color:var(--accent);padding:8px 0}
 .rotated{transform:rotate(180deg)}
 .phrase-warning{font-size:13px;color:var(--muted)}
 .phrase-hit{display:grid;grid-template-columns:clamp(54px,14vw,158px) minmax(0,1fr)}
-.phrase-filters .cree-select :deep(.select-trigger){width:100%}
 .phrase-hit code,.phrase-hit .phrase-value{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .quick-phrases .confirm-row{min-height:54px;padding:6px 0;border-bottom:1px solid var(--line)}
 </style>

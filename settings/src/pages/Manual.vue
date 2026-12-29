@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed,nextTick,onMounted,ref,shallowRef} from 'vue'
 import {
-  AppWindow,ArrowLeft,BookOpen,ChevronRight,ContactRound,Keyboard,Languages,
+  AppWindow,ArrowLeft,BookOpen,ContactRound,Keyboard,Languages,
   LibraryBig,MessageSquareText,MousePointerClick,Search,Smile,Stethoscope,X
 } from 'lucide-vue-next'
 import ManualLink from '../components/ManualLink.vue'
@@ -17,10 +17,10 @@ const index=ref('')
 const search=ref<HTMLInputElement>()
 const heading=ref<HTMLHeadingElement>()
 const section=shallowRef<ManualSection>()
-const detail=shallowRef<{section:ManualSection,topic:ManualTopic}>()
+const detail=shallowRef<ManualTopic>()
 const results=computed(()=>searchManual(index.value))
 const parentLabel=computed(()=>detail.value?(section.value?.title??'搜索结果'):(section.value?'使用手册':'关于'))
-const title=computed(()=>detail.value?.topic.title??section.value?.title??'使用手册')
+const title=computed(()=>detail.value?.title??section.value?.title??'使用手册')
 const positions:{top:number,focus:string}[]=[]
 
 function remember(){
@@ -37,9 +37,9 @@ function enter(group:ManualSection){
   section.value=group
   void reveal()
 }
-function read(group:ManualSection,topic:ManualTopic){
+function read(topic:ManualTopic){
   remember()
-  detail.value={section:manual.find(s=>s.id===group.id)??group,topic}
+  detail.value=topic
   void reveal()
 }
 function back(){
@@ -47,23 +47,6 @@ function back(){
   else if(section.value)section.value=undefined
   else {emit('close');return}
   void reveal(positions.pop())
-}
-function contents(){
-  section.value=undefined
-  detail.value=undefined
-  index.value=''
-  positions.length=0
-  void reveal()
-}
-function parent(){
-  if(!detail.value)return
-  if(section.value){back();return}
-  const group=detail.value.section
-  detail.value=undefined
-  index.value=''
-  positions.splice(0,positions.length,{top:0,focus:'manual-'+group.id})
-  section.value=group
-  void reveal()
 }
 function clear(){
   index.value=''
@@ -78,7 +61,7 @@ function key(event:KeyboardEvent){
   }else if(event.key==='Enter'&&event.target===search.value&&index.value.trim()&&results.value.length){
     event.preventDefault()
     const group=results.value[0]
-    read(group,group.topics[0])
+    read(group.topics[0])
   }
 }
 onMounted(()=>void reveal())
@@ -90,41 +73,31 @@ onMounted(()=>void reveal())
       <button class="manual-back" type="button" :aria-label="'返回'+parentLabel" :title="'返回'+parentLabel" @click="back">
         <ArrowLeft :size="18" aria-hidden="true"/>
       </button>
-      <div class="manual-path">
-        <div v-if="section||detail" class="manual-crumbs">
-          <button type="button" @click="contents">使用手册</button>
-          <template v-if="detail">
-            <ChevronRight :size="13" aria-hidden="true"/>
-            <button type="button" @click="parent">{{detail.section.title}}</button>
-          </template>
-        </div>
-        <h1 ref="heading" id="manual-title" tabindex="-1">{{title}}</h1>
-      </div>
+      <h1 ref="heading" id="manual-title" tabindex="-1">{{title}}</h1>
     </header>
     <article v-if="detail" aria-labelledby="manual-title">
-      <p v-if="detail.topic.where" class="manual-where">{{detail.topic.where}}</p>
-      <p v-if="detail.topic.intro" class="manual-intro">{{detail.topic.intro}}</p>
+      <p v-if="detail.intro" class="manual-intro">{{detail.intro}}</p>
       <div class="panel manual-table">
         <table aria-labelledby="manual-title">
           <thead>
             <tr>
-              <th scope="col">{{detail.topic.head?.[0]??'想做什么'}}</th>
-              <th scope="col">{{detail.topic.head?.[1]??'怎么做'}}</th>
+              <th scope="col">{{detail.head?.[0]??'想做什么'}}</th>
+              <th scope="col">{{detail.head?.[1]??'怎么做'}}</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="row in detail.topic.rows" :key="row[0]">
+            <tr v-for="row in detail.rows" :key="row[0]">
               <th scope="row">{{row[0]}}</th>
               <td>{{row[1]}}</td>
             </tr>
           </tbody>
         </table>
       </div>
-      <p v-if="detail.topic.tip" class="manual-tip">{{detail.topic.tip}}</p>
+      <p v-if="detail.tip" class="manual-tip">{{detail.tip}}</p>
     </article>
     <div v-else-if="section" class="panel">
       <ManualLink v-for="topic in section.topics" :id="'topic-'+topic.id" :key="topic.id"
-        :label="topic.title" @click="read(section,topic)"/>
+        :label="topic.title" @click="read(topic)"/>
     </div>
     <template v-else>
       <div class="search manual-search">
@@ -145,7 +118,7 @@ onMounted(()=>void reveal())
           <h2 class="section-label">{{group.title}}</h2>
           <div class="panel">
             <ManualLink v-for="topic in group.topics" :id="'topic-'+topic.id" :key="topic.id"
-              :label="topic.title" @click="read(group,topic)"/>
+              :label="topic.title" @click="read(topic)"/>
           </div>
         </section>
         <p v-if="!results.length" role="status" class="empty">没有找到相关用法，换个词试试。</p>
@@ -160,22 +133,17 @@ onMounted(()=>void reveal())
   display:flex;align-items:center;gap:12px;
   margin-bottom:20px;
 }
-.manual-header h1 {margin:0;line-height:1.4;overflow-wrap:anywhere;outline:none}
-.manual-path {min-width:0}
+.manual-header h1 {min-width:0;margin:0;line-height:1.4;overflow-wrap:anywhere;outline:none}
 .manual button,.manual button:not(:disabled):hover {transform:none}
 .manual-back {
   display:grid;place-items:center;flex:none;width:38px;height:38px;
   background:var(--paper);border:1px solid var(--line);border-radius:50%;
 }
-.manual-crumbs,.manual-crumbs button {display:flex;align-items:center}
-.manual-crumbs {gap:2px;color:var(--accent);font-size:13px;margin:0 0 2px -5px}
-.manual-crumbs button {padding:3px 5px}
 .manual-search {height:46px;margin-bottom:18px}
 .manual-search button {display:grid;place-items:center;width:30px;height:30px;margin-right:-7px}
 .manual-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .manual-grid .panel {margin:0;min-width:0}
 .manual-grid .manual-link {min-height:64px}
-.manual-where {color:var(--accent);font-size:14px;margin:0 0 14px;overflow-wrap:anywhere}
 .manual-intro,.manual-tip {line-height:1.7;margin:0 0 14px;overflow-wrap:anywhere}
 .manual-tip {margin:14px 0 0;font-size:13px}
 .manual-table {margin:0}

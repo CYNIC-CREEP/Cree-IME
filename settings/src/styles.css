@@ -42,10 +42,27 @@ aside .collapse{flex-shrink:0}
 .candidate-stage .candidate span{white-space:nowrap;flex-shrink:0;align-items:center;line-height:1.4}.candidate-stage .candidate.vertical{flex-direction:column;align-items:stretch}.candidate-code{display:block;white-space:nowrap;margin-top:5px;line-height:1.5}
 .file-list{gap:4px}.dict-file{display:flex;align-items:center;gap:12px;text-align:left;width:100%;padding:10px 8px;min-width:0;border-radius:16px}
 .dict-file>span{flex:1;min-width:0}.dict-file strong,.dict-file small{display:block;overflow-wrap:anywhere}.dict-file strong{font-weight:500}.dict-file svg{flex:none;color:var(--muted)}.dict-file:hover{transform:none}
-.transfer-panel{padding:16px 0;display:grid;gap:12px}.transfer-meta{display:flex;align-items:center;justify-content:space-between;gap:10px}.transfer-panel progress{display:block;width:100%;height:8px;appearance:none;border:0;border-radius:999px;overflow:hidden;background:var(--line)}.transfer-panel progress::-webkit-progress-bar{background:var(--line);border-radius:999px}.transfer-panel progress::-webkit-progress-value{background:var(--accent);border-radius:999px;transition:width .2s}.transfer-panel progress::-moz-progress-bar{background:var(--accent)}
+.transfer-panel{padding:16px 0;display:grid;gap:12px}.transfer-meta{display:flex;align-items:center;justify-content:space-between;gap:10px}.transfer-panel progress,.diagnostic-progress progress{display:block;width:100%;height:8px;appearance:none;border:0;border-radius:999px;overflow:hidden;background:var(--line)}.transfer-panel progress::-webkit-progress-bar,.diagnostic-progress progress::-webkit-progress-bar{background:var(--line);border-radius:999px}.transfer-panel progress::-webkit-progress-value,.diagnostic-progress progress::-webkit-progress-value{background:var(--accent);border-radius:999px;transition:width .2s}.transfer-panel progress::-moz-progress-bar,.diagnostic-progress progress::-moz-progress-bar{background:var(--accent)}
 .dict-dialog{width:min(620px,calc(100vw - 32px));max-height:calc(100vh - 40px);border:1px solid var(--line);border-radius:24px;padding:24px;background:var(--paper);color:var(--ink);box-shadow:0 16px 60px #0003;margin:auto;overflow-x:hidden;overflow-y:auto}
 .dict-dialog::backdrop{background:#10182055}.dialog-heading,.dialog-meta{display:flex;align-items:center;justify-content:space-between;gap:12px}.dialog-heading h2{font-size:20px;font-weight:650;margin:0}.dialog-heading>div{min-width:0;overflow-wrap:anywhere}.dialog-meta{margin:12px 0}.dict-header{white-space:pre-wrap;font-size:12px;background:var(--bg);padding:12px;border-radius:12px;max-height:160px;overflow-y:auto}
 .dict-sample{max-height:46vh;overflow-y:auto;margin:8px 0 12px}.dict-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) minmax(0,.45fr);gap:8px;padding:9px 0;border-bottom:1px solid var(--line);font-size:13px}.dict-row span{min-width:0;overflow-wrap:anywhere}.dict-row span:nth-child(n+2){color:var(--muted)}
+
+/* All popup action pairs share geometry. Keep icon-only cancellation square. */
+.dict-dialog.summary-dialog{width:min(455px,calc(100vw - 42px))}
+.summary-dialog .dialog-heading h2{font-size:18px;font-weight:600}
+dialog .dialog-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:10px;margin-top:22px}
+dialog .dialog-actions>button,dialog .dict-pagination>button{
+ display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;
+ border:1px solid transparent;border-radius:var(--radius-pill);white-space:nowrap
+}
+dialog .dialog-actions>button:not(.icon-button){padding:8px 14px}
+dialog .dialog-actions>button:not(.primary),dialog .dict-pagination>button{
+ background:var(--bg);border-color:color-mix(in srgb,var(--line) 76%,var(--muted));color:var(--ink)
+}
+dialog .dict-pagination>button{padding:7px 12px}
+dialog .dialog-actions>button:not(.primary):not(:disabled):hover,dialog .dict-pagination>button:not(:disabled):hover{
+ background:var(--hover);border-color:var(--muted)
+}
 
 .sidebar-task{display:flex;align-items:center;justify-content:center;gap:8px;flex:none;padding:8px;border-radius:999px;background:var(--selected);color:var(--accent);font-size:12px}.sidebar-task:hover{transform:none}
 
@@ -73,7 +90,7 @@ button:focus:not(:focus-visible){outline:none}aside nav button:focus-visible,.co
 @media(max-width:520px){.setting>.cree-select,.setting>.segment,.setting>.range-control,.setting>.theme-color{flex-basis:min(100%,var(--setting-control-width));width:min(100%,var(--setting-control-width))}.setting>.segment button{font-size:12px}}
 
 /* V0.14 lexicon workspace */
-.maintenance-results{display:grid;gap:6px;padding:12px 0;max-height:220px;overflow:auto;overflow-wrap:anywhere}.dict-pagination{justify-content:space-between;padding:10px 0}.pack-name{display:flex;align-items:center;gap:6px;text-align:left}.pack-browser{margin-top:16px;padding-bottom:12px}.pack-browser .search{margin:10px 0}.pack-browser .phrase-edit{margin:12px 0;padding:10px}.pack-browser small.block{display:block}.dict-dialog .search{margin:8px 0}
+.dict-pagination{justify-content:space-between;padding:10px 0}.pack-name{display:flex;align-items:center;gap:6px;text-align:left}.pack-browser{margin-top:16px;padding-bottom:12px}.pack-browser .search{margin:10px 0}.pack-browser .phrase-edit{margin:12px 0;padding:10px}.pack-browser small.block{display:block}.dict-dialog .search{margin:8px 0}
 
 /* V0.15 unified page actions */
 main{position:relative}.global-apply{position:sticky;top:0;z-index:10;float:right;margin:0 max(0px,calc((100% - 790px)/2)) -42px auto;display:flex;justify-content:flex-end;pointer-events:none}.global-apply button{pointer-events:auto;min-width:80px;height:42px}.page>.page-heading:first-child,.page>h1:first-child{padding-right:96px;min-height:42px}.guide-actions{display:flex;justify-content:flex-end;margin:-8px 0 8px}.guide-detail{display:block;padding:6px 12px 12px;line-height:1.5}.phrase-row{min-height:46px}.phrase-row .row-actions{flex-shrink:0}
