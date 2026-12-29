@@ -7,19 +7,19 @@ class Installer(unittest.TestCase):
  def test_installer_ui_patterns_match_release_pair(self):
     root=Path(__file__).resolve().parents[1]
     probe=(root/'scripts/ci-installer-ui.ps1').read_text(encoding='utf-8-sig')
-    current=re.search(r'Name "Cree IME (V\d+\.\d+) Beta"',N)[1]
+    current=re.search(r'Name "Cree IME (V\d+\.\d+\.\d+)"',N)[1]
     previous=re.search(r"upgrade-old/Cree-IME-(V\d+\.\d+)-Setup\.exe",probe)[1]
-    self.assertNotEqual(current,previous)
+    self.assertEqual((previous,current),('V0.44','V0.44.0'))
     self.assertIn('smoke-input/Cree-IME-'+current+'-Setup.exe',probe)
     self.assertIn('StrCmp $R0 "'+previous+'" upgrade_check',N)
     wizard=(root/'cree/wizard/CreeWizard.cpp').read_text(encoding='utf8')
-    self.assertIn('Version[]=L"'+current+' Beta"',wizard)
+    self.assertIn('Version[]=L"'+current+'"',wizard)
     self.assertIn('CreeWizard::Open /NOUNLOAD "update" "$UpgradeFrom" "$INSTDIR"',N)
     self.assertIn('CreeWizard::Open /NOUNLOAD "fresh" "" "$INSTDIR"',N)
     # Escape dots in the expected regex, just as the real wizard probe does.
     upgrade,fresh=re.search(r"\$pattern=if\(\$upgrade\)\{'([^']+)'\}else\{'([^']+)'\}",probe).groups()
-    self.assertEqual(upgrade,'^Cree IME '+re.escape(current)+' Beta - 更新$')
-    self.assertEqual(fresh,'^Cree IME '+re.escape(current)+' Beta - 安装$')
+    self.assertEqual(upgrade,'^Cree IME '+re.escape(current)+' - 更新$')
+    self.assertEqual(fresh,'^Cree IME '+re.escape(current)+' - 安装$')
  def test_running_upgrade_handshake(self):
     root=Path(__file__).resolve().parents[1]
     workflow=(root/'.github/workflows/cree-windows.yml').read_text(encoding='utf8')

@@ -107,7 +107,7 @@ BEGIN
             VALUE "Comments", "Powered by RIME | 中州韵输入法引擎"
             VALUE "CompanyName", "式恕堂"
             VALUE "FileDescription", "Cree IME算法服务"
-            VALUE "FileVersion", FILE_VERSION
+            VALUE "FileVersion", STRZ(FILE_VERSION)
             VALUE "InternalName", "CreeIMEServer"
             VALUE "LegalCopyright", "式恕堂 版权所无"
             VALUE "OriginalFilename", "CreeIMEServer.exe"
@@ -207,7 +207,7 @@ BEGIN
             VALUE "Comments", "Powered by RIME | 中州韻輸入法引擎"
             VALUE "CompanyName", "式恕堂"
             VALUE "FileDescription", "Cree IME算法服務"
-            VALUE "FileVersion", FILE_VERSION
+            VALUE "FileVersion", STRZ(FILE_VERSION)
             VALUE "InternalName", "CreeIMEServer"
             VALUE "LegalCopyright", "式恕堂 版權所無"
             VALUE "OriginalFilename", "CreeIMEServer.exe"
@@ -287,7 +287,7 @@ BEGIN
             VALUE "Comments", "Powered by RIME | Rime Input Method Engine"
             VALUE "CompanyName", "Shishutang"
             VALUE "FileDescription", "Cree IME Server"
-            VALUE "FileVersion", FILE_VERSION
+            VALUE "FileVersion", STRZ(FILE_VERSION)
             VALUE "InternalName", "CreeIMEServer"
             VALUE "LegalCopyright", "Copyleft RIME Developers"
             VALUE "OriginalFilename", "CreeIMEServer.exe"

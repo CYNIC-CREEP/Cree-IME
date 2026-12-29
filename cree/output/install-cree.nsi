@@ -8,16 +8,17 @@
 !include "StrFunc.nsh"
 ${UnStrStr}
 ${StrStr}
-Name "Cree IME V0.44 Beta"
-OutFile "archives\Cree-IME-V0.44-Setup.exe"
+Name "Cree IME V0.44.0"
+OutFile "archives\Cree-IME-V0.44.0-Setup.exe"
 InstallDir "$PROGRAMFILES64\Cree IME"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
-VIProductVersion "0.0.44.0"
+VIProductVersion "0.44.0.0"
+VIAddVersionKey "ProductVersion" "0.44.0.0"
 VIAddVersionKey "ProductName" "Cree IME"
 VIAddVersionKey "LegalCopyright" "Cree IME contributors, GPL-3.0"
-VIAddVersionKey "FileVersion" "0.0.44.0"
-VIAddVersionKey "FileDescription" "Cree IME V0.44 Beta installer"
+VIAddVersionKey "FileVersion" "0.44.0.0"
+VIAddVersionKey "FileDescription" "Cree IME V0.44.0 installer"
 Icon "cree-installer.ico"
 UninstallIcon "cree-installer.ico"
 LoadLanguageFile "${NSISDIR}\Contrib\Language files\SimpChinese.nlf"
@@ -90,8 +91,10 @@ Function RestorePrevious
   Call ReleaseUpgradeGuard
   Call ReleaseFrontGate
   StrCmp $OldStopped "1" 0 no_restore
-  StrCmp $UpgradeFrom "V0.43" +2
+  StrCmp $UpgradeFrom "V0.44" restore_checked
+  StrCmp $UpgradeFrom "V0.43" restore_checked
   StrCmp $UpgradeFrom "V0.42" 0 no_restore
+restore_checked:
   SetRegView 64
   ReadRegStr $R1 HKLM "${UNINSTALLKEY}" "InstallLocation"
   StrCmp $R1 "$INSTDIR" 0 no_restore
@@ -241,7 +244,7 @@ FunctionEnd
 
 Function .onInit
   !insertmacro FrontEnd
-  ; Beta: ordinary double-click installation, with the same isolation checks.
+  ; Ordinary double-click installation, with the same isolation checks.
   ${IfNot} ${IsNativeAMD64}
     Goto incompatible
   ${EndIf}
@@ -261,6 +264,7 @@ Function .onInit
   ReadRegStr $R0 HKLM "${UNINSTALLKEY}" "DisplayVersion"
   StrCmp $R0 "V0.33" upgrade_check
   StrCmp $R0 "V0.34" upgrade_check
+  StrCmp $R0 "V0.44" upgrade_check
   StrCmp $R0 "V0.43" upgrade_check
   StrCmp $R0 "V0.42" upgrade_check
   StrCmp $R0 "V0.41" upgrade_check
@@ -521,6 +525,7 @@ backup_done:
   IfErrors upgrade_failed
   StrCmp $UpgradeFrom "V0.33" inplace_eligible
   StrCmp $UpgradeFrom "V0.34" inplace_eligible
+  StrCmp $UpgradeFrom "V0.44" inplace_eligible
   StrCmp $UpgradeFrom "V0.43" inplace_eligible
   StrCmp $UpgradeFrom "V0.42" inplace_eligible
   StrCmp $UpgradeFrom "V0.41" inplace_eligible
@@ -747,7 +752,7 @@ extract_payload:
   StrCpy $InstallStage "swap-program-directory"
   StrCpy $ChildResult "staged-payload-ready"
   Call RecordInstallStage
-  ; A user may reopen a V0.42 window while the new files are extracted.
+  ; A user may reopen a settings window while the new files are extracted.
   StrCpy $Rechecked "0"
   !insertmacro CreeStage 34 "正在确认旧版已完全退出"
 recheck_before_swap:
@@ -816,8 +821,8 @@ program_ready:
   SetRegView 64
   ; Existing ARP version stays old until readiness passes, permitting repair retry.
   StrCmp $InPlace "1" arp_common
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.44 Beta"
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.44"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.44.0"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.44.0"
 arp_common:
   WriteRegStr HKLM "${UNINSTALLKEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
   WriteRegStr HKLM "${UNINSTALLKEY}" "InstallLocation" "$INSTDIR"
@@ -958,22 +963,24 @@ native_audit_done:
   StrCpy $R0 "commit-version"
   ClearErrors
   SetRegView 64
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.44 Beta"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.44.0"
   IfErrors failed
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.44"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.44.0"
   IfErrors failed
   StrCmp $InPlace "1" 0 done
   Delete "$INSTDIR\cree-upgrade-baseline\custom_phrase.dict.yaml"
   RMDir "$INSTDIR\cree-upgrade-baseline"
   ; Scope cleanup to this transaction and the verified, pristine prior release.
-  StrCmp $UpgradeFrom "V0.43" +8
-  StrCmp $UpgradeFrom "V0.42" +7
-  StrCmp $UpgradeFrom "V0.41" +6
-  StrCmp $UpgradeFrom "V0.40" +5
-  StrCmp $UpgradeFrom "V0.39" +4
-  StrCmp $UpgradeFrom "V0.38" +3
-  StrCmp $UpgradeFrom "V0.37" +2
+  StrCmp $UpgradeFrom "V0.44" retire_checked
+  StrCmp $UpgradeFrom "V0.43" retire_checked
+  StrCmp $UpgradeFrom "V0.42" retire_checked
+  StrCmp $UpgradeFrom "V0.41" retire_checked
+  StrCmp $UpgradeFrom "V0.40" retire_checked
+  StrCmp $UpgradeFrom "V0.39" retire_checked
+  StrCmp $UpgradeFrom "V0.38" retire_checked
+  StrCmp $UpgradeFrom "V0.37" retire_checked
   StrCmp $UpgradeFrom "V0.36" 0 keep_previous
+retire_checked:
   Push $INSTDIR
   StrCpy $INSTDIR $PreviousDir
   StrCpy $PathMode "Retire"

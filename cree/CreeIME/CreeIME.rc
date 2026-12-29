@@ -75,7 +75,7 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "式恕堂"
             VALUE "FileDescription", "Cree IME輸入法"
-            VALUE "FileVersion", FILE_VERSION
+            VALUE "FileVersion", STRZ(FILE_VERSION)
             VALUE "InternalName", "Cree"
             VALUE "LegalCopyright", "式恕堂 版權所無"
             VALUE "OriginalFilename", "cree.ime"
@@ -86,7 +86,7 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "式恕堂"
             VALUE "FileDescription", "Cree IME輸入法"
-            VALUE "FileVersion", FILE_VERSION
+            VALUE "FileVersion", STRZ(FILE_VERSION)
             VALUE "InternalName", "Cree"
             VALUE "LegalCopyright", "式恕堂 版權所無"
             VALUE "OriginalFilename", "cree.ime"

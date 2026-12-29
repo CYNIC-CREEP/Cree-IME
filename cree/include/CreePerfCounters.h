@@ -8,6 +8,9 @@
 // strings, keys, paths, pointers, handles or IPC identifiers. The collector
 // only needs read access. Never use shared values for service decisions.
 namespace cree_perf {
+// Monotonic component revision, independent of the displayed release.
+// Older clients and servers still use the same statistics page layout.
+constexpr LONG native_revision=45;
 enum Counter {
   Revision, Connections, ConnectionsPeak, Workers, WorkersPeak, Sessions,
   SessionsPeak, Created, Removed, Closed, Orphans, TransportErrors,
@@ -41,7 +44,7 @@ struct Page {
     mapping=CreateFileMappingW(INVALID_HANDLE_VALUE,nullptr,PAGE_READWRITE,0,bytes,name);
     if (!mapping || GetLastError()==ERROR_ALREADY_EXISTS) return;
     data=static_cast<volatile LONG64*>(MapViewOfFile(mapping,FILE_MAP_WRITE,0,0,bytes));
-    if (data) InterlockedExchange64(data+Revision,44);
+    if (data) InterlockedExchange64(data+Revision,native_revision);
   }
   ~Page() {
     if (data) UnmapViewOfFile(const_cast<LONG64*>(data));

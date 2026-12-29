@@ -1,3 +1,4 @@
+import { useDarkInk } from '../settings/src/services/colorContrast'
 import {plainCode,wordMatches} from '../settings/src/services/vocabulary'
 import {manual,searchManual} from '../settings/src/services/manual'
 import {guideGroup,guideCodes,compactValue,formulaTips} from '../settings/src/services/guide-format'
@@ -76,3 +77,12 @@ check(topicText('common-keys').includes('直接查看'),'always visible shortcut
 check(finds('姓名简拼','name-input') && finds('/rmoyx','name-input') && finds('zxm','name-input'),'name initials')
 check(finds('同音姓名排序','name-manage')&&topicText('name-input').includes('全拼和简拼共用顺序'),'local name preference')
 console.log('PASS: V0.44 manual routes for candidate dialogs, Base browser, initials and visible controls')
+
+// Black and white have equal contrast near #757575. A brightness shortcut
+// misclassifies saturated red and blue even with the same channel total.
+for (const [color, dark] of Object.entries({
+  '#222222': false, '#757575': false, '#767676': true, '#F5F5F5': true,
+  '#C1BE5C': true, '#cfc98c': true, '#ff0000': true, '#0000ff': false,
+  '#00ff00': true, '#000000': false, '#ffffff': true,
+})) check(useDarkInk(color) === dark, 'swatch contrast ' + color)
+console.log('PASS: candidate theme color code contrast')

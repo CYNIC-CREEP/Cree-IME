@@ -13,6 +13,17 @@ def unpack_phrases(path):
       rows[code]=words.split("\t")
   return rows
 class Stage(unittest.TestCase):
+ def test_stable_version_sources(self):
+  from sync_version import sync
+  release=sync()
+  manifest=json.loads((OUT/'cree-manifest.json').read_text(encoding='utf8'))
+  self.assertEqual(release,'0.44.0')
+  self.assertEqual(manifest['product'],'V'+release)
+  workflow=(R/'.github/workflows/cree-windows.yml').read_text(encoding='utf8')
+  self.assertIn('refs/heads/v'+release+"'",workflow)
+  self.assertIn('name: Cree IME V'+release+'\n',workflow)
+  self.assertIn('delivery/Cree-IME-V'+release+'-Setup.exe',workflow)
+
  def test_manifest(self):
   manifest=json.loads((OUT/'cree-manifest.json').read_text(encoding='utf-8-sig')); actual={f.relative_to(OUT).as_posix():digest(f) for f in OUT.rglob('*') if f.is_file() and f.name!='cree-manifest.json'}
   self.assertEqual(actual,manifest['files']); self.assertEqual(manifest['phrase_count'],len(records(PRESETS/'custom_phrase.append.txt')))
@@ -225,7 +236,7 @@ class Stage(unittest.TestCase):
   self.assertIn('CreeIMENamedPipe',(root/'include/CreeIPC.h').read_text(encoding='utf-8-sig'))
   n=(root/'output/install-cree.nsi').read_text(encoding='utf-8-sig')
   self.assertNotIn('/CREE-TEST',n)
-  self.assertIn('Cree-IME-V0.44-Setup.exe',n)
+  self.assertIn('Cree-IME-V0.44.0-Setup.exe',n)
   self.assertIn('File "CreeIMESettings.exe"',n)
   self.assertIn('IfFileExists "$INSTDIR" existing',n)
   self.assertIn('Function un.onInit',n)

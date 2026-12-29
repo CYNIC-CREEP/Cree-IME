@@ -7,7 +7,7 @@ $log = Join-Path $root 'smoke-diagnostics'
 New-Item -ItemType Directory -Force $log | Out-Null
 $dir = Join-Path $env:ProgramFiles 'Cree IME'
 $data = Join-Path $env:APPDATA 'CreeIME'
-$installer = Join-Path $root 'smoke-input/Cree-IME-V0.44-Setup.exe'
+$installer = Join-Path $root 'smoke-input/Cree-IME-V0.44.0-Setup.exe'
 $clsid = '{E2390AC5-899F-4F8C-9D15-B3F780B6A127}'
 $profile = '{A9F405E1-6325-4B2D-87AF-BA2981D4E730}'
 $originalClsid = '{A3F4CDED-B1E9-41EE-9CA6-7B4D0DE6CB0A}'
@@ -99,7 +99,7 @@ try {
   }
   $before = Snapshot-Original
   $before | Set-Content (Join-Path $log 'original-before.json')
-  # Install the actual beta package without any experimental flag.
+  # Install the actual package without any experimental flag.
   try { Invoke-Checked $installer @('/S') 420 } catch { Write-InstallFailure; throw }
   Invoke-Checked (Join-Path $dir 'CreeIMEServer.exe') @('/ready') 60
   Assert-True (Test-Path -LiteralPath $uninstallKey) 'Cree uninstall entry'

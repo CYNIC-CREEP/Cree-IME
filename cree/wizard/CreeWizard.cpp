@@ -34,7 +34,7 @@ using std::wstring;
 constexpr int W=680,H=450;
 constexpr UINT Change=WM_APP+46;
 constexpr wchar_t Class[]=L"CreeIME.Setup";
-constexpr wchar_t Version[]=L"V0.44 Beta";
+constexpr wchar_t Version[]=L"V0.44.0";
 constexpr ARGB Ink=0xff183757, Dim=0xff506984, Blue=0xff286ab3, White=0xffffffff;
 enum class Page { Start, License, Busy, Done, Error, Retry };
 enum class Mode { Fresh, Upgrade, Remove };

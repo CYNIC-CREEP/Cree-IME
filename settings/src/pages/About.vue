@@ -35,7 +35,7 @@ onActivated(()=>{reading.value=false;void refreshAuto()})
  <h1>关于</h1>
  <div class="hero">
   <img class="brand-icon hero-icon" :src="brandIcon" alt="Cree" draggable="false"/>
-  <div><h2>Cree IME {{displayVersion}} Beta</h2><small>万象 Base 18.2.1 / librime 1.18.0</small></div>
+  <div><h2>Cree IME {{displayVersion}}</h2><small>万象 Base 18.2.1 · librime 1.18.0</small></div>
  </div>
  <div class="panel">
   <ManualLink id="open-manual" label="使用手册" @click="openManual"><BookOpen :size="18" aria-hidden="true"/></ManualLink>

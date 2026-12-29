@@ -59,7 +59,7 @@ button:focus:not(:focus-visible){outline:none}aside nav button:focus-visible,.co
 
 /* V0.13: aligned selection controls; native switches retain their recognizable size. */
 :root{--setting-control-width:220px;--setting-control-height:42px}
-.setting>.cree-select,.setting>.segment,.setting>.range-control{width:min(var(--setting-control-width),52%);max-width:100%;min-width:0;flex:0 1 var(--setting-control-width);margin-left:auto}
+.setting>.cree-select,.setting>.segment,.setting>.range-control,.setting>.theme-color{width:min(var(--setting-control-width),52%);max-width:100%;min-width:0;flex:0 1 var(--setting-control-width);margin-left:auto}
 .setting>.cree-select>.select-trigger{width:100%;max-width:none;min-height:var(--setting-control-height);height:var(--setting-control-height)}
 .setting>.segment{height:var(--setting-control-height);align-items:stretch}
 .setting>.segment button{flex:1;min-width:0;justify-content:center;white-space:nowrap;padding:5px 6px}
@@ -70,7 +70,7 @@ button:focus:not(:focus-visible){outline:none}aside nav button:focus-visible,.co
 .phrase-tabs button{flex:1;justify-content:center}
 .phrase-center .page{max-width:none}
 .phrase-center .embedded-actions{justify-content:flex-end;margin-bottom:12px}
-@media(max-width:520px){.setting>.cree-select,.setting>.segment,.setting>.range-control{flex-basis:min(100%,var(--setting-control-width));width:min(100%,var(--setting-control-width))}.setting>.segment button{font-size:12px}}
+@media(max-width:520px){.setting>.cree-select,.setting>.segment,.setting>.range-control,.setting>.theme-color{flex-basis:min(100%,var(--setting-control-width));width:min(100%,var(--setting-control-width))}.setting>.segment button{font-size:12px}}
 
 /* V0.14 lexicon workspace */
 .maintenance-results{display:grid;gap:6px;padding:12px 0;max-height:220px;overflow:auto;overflow-wrap:anywhere}.dict-pagination{justify-content:space-between;padding:10px 0}.pack-name{display:flex;align-items:center;gap:6px;text-align:left}.pack-browser{margin-top:16px;padding-bottom:12px}.pack-browser .search{margin:10px 0}.pack-browser .phrase-edit{margin:12px 0;padding:10px}.pack-browser small.block{display:block}.dict-dialog .search{margin:8px 0}
@@ -80,11 +80,31 @@ main{position:relative}.global-apply{position:sticky;top:0;z-index:10;float:righ
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:0.01ms!important;transition-duration:0.01ms!important}}
 
 /* V0.16 aligned actions and compact guide rows */
-.theme-actions{display:flex;gap:8px;align-items:center;justify-content:flex-end;width:220px;max-width:100%}.theme-actions .primary{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:1;min-height:42px;padding:8px 12px}.theme-color{width:220px;display:flex;align-items:center;justify-content:flex-end;gap:12px}.theme-color input[type=color]{height:34px;width:56px;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:3px}.guide-search-row{display:flex;align-items:center;gap:8px;margin-bottom:12px}.guide-search-row .search{flex:1;min-width:0;margin:0}.phrase-list .phrase-row{grid-template-columns:minmax(72px,28%) minmax(0,1fr) auto;min-height:54px;gap:10px}.phrase-list .phrase-row>code,.phrase-list .phrase-value{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}.phrase-list .row-actions{gap:2px}.phrase-list .icon-button{width:32px;height:32px}.guide-detail pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0}.guide-detail{border-bottom:1px solid var(--line)}.page:has(.tiles)>h1,.page:has(.maintenance)>h1{padding-right:0;min-height:0}
-@media(max-width:680px){.theme-actions,.theme-color{width:200px}.phrase-list .phrase-row{grid-template-columns:minmax(54px,25%) minmax(0,1fr) auto;gap:4px}.phrase-list .icon-button{width:27px;height:32px}}
+.theme-actions{display:flex;gap:8px;align-items:center;justify-content:flex-end;width:220px;max-width:100%}.theme-actions .primary{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:1;min-height:42px;padding:8px 12px}.guide-search-row{display:flex;align-items:center;gap:8px;margin-bottom:12px}.guide-search-row .search{flex:1;min-width:0;margin:0}.phrase-list .phrase-row{grid-template-columns:minmax(72px,28%) minmax(0,1fr) auto;min-height:54px;gap:10px}.phrase-list .phrase-row>code,.phrase-list .phrase-value{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}.phrase-list .row-actions{gap:2px}.phrase-list .icon-button{width:32px;height:32px}.guide-detail pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0}.guide-detail{border-bottom:1px solid var(--line)}.page:has(.tiles)>h1,.page:has(.maintenance)>h1{padding-right:0;min-height:0}
+@media(max-width:680px){.theme-actions{width:200px}.phrase-list .phrase-row{grid-template-columns:minmax(54px,25%) minmax(0,1fr) auto;gap:4px}.phrase-list .icon-button{width:27px;height:32px}}
 
-/* V0.17: native color wells are styled in both light and dark themes. */
-.theme-color{max-width:100%;min-width:0}.theme-color small{white-space:nowrap;font-variant-numeric:tabular-nums}.theme-color input[type=color]{appearance:none;-webkit-appearance:none;flex:0 0 112px;width:112px;max-width:52%;min-width:0;height:34px;padding:0;border:0;border-radius:12px;background:transparent;overflow:hidden;cursor:pointer;box-shadow:0 0 0 1px var(--line)}.theme-color input[type=color]::-webkit-color-swatch-wrapper{padding:0;border-radius:12px}.theme-color input[type=color]::-webkit-color-swatch{border:0;border-radius:12px}.theme-color input[type=color]::-moz-color-swatch{border:0;border-radius:12px}.theme-color input[type=color]:focus-visible{outline:2px solid var(--accent);outline-offset:3px}.theme-color input[type=color]:disabled{opacity:.55;cursor:default}.panel>.more{margin:8px 0 12px;border-radius:var(--radius-control);min-height:42px}.panel>.more+.file-list{margin-bottom:12px}.theme-actions,.theme-color{margin-left:auto;flex:0 1 var(--setting-control-width)}
+/* Keep the native picker as the full keyboard and pointer target. */
+.theme-color{position:relative;height:var(--setting-control-height);border-radius:var(--radius-pill)}
+.theme-color input[type=color]{
+ display:block;appearance:none;width:100%;height:100%;padding:0;
+ border:1px solid var(--line);border-radius:inherit;background:transparent;cursor:pointer
+}
+.theme-color input[type=color]::-webkit-color-swatch-wrapper{padding:0;border-radius:inherit}
+.theme-color input[type=color]::-webkit-color-swatch{border:0;border-radius:inherit}
+.theme-color input[type=color]::-moz-color-swatch{border:0;border-radius:inherit}
+.theme-color input[type=color]:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.theme-color input[type=color]:disabled{cursor:default}
+.theme-color:has(input:disabled){opacity:.55}
+.theme-color span{
+ position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;user-select:none;
+ font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:.02em;
+ color:#fff;text-shadow:0 1px 3px #000a
+}
+.theme-color.dark-ink span{color:#000;text-shadow:0 1px 3px #fffc}
+@media(forced-colors:active){
+ .theme-color span{forced-color-adjust:none}
+}
+.panel>.more{margin:8px 0 12px;border-radius:var(--radius-control);min-height:42px}.panel>.more+.file-list{margin-bottom:12px}.theme-actions{margin-left:auto;flex:0 1 var(--setting-control-width)}
 @media(prefers-reduced-motion:reduce){.cree-switch span,.primary,.icon-button,nav button{transition:none!important}}
 
 /* Paint across the whole scrollport, including shadows outside the
