@@ -1,0 +1,174 @@
+name: V0.44.1 installed settings, restart, diagnostics and Notepad
+on:
+  push:
+    branches: [ci/v0441-stable-settings]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  baseline:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: cree-v0441-stable-staging-226075a278e2bf0805bc551ae5352b1edbc7ec3c
+          run-id: 52468959798
+          github-token: ${{ github.token }}
+          path: baseline
+      - name: Enable Chinese for the disposable RichEdit user
+        shell: powershell
+        run: |
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Disposable runner only' }
+          $languages=New-WinUserLanguageList zh-CN
+          $languages.Add('en-US')
+          Set-WinUserLanguageList $languages -Force
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Run on Windows Server's inbox Notepad
+        env:
+          CREE_DISPOSABLE_TSF_TEST: '1'
+        shell: pwsh
+        run: |
+          if($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or (Test-Path "$env:APPDATA/CreeIME")){throw 'Disposable user only'}
+          $p=Start-Process 'baseline/Cree-IME-V0.44.1-Setup.exe' -ArgumentList /S -PassThru -WindowStyle Hidden
+          if(!$p.WaitForExit(420000) -or $p.ExitCode){throw 'Installer'}
+          cl.exe /nologo /utf-8 /EHsc /O2 /std:c++17 /MT tests\notepad_probe.cpp
+          if($LASTEXITCODE){throw 'Host compile'}
+          $root=Join-Path $env:ProgramFiles 'Cree IME'
+          $server=Join-Path $root 'CreeIMEServer.exe'
+          $settings=Join-Path $root 'CreeIMESettings.exe'
+          function Invoke-CreeTest([string]$exe,[string[]]$argsList,[int]$limit){
+            $proc=Start-Process -FilePath $exe -ArgumentList $argsList -PassThru -WindowStyle Hidden
+            if(!$proc.WaitForExit($limit) -or $proc.ExitCode){throw "Failed $argsList"}
+          }
+          Invoke-CreeTest $settings @('--ci-personal') 420000
+          $old=Get-Process -Name CreeIMEServer
+          if($old.Count -ne 1 -or $old.Path -ne $server){throw 'Expected the freshly installed server'}
+          Invoke-CreeTest $server @('/quit') 30000
+          if(!$old.WaitForExit(30000)){throw 'Old test process'}
+          Invoke-CreeTest $settings @('--ci-model-test') 700000
+          $data=Join-Path $env:APPDATA 'CreeIME'
+          $receipt=Get-Content -Raw -LiteralPath "$data/cree-grammar-verified.json" | ConvertFrom-Json
+          if(!$receipt.id -or (Get-FileHash -LiteralPath "$data/wanxiang-lts-zh-hans.gram").Hash -ine $receipt.sha256){throw 'Official model receipt'}
+          if(!(Select-String -LiteralPath "$data/build/wanxiang.schema.yaml" -Pattern 'contextual_suggestions:\s+true')){throw 'Model configuration'}
+          Write-Host "Official grammar SHA256 $($receipt.sha256)"
+          $service=Start-Process -FilePath $server -ArgumentList /ensure -PassThru -WindowStyle Hidden
+          Invoke-CreeTest $server @('/ready') 60000
+          $fixtures=@{
+            'yj'='袁晶'
+            'hjf'='韩锦帆'
+            'yuanjing'='袁晶'
+            'zhangwei'='张伟'
+            'wojiaozhangwei'='我叫张伟'
+            'lixiang'='理想'
+            'luyou'='旅游'
+            'nvhai'='女孩'
+            'nuhai'='女孩'
+            'lvshui'='绿水'
+            'shvrvfa'='输入法'
+            'codex'='Codex'
+            'githubxiangmu'='GitHub项目'
+            'dakaivscode'='打开VS Code'
+            'woshixuesheng'='我是学生'
+            'wuyue'='吾悦'
+            'wuyueguangchang'='吾悦广场'
+            'chayanyuese'='茶颜悦色'
+            'shichahaizhan'='什刹海站'
+            'bawangchaji'='霸王茶姬'
+            'hefeinanzhan'='合肥南站'
+            'guangzhoubaiyunguojijichang'='广州白云国际机场'
+            'xibeiyoumiancun'='西贝莜面村'
+            'saliya'='萨莉亚'
+            'banumaoduhuoguo'='巴奴毛肚火锅'
+            'qidianzhan'='起点站'
+            'haidongxi'='还东西'
+          }
+          $missed=@()
+          foreach($k in $fixtures.Keys){
+            $out="$k.txt"
+            Invoke-CreeTest $server @('/query-candidates',$k,$out) 20000
+            $reply=Get-Content -LiteralPath $out
+            if($reply[0] -ne 'creeq1'){throw 'Protocol'}
+            $expected=[Convert]::ToHexString([Text.Encoding]::UTF8.GetBytes($fixtures[$k])).ToLowerInvariant()
+            $pos=[Array]::IndexOf($reply,$expected)
+            Write-Host "LTS sample $k rank=$pos"
+            if($pos -lt 1 -or $pos -gt 6){$missed+=$k}
+          }
+          & .\notepad_probe.exe
+          if($LASTEXITCODE){throw 'Desktop integration failed'}
+          if($missed.Count){throw "Missing first-page entries $missed"}
+      - name: Check the installed release WebView2 with the verified LTS file
+        env:
+          CREE_DISPOSABLE_TSF_TEST: '1'
+        shell: pwsh
+        run: |
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:GITHUB_ACTIONS -ne 'true'){throw 'Disposable runner only'}
+          npm.cmd install --ignore-scripts --no-fund --no-audit --no-package-lock --no-save playwright-core@1.56.1
+          if($LASTEXITCODE){throw 'Install test library failed'}
+          $root=Join-Path $env:ProgramFiles 'Cree IME'
+          $settings=Join-Path $root 'CreeIMESettings.exe'
+          if(!(Test-Path -LiteralPath "$env:APPDATA/CreeIME/cree-grammar-verified.json")){throw 'No model receipt'}
+          $port=19641
+          foreach($phase in 'first','reopen','draft','recovery','consumed'){
+            if(Get-Process -Name CreeIMESettings -ErrorAction SilentlyContinue){throw 'Unexpected settings process'}
+            $port++
+            $env:PORT_CREE_WEBVIEW=[string]$port
+            $info=[System.Diagnostics.ProcessStartInfo]::new($settings)
+            $info.UseShellExecute=$false
+            $info.Environment['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS']="--remote-debugging-address=127.0.0.1 --remote-debugging-port=$port"
+            $ui=[System.Diagnostics.Process]::Start($info)
+            $limit=[DateTime]::UtcNow.AddSeconds(30)
+            do {
+              Start-Sleep -Milliseconds 300
+              $ui.Refresh()
+            } while(!$ui.HasExited -and !$ui.MainWindowHandle -and [DateTime]::UtcNow -lt $limit)
+            if($ui.HasExited -or $ui.MainWindowTitle -ne 'Cree IME V0.44.1'){throw "Unexpected window $($ui.MainWindowTitle)"}
+            $env:SETTINGS_PID=[string]$ui.Id
+            node tests/installed_settings.cjs $phase
+            if($LASTEXITCODE){throw "Installed settings check $phase failed"}
+            if($phase -eq 'draft'){
+              function Has-CreeMutex([string]$id){
+                $m=$null
+                if(![Threading.Mutex]::TryOpenExisting($id,[ref]$m)){return $false}
+                $m.Dispose()
+                return $true
+              }
+              if($ui.HasExited -or !(Has-CreeMutex "CreeIMESettingsDraft-$($ui.Id)") -or !(Has-CreeMutex "CreeIMESettingsAutoDraft-$($ui.Id)")){throw 'No live draft/capability marker'}
+              $path=Join-Path "$env:APPDATA/CreeIME" 'cree.custom.yaml'
+              $before=(Get-FileHash -LiteralPath $path).Hash
+              $gate=[Threading.Mutex]::new($false,'CreeIMEUpgradeInProgress')
+              $save=[Threading.Mutex]::new($false,'CreeIMEUpgradeSaveDraft')
+              $exclusive=[Threading.Mutex]::new($false,'CreeIMEDeployerExclusiveMutex')
+              try{
+                $wait=Start-Process "$env:windir\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File','scripts\prepare-upgrade.ps1','-Target',('"'+$root+'"')) -WindowStyle Hidden -PassThru
+                if(!$wait.WaitForExit(70000) -or $wait.ExitCode){throw "Real upgrade preparation failed: $($wait.ExitCode)"}
+                if(Get-Process -Name CreeIMEServer -ErrorAction SilentlyContinue){throw 'Left a server'}
+                if((Get-FileHash -LiteralPath $path).Hash -ne $before){throw 'Draft committed without consent'}
+                Write-Host 'PASS: real prepare-upgrade closed dirty settings and stopped the server without applying edits'
+              }finally{
+                $exclusive.Dispose()
+                $save.Dispose()
+                $gate.Dispose()
+              }
+              $service=Join-Path $root 'CreeIMEServer.exe'
+              $new=Start-Process $service -ArgumentList '/ensure' -PassThru -WindowStyle Hidden
+              $ready=Start-Process $service -ArgumentList '/ready' -PassThru -WindowStyle Hidden
+              if(!$ready.WaitForExit(60000) -or $ready.ExitCode -or $new.HasExited){throw 'Service restore'}
+            }
+            if($phase -in 'recovery','consumed'){
+              if((Get-FileHash -LiteralPath $path).Hash -ne $before){throw 'Recovery touched application rules'}
+            }
+            if(!$ui.WaitForExit(20000) -or $ui.ExitCode -ne 0){throw 'Settings close button left a process'}
+            Write-Host "PASS settings $phase exited normally"
+            Write-Host "PASS: installed V0.44.1 WebView2 settings, $phase"
+          }
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: v0441-stable-settings
+          path: settings-proof/*.png
+          retention-days: 7
+          if-no-files-found: warn
