@@ -1,0 +1,32 @@
+name: Repeated TSF menu open and immediate close
+on:
+  push:
+    branches: [ci/v0440-settings-close]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  repeated:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: cree-v0440-staging-305401a72c2b11480159346163e174428c4ccc06
+          run-id: 52435630279
+          github-token: ${{ github.token }}
+          path: smoke-input
+      - name: Enable Chinese for the disposable RichEdit user
+        shell: powershell
+        run: |
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Disposable runner only' }
+          $languages=New-WinUserLanguageList zh-CN
+          $languages.Add('en-US')
+          Set-WinUserLanguageList $languages -Force
+      - name: Repeat the unchanged TSF menu test ten times
+        shell: pwsh
+        run: |
+          ./scripts/ci-menu-repeat.ps1 -Installer smoke-input/Cree-IME-V0.44.0-Setup.exe
