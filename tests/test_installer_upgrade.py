@@ -7,10 +7,10 @@ class Installer(unittest.TestCase):
  def test_installer_ui_patterns_match_release_pair(self):
     root=Path(__file__).resolve().parents[1]
     probe=(root/'scripts/ci-installer-ui.ps1').read_text(encoding='utf-8-sig')
-    current=re.search(r'Name "Cree IME (V\d+\.\d+\.\d+)"',N)[1]
-    previous=re.search(r"upgrade-old/Cree-IME-(V\d+\.\d+)-Setup\.exe",probe)[1]
-    self.assertEqual((previous,current),('V0.44','V0.44.0'))
-    self.assertIn('smoke-input/Cree-IME-'+current+'-Setup.exe',probe)
+    current=re.search(r'Name "Cree IME (V\d+\.\d+\.\d+ Beta \d+)"',N)[1]
+    previous=re.search(r"upgrade-old/Cree-IME-(V\d+\.\d+\.\d+)-Setup\.exe",probe)[1]
+    self.assertEqual((previous,current),('V0.44.0','V0.44.1 Beta 1'))
+    self.assertIn('smoke-input/Cree-IME-'+current.replace(' Beta ','-Beta.')+'-Setup.exe',probe)
     self.assertIn('StrCmp $R0 "'+previous+'" upgrade_check',N)
     wizard=(root/'cree/wizard/CreeWizard.cpp').read_text(encoding='utf8')
     self.assertIn('Version[]=L"'+current+'"',wizard)
@@ -18,12 +18,23 @@ class Installer(unittest.TestCase):
     self.assertIn('CreeWizard::Open /NOUNLOAD "fresh" "" "$INSTDIR"',N)
     # Escape dots in the expected regex, just as the real wizard probe does.
     upgrade,fresh=re.search(r"\$pattern=if\(\$upgrade\)\{'([^']+)'\}else\{'([^']+)'\}",probe).groups()
-    self.assertEqual(upgrade,'^Cree IME '+re.escape(current)+' - 更新$')
-    self.assertEqual(fresh,'^Cree IME '+re.escape(current)+' - 安装$')
+    self.assertEqual(upgrade,'^Cree IME '+re.escape(current).replace(r'\ ',' ')+' - 更新$')
+    self.assertEqual(fresh,'^Cree IME '+re.escape(current).replace(r'\ ',' ')+' - 安装$')
+ def test_hidden_os_window_regression(self):
+    root=Path(__file__).resolve().parents[1]
+    fixture=(root/'tests/idle_settings_fixture.cs').read_text(encoding='utf-8-sig')
+    helper=(root/'scripts/idle-settings.cs').read_text(encoding='utf-8-sig')
+    for cls in ('GDI+ Hook Window Class','IME','OleMainThreadWndClass','CicMarshalWndClass','SystemUserAdapterWindowClass'):
+      self.assertIn('"'+cls+'"',fixture)
+      self.assertIn('"'+cls+'"',helper)
+    for check in ('GetOwnerSid','IsWindowVisible','CreeIMESettingsDraft-','cree-names.lock','cree-model-transfer.lock'):
+      self.assertIn(check,helper)
+    self.assertNotIn('TerminateProcess',helper)
+    self.assertIn('CREE_IDLE_FIXTURE',(root/'scripts/ci-idle-upgrade.ps1').read_text(encoding='utf-8-sig'))
  def test_running_upgrade_handshake(self):
     root=Path(__file__).resolve().parents[1]
     workflow=(root/'.github/workflows/cree-windows.yml').read_text(encoding='utf8')
-    self.assertIn('scenario: [startup, idle]',workflow)
+    self.assertIn('scenario: [startup, idle, hooks]',workflow)
     self.assertIn('ci-idle-upgrade.ps1 -Scenario',workflow)
     self.assertIn('test-upgrade-retry.ps1',(root/'scripts/test-idle-settings.ps1').read_text(encoding='utf-8-sig'))
     gate=(root/'settings/src-tauri/src/upgrade_guard.rs').read_text(encoding='utf8')

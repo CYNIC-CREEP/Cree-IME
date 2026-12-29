@@ -1,6 +1,6 @@
-# Disposable runner only. Verify two actual updates, one started while
-# both V0.44 processes are launching and one with a lingering GUI loop.
-param([ValidateSet('startup','idle')][string]$Scenario='idle')
+# Disposable runner only. Verify real startup and two different residual message loops.
+# Old settings can leave invisible OS helpers after the last editor closes.
+param([ValidateSet('startup','idle','hooks')][string]$Scenario='idle')
 $ErrorActionPreference='Stop'
 if($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows'){throw 'Disposable Windows runner required'}
 $root=Split-Path -Parent $PSScriptRoot
@@ -28,7 +28,7 @@ function Assert-CreeFixtureReady {
     if($running[0].Handle -eq [IntPtr]::Zero){throw 'Failed to retain the service handle'}
     return $running[0]
 }
-Install-CreeFixture 'previous/Cree-IME-V0.44-Setup.exe' 'V0.44'
+Install-CreeFixture 'previous/Cree-IME-V0.44.0-Setup.exe' 'V0.44.0'
 $exe=Join-Path $dir 'CreeIMESettings.exe'
 $server=Join-Path $dir 'CreeIMEServer.exe'
 $custom=Join-Path $data 'cree.custom.yaml'
@@ -52,12 +52,16 @@ if($Scenario -eq 'startup'){
     Move-Item -LiteralPath $exe -Destination (Join-Path $dir 'original-settings.exe')
     $source=Join-Path $root 'tests\idle_settings_fixture.cs'
     Add-Type -TypeDefinition ([IO.File]::ReadAllText($source)) -OutputAssembly $exe -OutputType WindowsApplication -ReferencedAssemblies ([Diagnostics.Process].Assembly.Location)
-    $oldSettings=Start-Process -FilePath $exe -WindowStyle Hidden -PassThru
+    $psi=[Diagnostics.ProcessStartInfo]::new($exe)
+    $psi.UseShellExecute=$false
+    $psi.WindowStyle='Hidden'
+    if($Scenario -eq 'hooks'){$psi.EnvironmentVariables['CREE_IDLE_FIXTURE']='hooks'}
+    $oldSettings=[Diagnostics.Process]::Start($psi)
     Start-Sleep -Milliseconds 1000
     if($oldSettings.HasExited -or $oldSettings.MainWindowHandle -ne [IntPtr]::Zero){throw 'Did not reproduce windowless settings'}
 }
 $started=$oldServer.StartTime
-Install-CreeFixture 'update/Cree-IME-V0.44.0-Setup.exe' 'V0.44.0'
+Install-CreeFixture 'update/Cree-IME-V0.44.1-Beta.1-Setup.exe' 'V0.44.1 Beta 1'
 if(!$oldSettings.HasExited -or $oldSettings.ExitCode -ne 0){throw 'Previous settings did not exit normally'}
 if(!$oldServer.HasExited -or $oldServer.ExitCode -ne 0){throw 'Previous service did not exit normally'}
 if((Get-FileHash -LiteralPath $custom).Hash -ne $before){throw 'User configuration changed'}
@@ -76,9 +80,9 @@ $extra.Dispose()
 Write-Host 'PASS: a trailing space in /ready leaves the same service running'
 if($newServer.Id -eq $oldServer.Id -and $newServer.StartTime -le $started){throw 'Old service survived swap'}
 if(Get-Process -Name CreeIMESettings -ErrorAction SilentlyContinue){throw 'Residual settings after update'}
-Write-Host "PASS: V0.44 $Scenario settings and service exited, V0.44.0 verified the profile and a real session"
+Write-Host "PASS: V0.44.0 $Scenario settings and service exited, V0.44.1 Beta 1 verified the profile and a real session"
 
-# Check V0.44.0's gate at the GUI entry point. Installer CLI commands still
+# Check V0.44.1 Beta 1's gate at the GUI entry point. Installer CLI commands still
 # have to work while the installer is holding the mutex.
 $created=$false
 $gate=[Threading.Mutex]::new($false,'CreeIMEUpgradeInProgress',[ref]$created)

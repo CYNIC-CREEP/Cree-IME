@@ -1,3 +1,7 @@
+## V0.44.1 Beta 1
+
+补丁以 settings/package.json 的预发布标识为准。Tauri 在构建元数据中携带 Windows 四段数字的末项，原生诊断序号单独计为 46。仅设置主窗口使用自绘控制按钮，沿用原生关闭请求和写入保护。退出检查仅接受已知的隐藏系统辅助窗口组合。
+
 ## V0.44.0
 
 设置页和数据清单读取 settings/package.json。使用 python scripts/sync_version.py --write 同步正式版工具元数据，省略参数时仅检查。原生诊断序号独立递增至 45 以识别仍在运行的 Beta 组件。协议与共享内存布局不变。

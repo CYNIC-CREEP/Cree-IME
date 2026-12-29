@@ -14,6 +14,7 @@ const completion=[inherit,{label:'启用',value:'on'},{label:'关闭',value:'off
 const theme=[inherit,{label:'浅色',value:'cree_light'},{label:'深色',value:'cree_dark'},{label:'自定义',value:'cree_custom'}]
 </script>
 <template>
+ <div class="rule-fields">
  <div class="fields">
   <div class="setting">
    <span>初始语言</span>
@@ -33,12 +34,13 @@ const theme=[inherit,{label:'浅色',value:'cree_light'},{label:'深色',value:'
   <button class="icon-button cancel-edit" title="取消" aria-label="取消" :disabled="busy" @click="$emit('cancel')"><X :size="18"/></button>
   <button class="primary" :disabled="busy||disabled" @click="$emit('save')"><Check :size="16"/>保存</button>
  </div>
+ </div>
 </template>
 <style scoped>
 .fields .setting{min-height:56px;padding-block:7px;font-size:14px}
-.fields .setting:last-child{border-bottom:0}
+.fields .setting:last-child{border-bottom:0;min-height:0;padding-bottom:0}
 .fields .segment,.fields .cree-select{flex-basis:158px;width:158px;max-width:100%}
-.editor-actions{justify-content:flex-end;gap:10px;margin-top:14px}
+.editor-actions{justify-content:flex-end;gap:10px;margin-top:var(--rule-action-gap)}
 .editor-actions .primary{height:40px}
 @media(max-width:610px){.fields .setting{flex-wrap:wrap;gap:6px}.fields .segment,.fields .cree-select{flex-basis:142px;width:142px}}
 </style>

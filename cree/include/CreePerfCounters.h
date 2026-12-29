@@ -10,7 +10,7 @@
 namespace cree_perf {
 // Monotonic component revision, independent of the displayed release.
 // Older clients and servers still use the same statistics page layout.
-constexpr LONG native_revision=45;
+constexpr LONG native_revision=46;
 enum Counter {
   Revision, Connections, ConnectionsPeak, Workers, WorkersPeak, Sessions,
   SessionsPeak, Created, Removed, Closed, Orphans, TransportErrors,

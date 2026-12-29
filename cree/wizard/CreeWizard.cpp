@@ -34,8 +34,8 @@ using std::wstring;
 constexpr int W=680,H=450;
 constexpr UINT Change=WM_APP+46;
 constexpr wchar_t Class[]=L"CreeIME.Setup";
-constexpr wchar_t Version[]=L"V0.44.0";
-constexpr ARGB Ink=0xff183757, Dim=0xff506984, Blue=0xff286ab3, White=0xffffffff;
+constexpr wchar_t Version[]=L"V0.44.1 Beta 1";
+constexpr ARGB Ink=0xff182333, Dim=0xff566b84, Blue=0xff3269ab, White=0xffffffff;
 enum class Page { Start, License, Busy, Done, Error, Retry };
 enum class Mode { Fresh, Upgrade, Remove };
 enum Control { Go=1, Close, Terms, Agree, PathBox, Browse, Status, CopyInfo };
@@ -163,8 +163,8 @@ void keycap(Graphics& g,float x,float y,float n,float angle,const IconFrame& ico
   g.TranslateTransform(x,y);
   g.RotateTransform(angle);
   const float a=-n*.5f;
-  for(int k=10;k>0;--k)box(g,0x071a477c,a-k*.7f,a+9-k*.7f,n+k*1.4f,n+k*1.4f,n*.25f+k);
-  box(g,0xff6aa4dc,a,a+5,n,n,n*.255f);
+  for(int k=8;k>0;--k)box(g,0x061a477c,a-k,a+6-k,n+2*k,n+2*k,n*.255f+k);
+  box(g,0xff76addd,a,a+3,n,n,n*.255f);
   icon.draw(g,a,a,n);
   g.Restore(save);
 }
@@ -174,35 +174,15 @@ void artwork(Graphics& g,const GraphicsAssets& assets){
   // Bleed past outer pixels, including a half-pixel rounded client height.
   // The compositor or the mirrored region is the only outer clip.
   g.SetSmoothingMode(SmoothingModeNone);
-  LinearGradientBrush surface(PointF(0,0),PointF(175,450),Color(0xff4d91d7),Color(0xff275fae));
+  LinearGradientBrush surface(PointF(0,0),PointF(0,H),Color(0xfff3f8ff),Color(0xffe1efff));
   surface.SetWrapMode(WrapModeTileFlipXY);
   g.FillRectangle(&surface,-1,-1,230,452);
   g.SetSmoothingMode(SmoothingModeAntiAlias);
-  for(int i=0;i<3;i++){
-    const float y=242.f+i*32.f;
-    GraphicsPath wave;
-    wave.AddBezier(-25.f,y,65.f,y+125.f,145.f,y-88.f,263.f,y-28.f);
-    wave.AddLine(263.f,y-28.f,263.f,510.f);wave.AddLine(263.f,510.f,-25.f,510.f);wave.CloseFigure();
-    LinearGradientBrush b(PointF(-20,y),PointF(195,450),Color(i==0?0x876accff:0x7091caff),
-                          Color(i==2?0xae205799:0x243b6eaf));
-    b.SetWrapMode(WrapModeTileFlipXY);
-    g.FillPath(&b,&wave);
-  }
-  for(int i=0;i<7;i++){
-    Pen path(Color(40,220,241,255),1.f);
-    const float y=290.f+i*6.f;
-    g.DrawBezier(&path,-4.f,y,92.f,y+46.f,164.f,y-87.f,236.f,y-83.f);
-  }
   assets.brand.draw(g,24,24,48);
-  label(g,L"Cree IME",82,22,130,52,21,White,true,false,false,L"Segoe UI");
-  keycap(g,151,177,84,13,assets.english);
-  keycap(g,82,248,100,-11,assets.chinese);
-  for(auto a:{PointF(50,160),PointF(182,275),PointF(151,316)}){
-    const float r=(a.X==50)?8.f:5.f;
-    line(g,0xc0e5f9ff,a.X-r,a.Y,a.X+r,a.Y,2.4f);
-    line(g,0xc0e5f9ff,a.X,a.Y-r,a.X,a.Y+r,2.4f);
-  }
-  label(g,Version,24,384,170,44,14,White,false,false,false,L"Segoe UI");
+  label(g,L"Cree IME",82,22,130,52,21,Ink,true,false,false,L"Segoe UI");
+  keycap(g,151,177,84,10,assets.english);
+  keycap(g,82,248,100,-9,assets.chinese);
+  label(g,Version,24,364,180,44,14,Dim,false,false,false,L"Segoe UI");
   g.Restore(save);
 }
 
@@ -216,12 +196,11 @@ void UI::control(HDC dc,int id,bool down,bool focused){
   g.Clear(Color(White));
   wchar_t text[160]{};GetWindowTextW(item[id],text,_countof(text));
   if(id==Go){
-    LinearGradientBrush fill(PointF(0,0),PointF(w,h),Color(!enabled?0xffb5cdec:down?0xff194f8f:over?0xff2769b4:0xff357ac5),
-                               Color(!enabled?0xff9abcea:over?0xff215a9c:0xff2869b5));
-    rounded(g,fill,1,1,w-2,h-2,13);
-    label(g,text,1,down?1.f:0.f,w-2,h,16,White,true,true);
+    const ARGB fill=!enabled?0xffdbe8f8:down?0xff23528e:over?0xff2a5e9e:Blue;
+    box(g,fill,1,1,w-2,h-2,h*.5f);
+    label(g,text,1,down?1.f:0.f,w-2,h,16,enabled?White:Dim,true,true);
   }else if(id==Close){
-    if(over)box(g,0xffedf3fe,1,1,w-2,h-2,10);
+    if(over)box(g,0xffedf3fe,1,1,w-2,h-2,h*.5f);
     line(g,Dim,w/2-5,h/2-5,w/2+5,h/2+5);
     line(g,Dim,w/2+5,h/2-5,w/2-5,h/2+5);
   }else if(id==Agree){
@@ -236,12 +215,12 @@ void UI::control(HDC dc,int id,bool down,bool focused){
     label(g,text,0,0,w,h,14,over?0xff0644aa:Blue,false,true);
     if(over)line(g,Blue,5,h-6,w-5,h-6,1);
   }else{
-    box(g,over?0xffd8e8ff:0xffeef5ff,1,1,w-2,h-2,10);
+    box(g,over?0xffd4e6ff:0xffe1edfc,1,1,w-2,h-2,h*.5f);
     label(g,text,1,0,w-2,h,14,Blue,true,true);
   }
   if(focused&&keyboard){
     SolidBrush empty(Color(0,0,0,0));
-    rounded(g,empty,3,3,w-6,h-6,9,id==Go?0xaaffffff:0x884584db);
+    rounded(g,empty,3,3,w-6,h-6,(id==Go||id==Browse||id==CopyInfo)?h*.5f:9.f,id==Go?0xaaffffff:0x884584db);
   }
 }
 
@@ -262,24 +241,25 @@ void UI::paint(HDC dc,bool print){
     if(page==Page::Start){
       if(fresh()){
         heading(L"安装 Cree IME");
-        note(L"为 Windows 安装中文输入法和设置中心。");
+        note(L"选择安装位置，阅读并同意使用许可。");
         label(g,L"安装位置",263,164,380,30,14,Ink,true);
-        box(g,0xfff5f8fd,264,199,296,44,11,GetFocus()==item[PathBox]?Blue:0xffd8e4f3);
+        box(g,0xfff5f8fd,264,199,296,44,22,GetFocus()==item[PathBox]?Blue:0xffdce3ec);
         if(!detail.empty())label(g,detail,264,250,380,44,13,0xffb24138,false,false,true);
       }else{
         heading(update()?L"更新 Cree IME":L"卸载 Cree IME");
-        note(update()?L"请先保存正在编辑的内容。继续后，安装程序会自动关闭旧版设置窗口和输入服务。":
-                      L"仅移除本机的输入法程序。个人词库、姓名和设置会保留在当前用户目录。");
-        box(g,0xfff1f6ff,264,189,380,111,16);
+        note(update()?L"请先保存工作。旧版设置和输入服务会自动退出。":
+                      L"卸载后，个人词库、姓名和设置会保留在用户目录。");
+        line(g,0xffdce3ec,264,181,644,181,1);
+        line(g,0xffdce3ec,264,294,644,294,1);
         if(update()){
-          label(g,prior,284,203,133,42,22,Dim,true);
-          line(g,Blue,414,224,440,224,2);
-          line(g,Blue,433,217,440,224,2);line(g,Blue,433,231,440,224,2);
-          label(g,Version,463,203,166,42,22,Blue,true);
-          label(g,L"更新前会备份词库、姓名和个人设置。",284,249,350,34,14,Dim);
+          label(g,prior,264,197,128,42,20,Dim,true,false,false,L"Segoe UI");
+          line(g,Blue,386,218,410,218,2);
+          line(g,Blue,403,211,410,218,2);line(g,Blue,403,225,410,218,2);
+          label(g,Version,459,197,185,42,20,Blue,true,false,false,L"Segoe UI");
+          label(g,L"自动备份个人词库、姓名和设置。",264,244,380,34,14,Dim);
         }else{
-          label(g,L"将移除的程序",284,202,336,34,15,Ink,true);
-          label(g,path,284,241,336,50,14,Dim,false,false,true);
+          label(g,L"将移除的程序",264,194,380,34,15,Ink,true);
+          label(g,path,264,235,380,50,14,Dim,false,false,true);
         }
       }
     }else if(page==Page::License){
@@ -304,8 +284,7 @@ void UI::paint(HDC dc,bool print){
       note(L"完成前请不要关闭电脑。");
       label(g,detail,264,192,380,48,16,Ink,true,false,true);
       box(g,0xffe7f0fd,264,248,380,10,5);
-      LinearGradientBrush b(PointF(264,248),PointF(644,248),Color(0xff4288d0),Color(0xff61b2ed));
-      rounded(g,b,264,248,3.8f*progress,10,5);
+      box(g,Blue,264,248,3.8f*progress,10,5);
       if(mode!=Mode::Remove){
         const wchar_t* steps[]={L"准备",L"安装组件",L"部署词库",L"检查服务"};
         const int phases[]={5,40,70,88};

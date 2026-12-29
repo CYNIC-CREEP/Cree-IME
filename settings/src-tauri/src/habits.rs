@@ -6,7 +6,7 @@ use std::{
     sync::Mutex,
 };
 static LAST: Mutex<Option<PathBuf>> = Mutex::new(None);
-pub(crate) const NATIVE_REVISION: i64 = 45;
+pub(crate) const NATIVE_REVISION: i64 = 46;
 const TITLE: &str = "Cree IME · 使用习惯报告";
 type Counts = [u64; 5];
 

@@ -9,11 +9,12 @@ from places import build as build_places
 from sequence_overlay import install_sequence_overlay
 from pinyin_correction import build_profiles, install_aliases
 from names import install as install_names
+from sync_version import release_labels
 from ruamel.yaml import YAML
 from ruamel.yaml.scalarstring import DoubleQuotedScalarString
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = 'V' + json.loads((ROOT / 'settings/package.json').read_text(encoding='utf-8'))['version']
+VERSION = release_labels(json.loads((ROOT / 'settings/package.json').read_text(encoding='utf-8'))['version'])[0]
 BASE = ROOT / 'wanxiang'
 PRESETS = ROOT / 'presets'
 OUT = ROOT / 'cree' / 'output' / 'cree-data'

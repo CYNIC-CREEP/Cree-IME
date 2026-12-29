@@ -89,6 +89,9 @@ function Wait-CreeUpgrade {
                 if(Test-CreeTransferBusy){
                     $blocked=11
                     $quiet=0
+                    # The next idle check must start its observation period
+                    # after this transfer or deployment has finished.
+                    $idleChecks.Clear()
                 }elseif($settings.Count){
                     $quiet=0
                     $blocked=14

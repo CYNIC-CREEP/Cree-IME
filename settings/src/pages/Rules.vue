@@ -120,7 +120,8 @@ async function del(){
 <style scoped>
 .rule-group:not(:last-child){border-bottom:1px solid var(--line)}
 .rule-group>.setting{border:0;gap:8px}
-.rule-editor{--panel-gutter:16px;--radius-card:20px;padding:8px var(--panel-gutter) 14px;margin:0 0 12px;border:1px solid var(--line);border-radius:20px;scroll-margin:12px;background:color-mix(in srgb,var(--bg) 62%,var(--paper))}
+.rule-editor{--panel-gutter:16px;--radius-card:20px;padding:8px var(--panel-gutter);margin:0 0 12px;border:1px solid var(--line);border-radius:20px;scroll-margin:12px;background:color-mix(in srgb,var(--bg) 62%,var(--paper))}
+.new-rule,.rule-editor{--rule-action-gap:16px;padding-bottom:var(--rule-action-gap)}
 .editor-heading,.editor-field{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;min-width:0;overflow-wrap:anywhere}
 .editor-heading{color:var(--muted);font-size:13px}
 .editor-heading span,.editor-field span{min-width:0;flex:1}

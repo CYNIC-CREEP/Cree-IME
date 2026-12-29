@@ -8,17 +8,17 @@
 !include "StrFunc.nsh"
 ${UnStrStr}
 ${StrStr}
-Name "Cree IME V0.44.0"
-OutFile "archives\Cree-IME-V0.44.0-Setup.exe"
+Name "Cree IME V0.44.1 Beta 1"
+OutFile "archives\Cree-IME-V0.44.1-Beta.1-Setup.exe"
 InstallDir "$PROGRAMFILES64\Cree IME"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
-VIProductVersion "0.44.0.0"
-VIAddVersionKey "ProductVersion" "0.44.0.0"
+VIProductVersion "0.44.1.1"
+VIAddVersionKey "ProductVersion" "0.44.1.1"
 VIAddVersionKey "ProductName" "Cree IME"
 VIAddVersionKey "LegalCopyright" "Cree IME contributors, GPL-3.0"
-VIAddVersionKey "FileVersion" "0.44.0.0"
-VIAddVersionKey "FileDescription" "Cree IME V0.44.0 installer"
+VIAddVersionKey "FileVersion" "0.44.1.1"
+VIAddVersionKey "FileDescription" "Cree IME V0.44.1 Beta 1 installer"
 Icon "cree-installer.ico"
 UninstallIcon "cree-installer.ico"
 LoadLanguageFile "${NSISDIR}\Contrib\Language files\SimpChinese.nlf"
@@ -91,6 +91,7 @@ Function RestorePrevious
   Call ReleaseUpgradeGuard
   Call ReleaseFrontGate
   StrCmp $OldStopped "1" 0 no_restore
+  StrCmp $UpgradeFrom "V0.44.0" restore_checked
   StrCmp $UpgradeFrom "V0.44" restore_checked
   StrCmp $UpgradeFrom "V0.43" restore_checked
   StrCmp $UpgradeFrom "V0.42" 0 no_restore
@@ -264,6 +265,7 @@ Function .onInit
   ReadRegStr $R0 HKLM "${UNINSTALLKEY}" "DisplayVersion"
   StrCmp $R0 "V0.33" upgrade_check
   StrCmp $R0 "V0.34" upgrade_check
+  StrCmp $R0 "V0.44.0" upgrade_check
   StrCmp $R0 "V0.44" upgrade_check
   StrCmp $R0 "V0.43" upgrade_check
   StrCmp $R0 "V0.42" upgrade_check
@@ -525,6 +527,7 @@ backup_done:
   IfErrors upgrade_failed
   StrCmp $UpgradeFrom "V0.33" inplace_eligible
   StrCmp $UpgradeFrom "V0.34" inplace_eligible
+  StrCmp $UpgradeFrom "V0.44.0" inplace_eligible
   StrCmp $UpgradeFrom "V0.44" inplace_eligible
   StrCmp $UpgradeFrom "V0.43" inplace_eligible
   StrCmp $UpgradeFrom "V0.42" inplace_eligible
@@ -821,8 +824,8 @@ program_ready:
   SetRegView 64
   ; Existing ARP version stays old until readiness passes, permitting repair retry.
   StrCmp $InPlace "1" arp_common
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.44.0"
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.44.0"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.44.1 Beta 1"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.44.1 Beta 1"
 arp_common:
   WriteRegStr HKLM "${UNINSTALLKEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
   WriteRegStr HKLM "${UNINSTALLKEY}" "InstallLocation" "$INSTDIR"
@@ -963,14 +966,15 @@ native_audit_done:
   StrCpy $R0 "commit-version"
   ClearErrors
   SetRegView 64
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.44.0"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.44.1 Beta 1"
   IfErrors failed
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.44.0"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.44.1 Beta 1"
   IfErrors failed
   StrCmp $InPlace "1" 0 done
   Delete "$INSTDIR\cree-upgrade-baseline\custom_phrase.dict.yaml"
   RMDir "$INSTDIR\cree-upgrade-baseline"
   ; Scope cleanup to this transaction and the verified, pristine prior release.
+  StrCmp $UpgradeFrom "V0.44.0" retire_checked
   StrCmp $UpgradeFrom "V0.44" retire_checked
   StrCmp $UpgradeFrom "V0.43" retire_checked
   StrCmp $UpgradeFrom "V0.42" retire_checked
