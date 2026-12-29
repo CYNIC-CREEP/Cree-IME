@@ -32,7 +32,30 @@ const text=ref(''),separate=ref(false),name=ref(''),checked=ref<Preview|null>(nu
 const original=ref<Word>(),draft=ref<Word>({word:'',code:'',weight:100})
 const priority=ref(1),enabled=ref(true),renaming=ref('')
 const levels=Array.from({length:5},(_,i)=>({value:i+1,label:(i+1)+'×'}))
-useUpgradeDraft(()=>mode.value==='import'||mode.value==='edit'||mode.value==='group')
+useUpgradeDraft('personal',()=>mode.value==='import'||mode.value==='edit'||mode.value==='group',()=>{
+ if(working.value||loading.value)throw Error()
+ const id=source.value
+ switch(mode.value){
+  case 'edit':return {mode:'edit' as const,id,original:original.value,word:draft.value}
+  case 'group':return {mode:'group' as const,id,name:renaming.value,enabled:enabled.value,priority:priority.value}
+  case 'import':return {mode:'import' as const,id,text:text.value,separate:separate.value,name:name.value}
+  default:throw Error()
+ }
+},async data=>{
+ await initialLoad
+ if(data.id!=='personal'&&!packs.value.some(p=>p.id===data.id))throw Error()
+ choose(data.id)
+ switch(data.mode){
+  case 'edit':original.value=data.original;draft.value=data.word;break
+  case 'group':renaming.value=data.name;enabled.value=data.enabled;priority.value=data.priority;break
+  case 'import':
+   text.value=data.text;separate.value=data.separate;name.value=data.name
+   checked.value=null
+   break
+  default:throw Error()
+ }
+ open(data.mode)
+})
 
 // Keep the single personal list fast. Imported groups stay paged on disk.
 const local=computed(()=>{
@@ -82,7 +105,8 @@ async function load(){
  }catch(e){message(e)}
  finally{loading.value=false}
 }
-onMounted(load)
+let initialLoad:Promise<void>
+onMounted(()=>{initialLoad=load()})
 onUnmounted(()=>{clearTimeout(timer);epoch++})
 watch(quickWordRevision,async()=>{
  if(mode.value==='list')choose('personal')

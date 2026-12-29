@@ -13,7 +13,7 @@ if not defined VERSION_MINOR set VERSION_MINOR=44
 if not defined VERSION_PATCH set VERSION_PATCH=1
 
 if not defined CREE_VERSION set CREE_VERSION=%VERSION_MAJOR%.%VERSION_MINOR%.%VERSION_PATCH%
-if not defined CREE_BUILD set CREE_BUILD=1
+if not defined CREE_BUILD set CREE_BUILD=2
 
 rem use numeric build version for release build
 set PRODUCT_VERSION=%CREE_VERSION%.%CREE_BUILD%

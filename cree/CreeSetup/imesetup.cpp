@@ -5,6 +5,7 @@
 #include <strsafe.h>
 #include <StringAlgorithm.hpp>
 #include <CreeConstants.h>
+#include "CreeDllComparison.h"
 #include <CreeRegistryValue.h>
 #include <CreeUtility.h>
 #include "InstallOptionsDlg.h"
@@ -744,7 +745,7 @@ bool profile_exists(){
 }
 struct DllReplacement{
   std::wstring dest,staged,backup;
-  bool moved=false,installed=false;
+  bool unchanged=false,moved=false,installed=false;
   explicit DllReplacement(const std::wstring& d):dest(d){}
   bool temp(std::wstring& out){
     const auto dir=dest.substr(0,dest.find_last_of(L'\\'));
@@ -755,10 +756,17 @@ struct DllReplacement{
   bool stage(const std::wstring& src){
     const DWORD attr=GetFileAttributesW(dest.c_str());
     if(attr==INVALID_FILE_ATTRIBUTES||(attr&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT)))return false;
+    // Preserve the original file object and the hosts' mappings when the
+    // new package reuses this architecture's exact TSF binary.
+    const auto comparison=CreeCompareDllFiles(src.c_str(),dest.c_str());
+    if(comparison==CreeDllComparison::error)return false;
+    unchanged=comparison==CreeDllComparison::identical;
+    if(unchanged)return true;
     if(!temp(staged)||!temp(backup))return false;
     return CopyFileW(src.c_str(),staged.c_str(),FALSE)!=FALSE;
   }
   bool replace(){
+    if(unchanged)return true;
     if(!DeleteFileW(backup.c_str())||!MoveFileExW(dest.c_str(),backup.c_str(),MOVEFILE_WRITE_THROUGH))return false;
     moved=true;
     if(!MoveFileExW(staged.c_str(),dest.c_str(),MOVEFILE_WRITE_THROUGH))return false;

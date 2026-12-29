@@ -52,7 +52,7 @@ onUnmounted(()=>clearInterval(timer))
 </div>
 <ReportDialog ref="dialog">
  <details v-if="components?.stale_apps.length"><summary>部分应用仍在使用旧组件</summary>
-   <p>保存工作后重新打开这些应用</p>
+   <p>{{components.compatible_only?'这些应用仍使用兼容的旧组件，可以继续输入。':'这些应用仍使用旧组件。'}}应用重开后会自动切换。</p>
    <div v-for="app in components.stale_apps" :key="app">{{app}}</div>
  </details>
 </ReportDialog>

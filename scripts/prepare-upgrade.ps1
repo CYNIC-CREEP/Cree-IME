@@ -101,11 +101,18 @@ function Wait-CreeUpgrade {
                         try {
                             $app.Refresh()
                             if($app.HasExited){continue}
-                            if(Test-CreeMarker ('CreeIMESettingsDraft-'+$app.Id)){return 16}
+                            $draft=Test-CreeMarker ('CreeIMESettingsDraft-'+$app.Id)
+                            if($draft){
+                                # Only the matching GUI can serialize its unfinished work.
+                                # Never close an older editor that can't acknowledge autosave.
+                                if($SettingsOnly -or !(Test-CreeMarker 'CreeIMEUpgradeSaveDraft') -or
+                                   !(Test-CreeMarker ('CreeIMESettingsAutoDraft-'+$app.Id))){return 16}
+                                $blocked=17
+                            }
                             $window=$app.MainWindowHandle
                             $key="$($app.Id)/$($app.StartTime.Ticks)"
                             if($window -ne [IntPtr]::Zero){
-                                $blocked=11
+                                if(!$draft){$blocked=11}
                                 $idleChecks.Remove($key)
                                 if($SettingsOnly){return 11}
                                 $windowKey="$key/$window"
@@ -114,7 +121,7 @@ function Wait-CreeUpgrade {
                                     $requested[$windowKey]=$now
                                     [void]$app.CloseMainWindow()
                                 }
-                            }elseif($probe -and $idleHelper -ne 'unavailable'){
+                            }elseif(!$draft -and $probe -and $idleHelper -ne 'unavailable'){
                                 if($idleHelper -eq 'pending'){
                                     try{
                                         Import-Module ([IO.Path]::Combine($env:PSModulePath,'Microsoft.PowerShell.Utility','Microsoft.PowerShell.Utility.psd1'))

@@ -1,7 +1,7 @@
-name: Check deployed V0.44.1 Beta 1 pinyin
+name: Check deployed V0.44.1 Beta 2 pinyin
 on:
   push:
-    branches: [ci/v0441-b1-spelling]
+    branches: [ci/v0441-b2-spelling]
 permissions:
   contents: read
 jobs:

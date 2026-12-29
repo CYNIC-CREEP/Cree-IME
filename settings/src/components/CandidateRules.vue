@@ -32,7 +32,16 @@ const visible=computed(()=>{
 const sections=computed(()=>groups.filter(g=>g.value!=='up'||rows.value.some(r=>r.action==='up')))
 let epoch=0,queryEpoch=0
 let opener:HTMLElement|null=null
-useUpgradeDraft(()=>editing.value)
+useUpgradeDraft('candidates',()=>editing.value,
+ ()=>({code:code.value,text:text.value,action:action.value}),
+ async data=>{
+   if(!addButton.value)throw Error()
+   opener=addButton.value;editing.value=true
+   action.value=data.action;code.value=data.code;text.value=data.text
+   await nextTick()
+   if(!dialog.value?.isConnected)throw Error()
+   dialog.value.showModal();field.value?.focus({preventScroll:true})
+ })
 
 async function load(){
  if(!isNative)return

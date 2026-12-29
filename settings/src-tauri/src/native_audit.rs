@@ -18,6 +18,7 @@ fn pe(b:&[u8])->Option<Pe>{
 #[derive(Default,Serialize)]
 pub struct Audit {
     pub disk_ok:bool, pub disk_issues:Vec<String>, pub legacy_issues:Vec<String>,
+    pub compatible_only:bool,
     pub stale_apps:Vec<String>, pub matching_modules:u32, pub unreadable_modules:u32,
     pub inspected_processes:u32, pub unavailable_processes:u32, pub scan_complete:bool,
     pub access_denied:u32, pub snapshot_errors:u32, pub header_errors:u32,
@@ -55,6 +56,39 @@ mod win{
     fn wide(s:&[u16])->String{String::from_utf16_lossy(&s[..s.iter().position(|x|*x==0).unwrap_or(s.len())])}
     fn file_pe(p:&Path)->Option<Pe>{let mut f=fs::File::open(p).ok()?;let mut b=[0u8;4096];let n=f.read(&mut b).ok()?;pe(&b[..n])}
     fn hash(p:&Path)->Option<[u8;32]>{let mut f=fs::File::open(p).ok()?;let mut h=Sha256::new();let mut b=[0u8;65536];loop{let n=f.read(&mut b).ok()?;if n==0{break}h.update(&b[..n]);}Some(h.finalize().into())}
+    // Informational only: the compatible group still counts as stale in
+    // diagnostics, never as a current image. Require both the exact pinned
+    // installed DLL and a released PE header from V0.41 through V0.44.0.
+    // Ignore only the loader-relocated ImageBase. These fingerprints do not
+    // authorize loading, replacing, closing, or removing a file or process.
+    fn known_pair(slot:usize,disk:Option<[u8;32]>,header:&[u8])->bool{
+        let (current,prior,base,width)=match slot {
+            0=>("9b6497c8bbc1e5986f3ff200054cd94a60665372123afbacc4782de0a1dcd7ed",[
+                "43e5e79b6c33ee447e345a8cd0bc3fdbcde4a3d9418ffd9c6f9a0baae3bdaa56",
+                "d97a9f9d9e86c264e55712acb3016576cc56cd114a5adbce5f948eaefeef7248",
+                "0ac39a177e68e4b98ddc5ff82dbec878189ddfb634b2aaa51f21209719f842ae",
+                "6b60d66a08143c83a8afd097623a5284dd8bae65f7519d95e274aeaadacab225",
+                "24b15814a77cc54190a73219380b36477cc2cd4c4374a014550e18b6356b73c2",
+            ],48,8),
+            1=>("8cc419dd7fa30942cc040582560172333801795e48927342b5a23d193307372e",[
+                "9dba69f88d19f6ad9fb5469a6997cb252756815605d80b9337046f6fcc59c66d",
+                "95dfd267cd75cdda0badc8af37f1ffeb665d48d27b44152ad9025a295c4c1106",
+                "056b7dda202a52e935da0dc1adac020596e8e6238b85d06a09f816384e59e382",
+                "4e4722933fd8b0bb2a7bef01bf0ce54c3608efc246bfb48950946a69a698340b",
+                "0e88a11324b36bc883c261a15caec10835098edf57f8f04fa10e64941e427567",
+            ],52,4),
+            _=>return false,
+        };
+        let (Some(id),Some(raw))=(disk,header.get(..1024)) else{return false};
+        if id.iter().map(|x|format!("{x:02x}")).collect::<String>()!=current{return false}
+        let offset=u32::from_le_bytes(raw[60..64].try_into().unwrap()) as usize;
+        if offset>raw.len()-base-width{return false}
+        let mut normalized=[0u8;1024];
+        normalized.copy_from_slice(raw);
+        normalized[offset+base..offset+base+width].fill(0);
+        prior.contains(&format!("{:x}",Sha256::digest(normalized)).as_str())
+    }
+
     pub fn run()->Result<Audit,String>{
         if size_of::<usize>()!=8{return Err("需要 64 位管理端检查原生组件".into())}
         let exe=std::env::current_exe().map_err(|e|e.to_string())?;
@@ -63,6 +97,8 @@ mod win{
         let sys=std::path::PathBuf::from(windir);
         let mut result=Audit{disk_ok:true,..Default::default()};
         let mut expected=[None;4];
+        let mut disk=[None;4];
+        let mut all_compatible=true;
         for (i,(src,dir,dst,machine,required)) in [
             ("creex64.dll","System32","creeime.dll",0x8664,true),
             ("cree.dll","SysWOW64","creeime.dll",0x014c,true),
@@ -73,6 +109,7 @@ mod win{
             expected[i]=file_pe(&a).filter(|p|p.machine==machine);
             if !required && !b.exists(){continue}
             let ha=hash(&a);let hb=hash(&b);
+            disk[i]=ha;
             if expected[i].is_none()||ha.is_none()||ha!=hb{
                 let label=format!("{dir}/{dst}");
                 if required{result.disk_ok=false;result.disk_issues.push(label)}
@@ -114,7 +151,10 @@ mod win{
                                             let index=match(id.machine,ime){(0x8664,false)=>Some(0),(0x014c,false)=>Some(1),(0x8664,true)=>Some(2),(0x014c,true)=>Some(3),_=>None};
                                             match index.and_then(|i|expected[i]){
                                                 Some(e) if e==id=>result.matching_modules+=1,
-                                                Some(_)=>{stale.insert(name.clone());},
+                                                Some(_)=>{
+                                                    all_compatible &= index.is_some_and(|i|known_pair(i,disk[i],&b[..n]));
+                                                    stale.insert(name.clone());
+                                                },
                                                 None=>result.unreadable_modules+=1
                                             }
                                         }
@@ -129,6 +169,8 @@ mod win{
                 if Process32NextW(snap.0,&mut p)==0{result.scan_complete=GetLastError()==18;break}
             }
         }
+        result.compatible_only=result.disk_ok && result.legacy_issues.is_empty() &&
+            !stale.is_empty() && all_compatible && result.scan_complete && result.unreadable_modules==0;
         result.stale_apps=stale.into_iter().collect();
         Ok(result)
     }
@@ -162,6 +204,7 @@ mod tests{
         b[64..68].copy_from_slice(&0x4550u32.to_le_bytes());b[68..70].copy_from_slice(&0x8664u16.to_le_bytes());b[88..90].copy_from_slice(&0x20bu16.to_le_bytes());
         let first=pe(&b).unwrap();b[72]=1;assert_ne!(first,pe(&b).unwrap());assert!(pe(&b[..80]).is_none());
         let mut a=Audit{disk_ok:true,scan_complete:true,..Default::default()};assert_eq!(a.exit_code(),0);
-        a.unavailable_processes=1;assert_eq!(a.exit_code(),4);a.stale_apps.push("fixture.exe".into());assert_eq!(a.exit_code(),3);a.disk_ok=false;assert_eq!(a.exit_code(),5);
+        a.unavailable_processes=1;assert_eq!(a.exit_code(),4);a.stale_apps.push("fixture.exe".into());assert_eq!(a.exit_code(),3);
+        a.compatible_only=true;assert_eq!(a.exit_code(),3);a.disk_ok=false;assert_eq!(a.exit_code(),5);
     }
 }

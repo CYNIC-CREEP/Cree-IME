@@ -1,4 +1,4 @@
-param([ValidateSet('V0.20','V0.21','V0.22','V0.23','V0.24','V0.25','V0.26','V0.27','V0.28','V0.29','V0.30','V0.31','V0.32','V0.33','V0.34','V0.35','V0.36','V0.37','V0.38','V0.39','V0.40','V0.41','V0.42','V0.43','V0.44','V0.44.0')][string]$Baseline='V0.44.0')
+param([ValidateSet('V0.20','V0.21','V0.22','V0.23','V0.24','V0.25','V0.26','V0.27','V0.28','V0.29','V0.30','V0.31','V0.32','V0.33','V0.34','V0.35','V0.36','V0.37','V0.38','V0.39','V0.40','V0.41','V0.42','V0.43','V0.44','V0.44.0','V0.44.1 Beta 1')][string]$Baseline='V0.44.1 Beta 1')
 $ErrorActionPreference='Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows') {throw 'Disposable hosted runner required'}
 $root=Split-Path -Parent $PSScriptRoot
@@ -18,7 +18,8 @@ function Run([string]$exe,[int]$want=0){
     throw "$exe exit $($p.ExitCode), expected $want"}
 }
 try {
-Run (Join-Path $root "upgrade-old/Cree-IME-$Baseline-Setup.exe")
+$baselineFile=$Baseline.Replace(' Beta ','-Beta.')
+Run (Join-Path $root "upgrade-old/Cree-IME-$baselineFile-Setup.exe")
 if((Get-ItemProperty $key).DisplayVersion -ne $Baseline){throw 'Wrong old version'}
 
 # Verify the actual baseline model before upgrading; never install a dummy grammar.
@@ -69,7 +70,7 @@ Write-Host 'Verified old official model and partial preservation fixture'
 
 $marker=Join-Path $data 'upgrade-test-marker.txt'
 Set-Content -LiteralPath $marker 'preserve original user data'
-$legacy=$Baseline -notin @('V0.37','V0.38','V0.39','V0.40','V0.41','V0.42','V0.43','V0.44','V0.44.0')
+$legacy=$Baseline -notin @('V0.37','V0.38','V0.39','V0.40','V0.41','V0.42','V0.43','V0.44','V0.44.0','V0.44.1 Beta 1')
 $custom=Join-Path $data $(if($legacy){'weasel.custom.yaml'}else{'cree.custom.yaml'})
 Set-Content -LiteralPath $custom -Encoding utf8 -Value @'
 patch:
@@ -100,6 +101,44 @@ function ComSnapshot {
 }
 $oldProfile=ProfileSnapshot
 $oldCom=ComSnapshot
+$beta1=$Baseline -eq 'V0.44.1 Beta 1'
+$dllPairs=@(@('System32','creex64.dll'),@('SysWOW64','cree.dll'))
+$originalImages=@{}
+if($beta1){
+  # File ID distinguishes keeping a loaded image from replacing it with
+  # an identical copy. Query both native architectures from a 64-bit host.
+  if(![Environment]::Is64BitProcess){throw '64-bit upgrade probe required'}
+  Add-Type -TypeDefinition @'
+using System;
+using System.IO;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
+public static class CreeImageIdentity {
+ [StructLayout(LayoutKind.Sequential)]
+ struct FileInfo {
+   public uint attrs,createdLow,createdHigh,accessLow,accessHigh,writeLow,writeHigh,
+               volume,sizeHigh,sizeLow,links,indexHigh,indexLow;
+ }
+ [DllImport("kernel32.dll",SetLastError=true)]
+ static extern bool GetFileInformationByHandle(SafeFileHandle file,out FileInfo info);
+ public static string Read(string path){
+   using(var f=File.Open(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite | FileShare.Delete)){
+     FileInfo info;
+     if(!GetFileInformationByHandle(f.SafeFileHandle,out info))
+       throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+     return String.Format("{0:X8}:{1:X8}{2:X8}",info.volume,info.indexHigh,info.indexLow);
+   }
+ }
+}
+'@
+  foreach($pair in $dllPairs){
+    $nativeDll=Join-Path $env:WINDIR ($pair[0]+'\creeime.dll')
+    $originalImages[$pair[0]]=@{
+      Id=[CreeImageIdentity]::Read($nativeDll)
+      Digest=(Get-FileHash -LiteralPath $nativeDll -Algorithm SHA256).Hash
+    }
+  }
+}
 $personal=Join-Path $data 'cree_personal.dict.yaml'
 @'
 ---
@@ -166,16 +205,16 @@ if($LASTEXITCODE -ne 0){throw 'Installed-directory safety validation rejected re
 $clash=Join-Path $data $(if($legacy){'cree.custom.yaml'}else{'weasel.custom.yaml'})
 [IO.File]::WriteAllText($clash,'# conflict fixture')
 $beforeClash=(Get-Process -Name CreeIMEServer).Id
-Run (Join-Path $root 'upgrade-new/Cree-IME-V0.44.1-Beta.1-Setup.exe') 22
+Run (Join-Path $root 'upgrade-new/Cree-IME-V0.44.1-Beta.2-Setup.exe') 22
 if((Get-Process -Name CreeIMEServer).Id -ne $beforeClash -or (Get-FileHash $custom).Hash -ne $customHash -or [IO.File]::ReadAllText($clash) -ne '# conflict fixture'){throw 'Conflict disturbed running installation'}
 Remove-Item -LiteralPath $clash
 # Start the settings UI immediately before upgrade; no manual window close.
 $openSettings=Start-Process -FilePath (Join-Path $dir 'CreeIMESettings.exe') -PassThru
 if($openSettings.HasExited){throw 'Settings startup fixture missing'}
-Run (Join-Path $root 'upgrade-new/Cree-IME-V0.44.1-Beta.1-Setup.exe')
+Run (Join-Path $root 'upgrade-new/Cree-IME-V0.44.1-Beta.2-Setup.exe')
 if(!$openSettings.HasExited){throw 'Original settings app remained open'}
 Write-Host 'PASS: upgrading during settings startup without a forced exit'
-if((Get-ItemProperty $key).DisplayVersion -ne 'V0.44.1 Beta 1'){throw 'Upgrade version mismatch'}
+if((Get-ItemProperty $key).DisplayVersion -ne 'V0.44.1 Beta 2'){throw 'Upgrade version mismatch'}
 Assert-ProtectedModel
 Write-Host 'PASS: actual installed model, official receipt, contextual config and partial fixture preserved through upgrade'
 $stageLog=Join-Path $dir 'cree-install-stage.log'
@@ -212,12 +251,26 @@ if($rows -notmatch '\tzzhookleft\t'){throw 'Existing V0.16 template lost'}
 if($rows -notmatch '\tzzhookarrow\t'){throw 'Existing V0.15 template lost'}
 if((ProfileSnapshot) -cne $oldProfile){throw 'TSF profile registration changed during in-place upgrade'}
 if((ComSnapshot) -cne $oldCom){throw 'COM registration changed during in-place upgrade'}
-foreach($pair in @(@('System32','creex64.dll'),@('SysWOW64','cree.dll'))){
+$sameImages=0
+foreach($pair in $dllPairs){
  $nativeDll=Join-Path $env:WINDIR ($pair[0]+'\creeime.dll')
- if((Get-FileHash -LiteralPath $nativeDll).Hash -ne (Get-FileHash -LiteralPath (Join-Path $dir $pair[1])).Hash){throw "Native DLL hash mismatch: $nativeDll"}
+ $installedHash=(Get-FileHash -LiteralPath $nativeDll -Algorithm SHA256).Hash
+ if($installedHash -ne (Get-FileHash -LiteralPath (Join-Path $dir $pair[1])).Hash){throw "Native DLL hash mismatch: $nativeDll"}
+ if($beta1){
+   $originalImage=$originalImages[$pair[0]]
+   if($originalImage.Digest -eq $installedHash){
+     if([CreeImageIdentity]::Read($nativeDll) -ne $originalImage.Id){throw "Unchanged native DLL was replaced: $nativeDll"}
+     $sameImages++
+   }else{
+     $signature=Get-AuthenticodeSignature -LiteralPath $nativeDll
+     if($signature.Status -ne 'Valid' -or !$signature.TimeStamperCertificate){throw "Unexpected new image in UI-only update: $nativeDll"}
+   }
+ }
 }
-# Map the previous native DLL into this test process without executing any DLL
-# initialization, to exercise the real loaded-image mismatch detector.
+if($beta1 -and $sameImages -eq 1){throw 'Expected the same signing policy for both architectures'}
+if($sameImages -eq 2){Write-Host 'PASS: x86 and x64 TSF file IDs and hashes retained across Beta 1 upgrade'}
+# Map a real native DLL into this test process without executing any DLL
+# initialization. Never unload modules from any other application.
 # DONT_RESOLVE_DLL_REFERENCES = 1; do not call any exports of this fixture.
 Add-Type -TypeDefinition @'
 using System;
@@ -232,21 +285,58 @@ public static class CreeStaleFixture {
 $fixtureDir=Join-Path $env:RUNNER_TEMP ('cree-stale-fixture-'+[Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $fixtureDir | Out-Null
 $fixture=Join-Path $fixtureDir 'creeime.dll'
-Copy-Item -LiteralPath (Join-Path $previousPath $(if($legacy){'weaselx64.dll'}else{'creex64.dll'})) -Destination $fixture
-$loaded=[CreeStaleFixture]::LoadLibraryExW($fixture,[IntPtr]::Zero,1)
-if($loaded -eq [IntPtr]::Zero){throw 'Unable to map old native component fixture'}
-try{
-  $auditReport=Join-Path $log 'native-audit-stale-fixture.json'
-  $audit=Start-Process -FilePath (Join-Path $dir 'CreeIMESettings.exe') -ArgumentList @('--native-audit',('"{0}"' -f $auditReport)) -PassThru
-  if(!$audit.WaitForExit(60000)){ $audit.Kill();throw 'Native component audit timeout' }
-  if($audit.ExitCode -ne 3){throw "Expected pending reload status 3, got $($audit.ExitCode)"}
+$fixtureProcess=[IO.Path]::GetFileName((Get-Process -Id $PID).Path)
+function Read-CreeFixtureAudit([string]$label){
+  $auditReport=Join-Path $log "native-audit-$label.json"
+  $audit=Start-Process -FilePath (Join-Path $dir 'CreeIMESettings.exe') -ArgumentList @('--native-audit',('"{0}"' -f $auditReport)) -WindowStyle Hidden -PassThru
+  if(!$audit.WaitForExit(60000)){throw 'Native component audit timeout'}
+  if($label -eq 'stale-fixture' -and $audit.ExitCode -ne 3){throw "Expected pending reload status 3, got $($audit.ExitCode)"}
+  if($audit.ExitCode -notin 0,3,4){throw "Unexpected audit status $($audit.ExitCode)"}
   $report=Get-Content -LiteralPath $auditReport -Raw | ConvertFrom-Json
-  $fixtureProcess=[IO.Path]::GetFileName((Get-Process -Id $PID).Path)
-  if(!$report.disk_ok -or @($report.stale_apps) -notcontains $fixtureProcess){throw 'Disk/current vs loaded/old fixture not distinguished'}
+  if(!$report.disk_ok){throw 'Expected matching disk images'}
+  return $report
+}
+function Read-CreeMappedImage([string]$source,[string]$label){
+  Copy-Item -LiteralPath $source -Destination $fixture
+  $loaded=[CreeStaleFixture]::LoadLibraryExW($fixture,[IntPtr]::Zero,1)
+  if($loaded -eq [IntPtr]::Zero){throw 'Unable to map native component fixture'}
+  try{
+    return Read-CreeFixtureAudit $label
+  }finally{
+    if(![CreeStaleFixture]::FreeLibrary($loaded)){throw 'Unable to release native component fixture'}
+    Remove-Item -LiteralPath $fixture -Force
+  }
+}
+try{
+  $oldDll=Join-Path $previousPath $(if($legacy){'weaselx64.dll'}else{'creex64.dll'})
+  if($sameImages -eq 2){
+    $same=Read-CreeMappedImage $oldDll 'matching-fixture'
+    if($same.matching_modules -lt 1 -or @($same.stale_apps) -contains $fixtureProcess){throw 'Reused loaded module was flagged stale'}
+    Write-Host 'PASS: actual Beta 1 image recognized as current'
+    # With an unchanged TSF binary, the prior package is a negative control.
+    # Keep the positive stale-image check using the verified V0.44.0 DLL.
+    $archive=Join-Path $root 'audit-old/Cree-IME-V0.44.0-Setup.exe'
+    if((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne '33CC671DAAF7FBBA47E47ED93F9A4F82E09F5CA1FF8B4BDA753AAB7EAE2B760A'){throw 'Wrong stale-control package'}
+    & (Join-Path $root 'cree/output/7z.exe') e $archive "-o$fixtureDir" -aos '$_11_\creex64.dll' | Out-Host
+    if($LASTEXITCODE){throw 'Stale-control extraction failed'}
+    $oldDll=Join-Path $fixtureDir 'creex64.dll'
+    if((Get-FileHash -LiteralPath $oldDll -Algorithm SHA256).Hash -ne '7fcf7066533ff4e552ad6fc2679e36a9323c8c9ee6b6990229635f7fb33d2b02'){throw 'Wrong stale-control DLL'}
+  }
+  $report=Read-CreeMappedImage $oldDll 'stale-fixture'
+  if(@($report.stale_apps) -notcontains $fixtureProcess){throw 'Disk/current vs loaded/old fixture not distinguished'}
   Write-Host 'PASS: new disk DLL and stale loaded module distinguished'
+  if($sameImages -eq 2){
+    if(!$report.compatible_only){throw 'Expected a known compatible, but still explicitly stale, V0.44.0 mapping'}
+    $released=Read-CreeFixtureAudit 'released-fixture'
+    if(@($released.stale_apps) -contains $fixtureProcess){throw 'Released old module still marked stale'}
+    Write-Host 'PASS: pending host cleared after the test released its old mapping'
+  }
 }finally{
-  [void][CreeStaleFixture]::FreeLibrary($loaded)
-  Remove-Item -LiteralPath $fixtureDir -Recurse -Force
+  foreach($name in 'creeime.dll','creex64.dll'){
+    $item=Join-Path $fixtureDir $name
+    if(Test-Path -LiteralPath $item -PathType Leaf){Remove-Item -LiteralPath $item -Force}
+  }
+  [IO.Directory]::Delete($fixtureDir,$false)
 }
 $backupRoot=Join-Path $env:LOCALAPPDATA 'CreeIME-backups'
 $backups=@(Get-ChildItem -LiteralPath $backupRoot -Recurse -File -Filter 'upgrade-test-marker.txt')
@@ -300,16 +390,16 @@ try{
 $activation=Start-Process -FilePath (Join-Path $dir 'CreeIMESetup.exe') -ArgumentList '/ci-activate-profile' -PassThru
 if(!$activation.WaitForExit(30000) -or $activation.ExitCode -ne 0){throw 'TSF activation API failed in isolated process'}
 Write-Host 'PASS: registration unchanged, both DLL hashes, idempotent service startup, actual IPC readiness and TSF activation API'
-Write-Host 'V0.44.1 Beta 1 synthetic IPC comparison'
+Write-Host 'V0.44.1 Beta 2 synthetic IPC comparison'
 & $bench --abbreviation-quality
 if($LASTEXITCODE -ne 0){throw 'New abbreviation quality gate failed'}
 & $bench --mixed-quality
 if($LASTEXITCODE -ne 0){throw 'New mixed/long sentence quality gate failed'}
 & $bench --benchmark
 if($LASTEXITCODE -ne 0){throw 'New IPC benchmark failed'}
-& $bench --stress | Tee-Object -FilePath (Join-Path $log 'perf-V0.44.1-Beta.1.txt')
+& $bench --stress | Tee-Object -FilePath (Join-Path $log 'perf-V0.44.1-Beta.2.txt')
 if($LASTEXITCODE -ne 0){throw 'New IPC stress failed'}
-& $bench --quality | Tee-Object -FilePath (Join-Path $log 'quality-V0.44.1-Beta.1.txt')
+& $bench --quality | Tee-Object -FilePath (Join-Path $log 'quality-V0.44.1-Beta.2.txt')
 if($LASTEXITCODE -ne 0){throw 'New candidate quality probe failed'}
 & $bench --mor-upgrade
 if($LASTEXITCODE -ne 0){throw 'Upgraded profile mor probe failed'}
@@ -336,10 +426,10 @@ $diagPath=Join-Path $log 'ranking-deployed.txt'
 $diagnostic=Start-Process -FilePath (Join-Path $dir 'CreeIMESettings.exe') -ArgumentList @('--diagnose-ranking', ('"{0}"' -f $diagPath)) -PassThru
 if(!$diagnostic.WaitForExit(30000) -or $diagnostic.ExitCode -ne 0){throw 'Read-only ranking diagnostic failed'}
 $diag=Get-Content -LiteralPath $diagPath -Raw -Encoding utf8
-if($diag -notmatch '(?m)^deployed_revision=v020\r?$' -or $diag -notmatch 'lua_filter@\*cree\.rank_v020' -or $diag -notmatch 'lua_filter@\*cree\.candidate_rules' -or $diag -notmatch 'lua_filter@\*cree\.punctuation_v022' -or $diag -notmatch 'lua_filter@\*cree\.abbreviation_v023' -or $diag -notmatch 'lua_filter@\*cree\.adaptive_v024' -or $diag -notmatch 'lua_filter@\*cree\.latin_names_v025'){throw 'V0.44.1 Beta 1 rank module not deployed'}
+if($diag -notmatch '(?m)^deployed_revision=v020\r?$' -or $diag -notmatch 'lua_filter@\*cree\.rank_v020' -or $diag -notmatch 'lua_filter@\*cree\.candidate_rules' -or $diag -notmatch 'lua_filter@\*cree\.punctuation_v022' -or $diag -notmatch 'lua_filter@\*cree\.abbreviation_v023' -or $diag -notmatch 'lua_filter@\*cree\.adaptive_v024' -or $diag -notmatch 'lua_filter@\*cree\.latin_names_v025'){throw 'V0.44.1 Beta 2 rank module not deployed'}
 Assert-ProtectedModel
-Run (Join-Path $root 'upgrade-new/Cree-IME-V0.44.1-Beta.1-Setup.exe') 2
-Write-Host "PASS: $Baseline to V0.44.1 Beta 1 upgrade, data and backup marker preserved, duplicate install refused"
+Run (Join-Path $root 'upgrade-new/Cree-IME-V0.44.1-Beta.2-Setup.exe') 2
+Write-Host "PASS: $Baseline to V0.44.1 Beta 2 upgrade, data and backup marker preserved, duplicate install refused"
 
 } finally {
   $stage=Join-Path $dir 'cree-install-stage.log'

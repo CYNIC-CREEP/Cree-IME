@@ -28,7 +28,15 @@ const groups=computed(()=>['全部',...new Set(scoped.value.map(p=>p.group))])
 const filtered=computed(()=>scoped.value.filter(p=>(group.value==='全部'||p.group===group.value)&&[p.code,p.value,p.rime_text,p.group,p.tip??''].some(v=>v.toLowerCase().includes(query.value.trim().toLowerCase()))))
 
 const editing=ref(false),oldCode=ref(''),oldText=ref(''),code=ref(''),value=ref(''),weight=ref(100),editGroup=ref('自定义'),remove=shallowRef<Phrase|null>(null)
-useUpgradeDraft(()=>editing.value)
+useUpgradeDraft('phrases',()=>editing.value,()=>({
+ oldCode:oldCode.value,oldText:oldText.value,code:code.value,value:value.value,
+ weight:weight.value,group:editGroup.value,advanced:advanced.value
+}),data=>{
+ edit()
+ oldCode.value=data.oldCode;oldText.value=data.oldText
+ code.value=data.code;value.value=data.value
+ weight.value=data.weight;editGroup.value=data.group;advanced.value=data.advanced
+})
 watch([query,group,scope],()=>{limit.value=20;expanded.value='';remove.value=null})
 function toggle(p:GuideRow){
  const key=p.code+'|'+p.rime_text

@@ -8,17 +8,17 @@
 !include "StrFunc.nsh"
 ${UnStrStr}
 ${StrStr}
-Name "Cree IME V0.44.1 Beta 1"
-OutFile "archives\Cree-IME-V0.44.1-Beta.1-Setup.exe"
+Name "Cree IME V0.44.1 Beta 2"
+OutFile "archives\Cree-IME-V0.44.1-Beta.2-Setup.exe"
 InstallDir "$PROGRAMFILES64\Cree IME"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
-VIProductVersion "0.44.1.1"
-VIAddVersionKey "ProductVersion" "0.44.1.1"
+VIProductVersion "0.44.1.2"
+VIAddVersionKey "ProductVersion" "0.44.1.2"
 VIAddVersionKey "ProductName" "Cree IME"
 VIAddVersionKey "LegalCopyright" "Cree IME contributors, GPL-3.0"
-VIAddVersionKey "FileVersion" "0.44.1.1"
-VIAddVersionKey "FileDescription" "Cree IME V0.44.1 Beta 1 installer"
+VIAddVersionKey "FileVersion" "0.44.1.2"
+VIAddVersionKey "FileDescription" "Cree IME V0.44.1 Beta 2 installer"
 Icon "cree-installer.ico"
 UninstallIcon "cree-installer.ico"
 LoadLanguageFile "${NSISDIR}\Contrib\Language files\SimpChinese.nlf"
@@ -28,6 +28,7 @@ ReserveFile /plugin CreeWizard.dll
 !define RUNKEY "Software\Microsoft\Windows\CurrentVersion\Run"
 Var UpgradeFrom
 Var UpgradeGuard
+Var SaveDraftHandle
 Var InPlace
 Var BackupRoot
 Var InstallStage
@@ -73,6 +74,11 @@ guard_done:
 FunctionEnd
 
 Function ReleaseFrontGate
+  StrCmp $SaveDraftHandle "" drafts_released
+  StrCmp $SaveDraftHandle "0" drafts_released
+  System::Call 'kernel32::CloseHandle(p $SaveDraftHandle)'
+  StrCpy $SaveDraftHandle "0"
+drafts_released:
   StrCmp $GateHandle "" released
   StrCmp $GateHandle "0" released
   System::Call 'kernel32::CloseHandle(p $GateHandle)'
@@ -91,6 +97,7 @@ Function RestorePrevious
   Call ReleaseUpgradeGuard
   Call ReleaseFrontGate
   StrCmp $OldStopped "1" 0 no_restore
+  StrCmp $UpgradeFrom "V0.44.1 Beta 1" restore_checked
   StrCmp $UpgradeFrom "V0.44.0" restore_checked
   StrCmp $UpgradeFrom "V0.44" restore_checked
   StrCmp $UpgradeFrom "V0.43" restore_checked
@@ -265,6 +272,7 @@ Function .onInit
   ReadRegStr $R0 HKLM "${UNINSTALLKEY}" "DisplayVersion"
   StrCmp $R0 "V0.33" upgrade_check
   StrCmp $R0 "V0.34" upgrade_check
+  StrCmp $R0 "V0.44.1 Beta 1" upgrade_check
   StrCmp $R0 "V0.44.0" upgrade_check
   StrCmp $R0 "V0.44" upgrade_check
   StrCmp $R0 "V0.43" upgrade_check
@@ -441,12 +449,18 @@ path_validated:
   ${GetParent} "$INSTDIR" $InstallParent
   StrCmp $UpgradeFrom "" install_new
   StrCpy $InstallStage "upgrade-stop-and-backup"
-  !insertmacro CreeStage 8 "正在等待旧版设置和输入服务退出"
+  !insertmacro CreeStage 8 "正在保存设置并关闭旧版"
   StrCpy $OldStopped "0"
   System::Call 'kernel32::CreateMutexW(p 0, i 0, w "CreeIMEUpgradeInProgress") p.r9 ?e'
   Pop $R8
   StrCpy $GateHandle $9
   StrCmp $GateHandle "0" guard_busy
+  StrCmp $R8 "183" guard_busy
+  ; Request an autosave only during a verified upgrade, not uninstall.
+  System::Call 'kernel32::CreateMutexW(p 0, i 0, w "CreeIMEUpgradeSaveDraft") p.r9 ?e'
+  Pop $R8
+  StrCpy $SaveDraftHandle $9
+  StrCmp $SaveDraftHandle "0" guard_busy
   StrCmp $R8 "183" guard_busy
   StrCpy $GuardTries 40
   DetailPrint "检查旧版本及运行状态"
@@ -488,7 +502,9 @@ prepare_running:
   StrCmp $R0 "12" 0 +2
   StrCpy $R1 "输入服务尚未退出。请等待它完成启动或当前任务，然后重试。"
   StrCmp $R0 "16" 0 +2
-  StrCpy $R1 "设置里有未保存的内容。请先保存或取消编辑，再点重试。"
+  StrCpy $R1 "旧版无法自动保存这份草稿。请在设置中保存或取消编辑，再点重试。"
+  StrCmp $R0 "17" 0 +2
+  StrCpy $R1 "草稿尚未保存，旧版设置已保留。请查看设置中的提示后重试。"
   CreeWizard::Retry /NOUNLOAD "$R1"
   Pop $R2
   StrCmp $R2 "retry" prepare_running
@@ -527,6 +543,7 @@ backup_done:
   IfErrors upgrade_failed
   StrCmp $UpgradeFrom "V0.33" inplace_eligible
   StrCmp $UpgradeFrom "V0.34" inplace_eligible
+  StrCmp $UpgradeFrom "V0.44.1 Beta 1" inplace_eligible
   StrCmp $UpgradeFrom "V0.44.0" inplace_eligible
   StrCmp $UpgradeFrom "V0.44" inplace_eligible
   StrCmp $UpgradeFrom "V0.43" inplace_eligible
@@ -815,7 +832,7 @@ swap_rollback_failed:
   StrCpy $R0 "activate-staged-program-directory; restore-failed"
   Goto failed
 program_ready:
-  !insertmacro CreeStage 42 "验证并更新原生输入组件"
+  !insertmacro CreeStage 42 "正在检查并更新输入组件"
   StrCpy $InstallStage "write-install-metadata"
   StrCpy $R0 "write-uninstall-registry"
   ClearErrors
@@ -824,8 +841,8 @@ program_ready:
   SetRegView 64
   ; Existing ARP version stays old until readiness passes, permitting repair retry.
   StrCmp $InPlace "1" arp_common
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.44.1 Beta 1"
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.44.1 Beta 1"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.44.1 Beta 2"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.44.1 Beta 2"
 arp_common:
   WriteRegStr HKLM "${UNINSTALLKEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
   WriteRegStr HKLM "${UNINSTALLKEY}" "InstallLocation" "$INSTDIR"
@@ -835,7 +852,7 @@ arp_common:
   StrCpy $InstallStage "native-register-or-replace"
   StrCpy $ChildResult "start"
   Call RecordInstallStage
-  DetailPrint "验证并更新原生输入组件"
+  DetailPrint "正在检查并更新输入组件"
   ClearErrors
   StrCpy $R0 "launch-error"
   StrCmp $InPlace "1" 0 register_fresh
@@ -888,7 +905,7 @@ migrate_check:
   StrCpy $InstallStage "deploy"
   StrCpy $ChildResult "start"
   Call RecordInstallStage
-  !insertmacro CreeStage 70 "正在应用输入方案，请稍候"
+  !insertmacro CreeStage 70 "正在应用输入方案"
   DetailPrint "正在应用输入方案"
   Call ReleaseUpgradeGuard
   ClearErrors
@@ -923,7 +940,7 @@ skip_old_cache:
   StrCpy $InstallStage "service-launch"
   StrCpy $ChildResult "start"
   Call RecordInstallStage
-  !insertmacro CreeStage 88 "启动输入服务并检查就绪状态"
+  !insertmacro CreeStage 88 "正在启动并检查输入服务"
   DetailPrint "启动输入服务并验证实际会话"
   ClearErrors
   StrCpy $R0 "launch-error"
@@ -942,18 +959,28 @@ skip_old_cache:
   ; Never equate service readiness with every host having reloaded its DLL.
   StrCpy $InstallStage "native-component-audit"
   !insertmacro CreeStage 95 "检查原生组件更新状态"
+  ; A host can release a prior mapping while the service is starting.
+  ; Confirm once after the first pending result, without touching the host.
+  StrCpy $R8 "0"
+audit_components:
   nsExec::ExecToStack /TIMEOUT=30000 '"$INSTDIR\CreeIMESettings.exe" --native-audit'
   Pop $R0
   Pop $R1
   StrCpy $ChildResult $R0
   Call RecordInstallStage
+  StrCmp $R0 "3" 0 audit_final
+  StrCmp $R8 "1" audit_final
+  StrCpy $R8 "1"
+  Sleep 1000
+  Goto audit_components
+audit_final:
   StrCmp $R0 "5" failed
   StrCmp $R0 "3" native_pending
   StrCmp $R0 "0" native_checked
-  StrCpy $FinishMessage "安装与服务检查已完成。部分进程的组件版本无法确认。请在关于页检查原生组件；若输入异常，保存内容后重启对应应用或 Windows。"
+  StrCpy $FinishMessage "输入服务已就绪，部分应用的组件状态暂时无法确认。"
   Goto native_audit_done
 native_pending:
-  StrCpy $FinishMessage "安装已完成，但发现旧组件或旧 IMM 文件。请在关于页检查具体应用，保存内容后退出并重开；必要时重启 Windows。"
+  StrCpy $FinishMessage "输入服务已更新。仍有旧组件，可在首页复查。"
   Goto native_audit_done
 native_checked:
   StrCpy $FinishMessage "安装与服务检查已完成，已检查范围内未发现旧组件。Win + Space 切换至 Cree IME。"
@@ -966,14 +993,15 @@ native_audit_done:
   StrCpy $R0 "commit-version"
   ClearErrors
   SetRegView 64
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.44.1 Beta 1"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayName" "Cree IME V0.44.1 Beta 2"
   IfErrors failed
-  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.44.1 Beta 1"
+  WriteRegStr HKLM "${UNINSTALLKEY}" "DisplayVersion" "V0.44.1 Beta 2"
   IfErrors failed
   StrCmp $InPlace "1" 0 done
   Delete "$INSTDIR\cree-upgrade-baseline\custom_phrase.dict.yaml"
   RMDir "$INSTDIR\cree-upgrade-baseline"
   ; Scope cleanup to this transaction and the verified, pristine prior release.
+  StrCmp $UpgradeFrom "V0.44.1 Beta 1" retire_checked
   StrCmp $UpgradeFrom "V0.44.0" retire_checked
   StrCmp $UpgradeFrom "V0.44" retire_checked
   StrCmp $UpgradeFrom "V0.43" retire_checked

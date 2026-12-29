@@ -34,7 +34,7 @@ using std::wstring;
 constexpr int W=680,H=450;
 constexpr UINT Change=WM_APP+46;
 constexpr wchar_t Class[]=L"CreeIME.Setup";
-constexpr wchar_t Version[]=L"V0.44.1 Beta 1";
+constexpr wchar_t Version[]=L"V0.44.1 Beta 2";
 constexpr ARGB Ink=0xff182333, Dim=0xff566b84, Blue=0xff3269ab, White=0xffffffff;
 enum class Page { Start, License, Busy, Done, Error, Retry };
 enum class Mode { Fresh, Upgrade, Remove };
@@ -121,6 +121,7 @@ struct UI {
   }
   void show(Page next,const wstring& text=L"");
   void layout();
+  void placePrimary();
   void paint(HDC dc,bool print);
   void control(HDC dc,int id,bool down,bool focused);
   void click(int id);
@@ -182,7 +183,6 @@ void artwork(Graphics& g,const GraphicsAssets& assets){
   label(g,L"Cree IME",82,22,130,52,21,Ink,true,false,false,L"Segoe UI");
   keycap(g,151,177,84,10,assets.english);
   keycap(g,82,248,100,-9,assets.chinese);
-  label(g,Version,24,364,180,44,14,Dim,false,false,false,L"Segoe UI");
   g.Restore(save);
 }
 
@@ -245,22 +245,19 @@ void UI::paint(HDC dc,bool print){
         label(g,L"安装位置",263,164,380,30,14,Ink,true);
         box(g,0xfff5f8fd,264,199,296,44,22,GetFocus()==item[PathBox]?Blue:0xffdce3ec);
         if(!detail.empty())label(g,detail,264,250,380,44,13,0xffb24138,false,false,true);
+      }else if(update()){
+        label(g,L"更新 Cree IME",262,75,380,50,26,Ink,true);
+        label(g,L"自动关闭旧版，备份个人词库、姓名和设置。",263,131,381,32,15,Dim);
+        // Both ends may include a prerelease label. Keep equal room for each.
+        label(g,prior,264,211,162,44,20,Dim,true,true,false,L"Segoe UI");
+        line(g,Blue,442,233,466,233,2);
+        line(g,Blue,459,226,466,233,2);line(g,Blue,459,240,466,233,2);
+        label(g,Version,482,211,162,44,20,Blue,true,true,false,L"Segoe UI");
       }else{
-        heading(update()?L"更新 Cree IME":L"卸载 Cree IME");
-        note(update()?L"请先保存工作。旧版设置和输入服务会自动退出。":
-                      L"卸载后，个人词库、姓名和设置会保留在用户目录。");
-        line(g,0xffdce3ec,264,181,644,181,1);
-        line(g,0xffdce3ec,264,294,644,294,1);
-        if(update()){
-          label(g,prior,264,197,128,42,20,Dim,true,false,false,L"Segoe UI");
-          line(g,Blue,386,218,410,218,2);
-          line(g,Blue,403,211,410,218,2);line(g,Blue,403,225,410,218,2);
-          label(g,Version,459,197,185,42,20,Blue,true,false,false,L"Segoe UI");
-          label(g,L"自动备份个人词库、姓名和设置。",264,244,380,34,14,Dim);
-        }else{
-          label(g,L"将移除的程序",264,194,380,34,15,Ink,true);
-          label(g,path,264,235,380,50,14,Dim,false,false,true);
-        }
+        heading(L"卸载 Cree IME");
+        note(L"卸载后，个人词库、姓名和设置会保留在用户目录。");
+        label(g,L"将移除的程序",264,194,380,34,15,Ink,true);
+        label(g,path,264,235,380,50,14,Dim,false,false,true);
       }
     }else if(page==Page::License){
       heading(L"使用许可");
@@ -280,19 +277,18 @@ void UI::paint(HDC dc,bool print){
         box(g,0xff669ee7,632,128+166.f*scroll/maxScroll,4,28,2);
       }
     }else if(page==Page::Busy){
-      heading(wstring(L"正在")+verb()+L" Cree IME");
-      note(L"完成前请不要关闭电脑。");
-      label(g,detail,264,192,380,48,16,Ink,true,false,true);
-      box(g,0xffe7f0fd,264,248,380,10,5);
-      box(g,Blue,264,248,3.8f*progress,10,5);
+      label(g,wstring(L"正在")+verb()+L" Cree IME",262,117,380,50,26,Ink,true);
+      label(g,detail,263,178,381,30,14,Dim);
+      box(g,0xffe7f0fd,264,235,380,10,5);
+      box(g,Blue,264,235,3.8f*progress,10,5);
       if(mode!=Mode::Remove){
         const wchar_t* steps[]={L"准备",L"安装组件",L"部署词库",L"检查服务"};
         const int phases[]={5,40,70,88};
         for(int i=0;i<4;++i){
           float x=264.f+float(i)*99;
           bool active=progress>=phases[i];
-          box(g,active?Blue:0xffc6d6eb,x,294,7,7,3.5f);
-          label(g,steps[i],x+13,282,71,31,13,active?Blue:Dim,active);
+          box(g,active?Blue:0xffc6d6eb,x,273,7,7,3.5f);
+          label(g,steps[i],x+13,261,71,31,13,active?Blue:Dim,active);
         }
       }
     }else if(page==Page::Done){
@@ -320,12 +316,19 @@ void UI::paint(HDC dc,bool print){
   SelectObject(mem,old);DeleteObject(image);DeleteDC(mem);
 }
 
+void UI::placePrimary(){
+  // Updates have no folder or consent fields. Match the space above and
+  // below the version pair without moving the error-page actions.
+  const int y=update()&&page==Page::Start?308:362;
+  SetWindowPos(item[Go],nullptr,px(264),px(float(y)),px(380),px(48),SWP_NOZORDER|SWP_NOACTIVATE);
+}
+
 void UI::layout(){
   auto place=[&](int id,int x,int y,int w,int h){
     SetWindowPos(item[id],nullptr,px(float(x)),px(float(y)),px(float(w)),px(float(h)),
                  SWP_NOZORDER|SWP_NOACTIVATE);
   };
-  place(Go,264,362,380,48);place(Close,631,12,36,36);
+  placePrimary();place(Close,631,12,36,36);
   place(Agree,264,293,133,32);place(Terms,397,293,104,32);
   place(PathBox,277,209,270,24);place(Browse,570,199,74,44);
   place(CopyInfo,264,310,145,37);
@@ -358,12 +361,14 @@ void UI::show(Page next,const wstring& text){
   page=next;detail=text;hover=0;
   bool setup=page==Page::Start && fresh();
   const bool busy=page==Page::Busy;
+  if(busy)detail+=L"，请勿关机";
   wstring caption=wstring(L"Cree IME ")+Version+L" - "+title();
   const wstring status=(page==Page::Start && update())?prior+L" → "+Version:detail;
   SetWindowTextW(item[Status],status.c_str());
   for(int id:{Agree,Terms,PathBox,Browse})ShowWindow(item[id],setup?SW_SHOWNA:SW_HIDE);
   ShowWindow(item[Close],busy?SW_HIDE:SW_SHOWNA);
   ShowWindow(item[CopyInfo],page==Page::Error?SW_SHOWNA:SW_HIDE);
+  if(!busy)placePrimary();
   ShowWindow(item[Go],busy?SW_HIDE:SW_SHOWNA);
   const wstring action=next==Page::License?L"返回":next==Page::Error?L"关闭":next==Page::Retry?L"重试":
       next==Page::Done?L"完成":wstring(L"立即")+verb();

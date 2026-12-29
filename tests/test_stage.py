@@ -17,9 +17,9 @@ class Stage(unittest.TestCase):
   from sync_version import sync,release_labels
   release=sync()
   manifest=json.loads((OUT/'cree-manifest.json').read_text(encoding='utf8'))
-  self.assertEqual(release,'0.44.1-beta.1')
+  self.assertEqual(release,'0.44.1-beta.2')
   display,stem,pe=release_labels(release)
-  self.assertEqual((display,stem,pe),('V0.44.1 Beta 1','V0.44.1-Beta.1','0.44.1.1'))
+  self.assertEqual((display,stem,pe),('V0.44.1 Beta 2','V0.44.1-Beta.2','0.44.1.2'))
   self.assertEqual(release_labels('0.44.0'),('V0.44.0','V0.44.0','0.44.0.0'))
   self.assertEqual(release_labels('1.0.0-rc.2')[0],'V1.0.0 RC 2')
   for invalid in ('0.44.1-beta.0','0.44.1-beta','1.0.0-rc.65536'):
@@ -242,7 +242,7 @@ class Stage(unittest.TestCase):
   self.assertIn('CreeIMENamedPipe',(root/'include/CreeIPC.h').read_text(encoding='utf-8-sig'))
   n=(root/'output/install-cree.nsi').read_text(encoding='utf-8-sig')
   self.assertNotIn('/CREE-TEST',n)
-  self.assertIn('Cree-IME-V0.44.1-Beta.1-Setup.exe',n)
+  self.assertIn('Cree-IME-V0.44.1-Beta.2-Setup.exe',n)
   self.assertIn('File "CreeIMESettings.exe"',n)
   self.assertIn('IfFileExists "$INSTDIR" existing',n)
   self.assertIn('Function un.onInit',n)

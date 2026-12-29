@@ -9,7 +9,16 @@ const editing=ref(false),name=ref(''),original=ref(''),query=ref(''),mode=ref('r
 const defaults=():Draft=>({english:false,punctuation:'default',preedit:'default',completion:'default',theme:'default'})
 const draft=ref<Draft>(defaults()),compatLoading=ref(false),compatReady=ref(false)
 let saved=defaults(),compatRequest=0
-useUpgradeDraft(()=>editing.value)
+useUpgradeDraft('rules',()=>editing.value,()=>{
+ if(compatLoading.value||!compatReady.value)throw Error()
+ return {app:name.value,original:original.value,values:draft.value}
+},async data=>{
+ const previous=data.original
+ if(previous&&!Object.hasOwn(status.value?.rules??{},previous))throw Error()
+ await edit(previous,status.value?.rules[previous])
+ if(!editing.value||!compatReady.value)throw Error()
+ name.value=data.app;mode.value='manual';draft.value=data.values
+})
 async function revealRule(n:string){
  await nextTick()
  document.getElementById('rule-editor-'+n)?.scrollIntoView({block:'nearest',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})

@@ -8,8 +8,8 @@ class Installer(unittest.TestCase):
     root=Path(__file__).resolve().parents[1]
     probe=(root/'scripts/ci-installer-ui.ps1').read_text(encoding='utf-8-sig')
     current=re.search(r'Name "Cree IME (V\d+\.\d+\.\d+ Beta \d+)"',N)[1]
-    previous=re.search(r"upgrade-old/Cree-IME-(V\d+\.\d+\.\d+)-Setup\.exe",probe)[1]
-    self.assertEqual((previous,current),('V0.44.0','V0.44.1 Beta 1'))
+    previous=re.search(r"upgrade-old/Cree-IME-(V\d+\.\d+\.\d+-Beta\.\d+)-Setup\.exe",probe)[1].replace('-Beta.',' Beta ')
+    self.assertEqual((previous,current),('V0.44.1 Beta 1','V0.44.1 Beta 2'))
     self.assertIn('smoke-input/Cree-IME-'+current.replace(' Beta ','-Beta.')+'-Setup.exe',probe)
     self.assertIn('StrCmp $R0 "'+previous+'" upgrade_check',N)
     wizard=(root/'cree/wizard/CreeWizard.cpp').read_text(encoding='utf8')
@@ -20,6 +20,19 @@ class Installer(unittest.TestCase):
     upgrade,fresh=re.search(r"\$pattern=if\(\$upgrade\)\{'([^']+)'\}else\{'([^']+)'\}",probe).groups()
     self.assertEqual(upgrade,'^Cree IME '+re.escape(current).replace(r'\ ',' ')+' - 更新$')
     self.assertEqual(fresh,'^Cree IME '+re.escape(current).replace(r'\ ',' ')+' - 安装$')
+ def test_upgrade_uses_capability_before_saving(self):
+    root=Path(__file__).resolve().parents[1]
+    helper=(root/'scripts/prepare-upgrade.ps1').read_text(encoding='utf8')
+    rust=(root/'settings/src-tauri/src/upgrade_guard.rs').read_text(encoding='utf8')
+    self.assertIn('CreeIMEUpgradeSaveDraft', N)
+    for name in ('CreeIMESettingsAutoDraft-','CreeIMEUpgradeSaveDraft'):
+      self.assertIn(name,helper)
+      self.assertIn(name,rust)
+    self.assertIn('if($SettingsOnly -or',helper)
+    self.assertIn('!$draft -and $probe',helper)
+    self.assertLess(helper.index('CreeIMESettingsAutoDraft-'),helper.index('$app.CloseMainWindow()'))
+    self.assertIn('Goto audit_components',N)
+    self.assertIn('CreeCompareDllFiles',(root/'cree/CreeSetup/imesetup.cpp').read_text(encoding='utf-8-sig'))
  def test_hidden_os_window_regression(self):
     root=Path(__file__).resolve().parents[1]
     fixture=(root/'tests/idle_settings_fixture.cs').read_text(encoding='utf-8-sig')

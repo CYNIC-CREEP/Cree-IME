@@ -9,7 +9,16 @@ import {openQuickWord,quickWordOpen,quickWordRevision} from '../services/quickWo
 const box=ref<HTMLDialogElement>(),field=ref<HTMLInputElement>()
 const input=ref(''),word=computed(()=>input.value.trim()),choices=ref<string[][]>([])
 const readings=ref<string[]>([]),problem=ref(''),reading=ref(false),saving=ref(false)
-useUpgradeDraft(()=>quickWordOpen.value && input.value.length>0)
+let recovered:undefined|{word:string,readings:string[]}
+useUpgradeDraft('quick',()=>quickWordOpen.value && input.value.length>0,()=>{
+  if(saving.value)throw Error()
+  return {input:input.value,readings:readings.value}
+},data=>{
+  openQuickWord()
+  if(!quickWordOpen.value)throw Error()
+  recovered={word:data.input.trim(),readings:data.readings}
+  input.value=data.input
+})
 const ready=computed(()=>isNative && !busy.value && !saving.value && !reading.value &&
   !problem.value && readings.value.length>0 && readings.value.length===Array.from(word.value).length)
 
@@ -41,7 +50,9 @@ watch([word,quickWordOpen],([text,open],_,cleanup)=>{
       if(!live)return
       if(options.length!==Array.from(text).length || options.some(row=>!row.length))throw new Error('有字缺少读音，请检查用字')
       choices.value=options
-      readings.value=options.map(row=>row[0])
+      const prior=recovered?.word===text?recovered.readings:[]
+      readings.value=options.map((row,i)=>row.includes(prior[i])?prior[i]:row[0])
+      recovered=undefined
     }catch(e){if(live)problem.value=String(e)}
     finally{if(live)reading.value=false}
   },160)
@@ -49,6 +60,7 @@ watch([word,quickWordOpen],([text,open],_,cleanup)=>{
 })
 function close(){
   if(saving.value)return
+  recovered=undefined
   quickWordOpen.value=false
   input.value=''
 }

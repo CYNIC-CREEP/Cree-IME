@@ -14,10 +14,17 @@ type Preview = {entries:Entry[], duplicates:number, ambiguous:number}
 type Action = 'edit'|'export'|'remove'|'select'|'list'
 const state=ref<Library>({entries:[], revision:''})
 const action=ref<Action>('list')
-useUpgradeDraft(()=>action.value==='edit')
 const draft=ref(''), checked=ref<Preview|null>(null), previous=ref<Entry|null>(null)
 const selected=ref(new Set<string>()), query=ref(''), limit=ref(30)
 const loading=ref(false), format=ref('tsv')
+useUpgradeDraft('names',()=>action.value==='edit',()=>{
+  if(loading.value)throw Error()
+  return {previous:previous.value,draft:draft.value}
+},data=>{
+  // Preview and validate again. Never replay a save or deletion.
+  start(data.previous??undefined)
+  draft.value=data.draft
+})
 const formats=['tsv','csv','txt'].map(value=>({value,label:value.toUpperCase()}))
 const inactive=computed(()=>!isNative||busy.value||loading.value)
 const key=(v:Entry)=>v.name+'\t'+v.code
