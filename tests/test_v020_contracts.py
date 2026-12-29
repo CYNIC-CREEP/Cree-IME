@@ -157,6 +157,16 @@ class Contracts(unittest.TestCase):
     self.assertIn("remember_app_language",read("settings/src/pages/Input.vue"))
     self.assertIn("--app-memory",read("scripts/ci-install-smoke.ps1"))
     self.assertIn("tests/latin_names_regression.lua",read(".github/workflows/cree-windows.yml"))
+ def test_0440_titlebar_tracks_user_choice(self):
+    import json
+    app=read('settings/src/App.vue')
+    scope=json.loads(read('settings/src-tauri/capabilities/default.json'))
+    self.assertEqual(scope['windows'],['main'])
+    self.assertIn('core:window:allow-set-theme',scope['permissions'])
+    self.assertIn("getCurrentWindow().setTheme(mode==='system'?null:mode)",app)
+    self.assertIn("media.addEventListener('change',theme)",app)
+    self.assertIn("media.removeEventListener('change',theme)",app)
+    self.assertIn('immediate:true',app.split('watch(()=>ui.theme,mode=>',1)[1].split('// Adjust the scroll',1)[0])
  def test_0440_settings(self):
     home=read('settings/src/pages/Home.vue')
     about=read('settings/src/pages/About.vue')

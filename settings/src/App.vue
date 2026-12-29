@@ -11,6 +11,7 @@ import Rules from './pages/Rules.vue'
 import About from './pages/About.vue'
 import QuickWord from './components/QuickWord.vue'
 import {invoke} from '@tauri-apps/api/core'
+import {getCurrentWindow} from '@tauri-apps/api/window'
 import {nameDraft} from './services/nameDraft'
 import {useUI} from './stores/ui'
 import {error,notice,refresh,isNative,busy,busyMessage,applySettings} from './services/native'
@@ -20,7 +21,16 @@ const ui=useUI(),pages={home:Home,appearance:Appearance,input:Input,lexicon:Lexi
 watch(()=>ui.page,()=>{document.querySelector('main')?.scrollTo({top:0})})
 const media=matchMedia('(prefers-color-scheme: dark)')
 function theme(){document.documentElement.dataset.theme=ui.theme==='system'?(media.matches?'dark':'light'):ui.theme}
-watch(()=>ui.theme,theme,{immediate:true})
+// A system change only refreshes CSS. Passing null clears the native override
+// and lets Windows keep following the system after a manual theme switch.
+let titleBarUpdate=Promise.resolve()
+watch(()=>ui.theme,mode=>{
+  theme()
+  if(!isNative)return
+  titleBarUpdate=titleBarUpdate.then(async()=>{
+    if(ui.theme===mode)await getCurrentWindow().setTheme(mode==='system'?null:mode)
+  }).catch(()=>{if(ui.theme===mode)error.value='窗口标题栏主题未能同步，请重新打开设置'})
+},{immediate:true})
 // Adjust the scroll edge only when the header starts or stops covering content.
 function scrollEdge(event:Event) {
  const main=event.currentTarget as HTMLElement
