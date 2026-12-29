@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import brandIcon from '../../../cree/resource/cree.ico?url'
 import {BookOpen,Power} from 'lucide-vue-next'
 import {defineAsyncComponent,nextTick,onActivated,ref} from 'vue'
 import {isNative} from '../services/native'
@@ -33,7 +34,7 @@ onActivated(()=>{reading.value=false;void refreshAuto()})
  <template v-if="!reading">
  <h1>关于</h1>
  <div class="hero">
-  <span class="brand-icon hero-icon">Cree</span>
+  <img class="brand-icon hero-icon" :src="brandIcon" alt="Cree" draggable="false"/>
   <div><h2>Cree IME {{displayVersion}} Beta</h2><small>万象 Base 18.2.1 / librime 1.18.0</small></div>
  </div>
  <div class="panel">

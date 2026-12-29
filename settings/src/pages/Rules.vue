@@ -110,7 +110,7 @@ async function del(){
   <Transition name="fade"><div v-if="remove===n" :id="'rule-editor-'+n" class="rule-editor">
    <div class="editor-field">
     <span>删除 {{n}} 的语言、标点和其他应用设置？</span>
-    <div class="row-actions"><button class="icon-button" aria-label="取消" title="取消" :disabled="busy" @click="close"><X :size="18"/></button><button class="primary" :disabled="busy" @click="del">删除</button></div>
+    <div class="row-actions"><button class="icon-button cancel-edit" aria-label="取消" title="取消" :disabled="busy" @click="close"><X :size="18"/></button><button class="primary" :disabled="busy" @click="del">删除</button></div>
    </div>
   </div></Transition>
  </div>

@@ -1,3 +1,6 @@
 #pragma code_page(65001)
 101 RCDATA "../LICENSE.txt"
 102 ICON "../output/cree-installer.ico"
+103 RCDATA "../resource/cree.ico"
+104 RCDATA "../../presets/icons/cree_cn.ico"
+105 RCDATA "../../presets/icons/cree_en.ico"

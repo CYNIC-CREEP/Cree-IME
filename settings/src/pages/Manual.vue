@@ -158,7 +158,7 @@ onMounted(()=>void reveal())
 .manual-header {
   position:sticky;top:0;z-index:3;
   display:flex;align-items:center;gap:12px;
-  background:var(--bg);box-shadow:0 -40px var(--bg),0 8px var(--bg);margin-bottom:20px;
+  margin-bottom:20px;
 }
 .manual-header h1 {margin:0;line-height:1.4;overflow-wrap:anywhere;outline:none}
 .manual-path {min-width:0}

@@ -141,7 +141,44 @@ public static class CreeWindow {
    if(LightBlue(b.GetPixel(X(b,25),Y(b,25))) && LightBlue(b.GetPixel(X(b,70),Y(b,70))))
      throw new Exception("Cree logo has square corners");
  }
+ [DllImport("user32.dll")] static extern int GetWindowRgn(IntPtr h,IntPtr region);
+ [DllImport("gdi32.dll")] static extern IntPtr CreateRectRgn(int l,int t,int r,int b);
+ [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr h);
+ [DllImport("gdi32.dll")] static extern bool PtInRegion(IntPtr h,int x,int y);
+ [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h,int attribute,out int policy,int size);
+ static void AssertWindowCorners(IntPtr h,int width,int height) {
+   // PrintWindow excludes DWM's composed frame. Test the actual window
+   // policy or every mirrored pixel in the non-composited fallback.
+   var shape=CreateRectRgn(0,0,1,1);
+   if(shape==IntPtr.Zero)throw new Exception("No region for frame inspection");
+   try{
+     if(GetWindowRgn(h,shape)==0){
+       int policy;
+       if(DwmGetWindowAttribute(h,33,out policy,4)!=0 || policy!=2)
+         throw new Exception("Neither compositor rounding nor a fallback shape was requested");
+       return;
+     }
+     int radius=(int)Math.Round(15.0*width/680);
+     if(PtInRegion(shape,0,0)||!PtInRegion(shape,radius+1,0))
+       throw new Exception("Invalid window corner inset");
+     for(int x=0;x<=radius;x++)for(int y=0;y<=radius;y++){
+       bool visible=PtInRegion(shape,x,y);
+       if(PtInRegion(shape,width-1-x,y)!=visible ||
+          PtInRegion(shape,x,height-1-y)!=visible ||
+          PtInRegion(shape,width-1-x,height-1-y)!=visible)
+         throw new Exception("Non-mirrored window corners");
+     }
+   }finally{DeleteObject(shape);}
+ }
+ static bool SymbolInk(Color c){return c.R<54 && c.G<100 && c.B<145;}
  static void AssertBlueLayout(Bitmap b) {
+   var surface=b.GetPixel(X(b,102),Y(b,113));
+   if(!Blue(surface)||surface.G<115||surface.R<54)
+     throw new Exception("Expected lighter blue branding");
+   if(Coverage(b,58,211,106,285,SymbolInk)<0.24 ||
+      Coverage(b,121,152,181,202,SymbolInk)<0.12 ||
+      Coverage(b,157,189,173,203,SymbolInk)<0.22)
+     throw new Exception("Missing Chinese or terminal mode keycaps");
    if(Coverage(b,0,0,228,450,Blue)<0.40 ||
       Coverage(b,244,35,665,354,delegate(Color c){return c.R>=218 && c.G>=224 && c.B>=230;})<0.50)
      throw new Exception("Brand rail or light content area missing");
@@ -162,6 +199,7 @@ public static class CreeWindow {
      }
      // Keep the real failed image as evidence, including blank paints.
      bmp.Save(path,ImageFormat.Png);
+     AssertWindowCorners(h,width,height);
      AssertSquareLogo(bmp);
      AssertBlueLayout(bmp);
      if(active) {
@@ -183,8 +221,8 @@ public static class CreeWindow {
 }
 '@
 [CreeWindow]::Init()
-$exe=Join-Path $root 'smoke-input/Cree-IME-V0.43-Setup.exe'
-$old=Join-Path $root 'upgrade-old/Cree-IME-V0.42-Setup.exe'
+$exe=Join-Path $root 'smoke-input/Cree-IME-V0.44-Setup.exe'
+$old=Join-Path $root 'upgrade-old/Cree-IME-V0.43-Setup.exe'
 $dir=Join-Path $env:ProgramFiles 'Cree IME'
 $meta=@()
 $uninstallKey='SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\CreeIME'
@@ -225,7 +263,7 @@ function Assert-Version([string]$expected){
   Write-Host "Verified installed version $version"
 }
 function Run-ActualUninstaller {
-  Assert-Version 'V0.43'
+  Assert-Version 'V0.44'
   $data=Join-Path $env:APPDATA 'CreeIME'
   $marker=Join-Path $data 'ci-ui-user-data-preservation.txt'
   if(!(Test-Path -LiteralPath $data -PathType Container)){throw 'Expected deployed user data'}
@@ -348,12 +386,12 @@ function RunInteractive([bool]$upgrade,[bool]$preview=$false){
   $file=if($preview){Join-Path $root 'cree/output/archives/CreeWizardProbe.exe'}else{$exe}
   $p=Start-Process -FilePath $file -PassThru
   try{
-    $pattern=if($upgrade){'^Cree IME V0\.43 Beta - 更新$'}else{'^Cree IME V0\.43 Beta - 安装$'}
+    $pattern=if($upgrade){'^Cree IME V0\.44 Beta - 更新$'}else{'^Cree IME V0\.44 Beta - 安装$'}
     $startButton=if($upgrade){1}else{3}
     $h=FindPage $p $pattern $startButton
     [CreeWindow]::AssertControl($h,2,$true)
     if($upgrade){
-      if([CreeWindow]::Text($h,7) -notmatch 'V0\.42(?!\d)'){throw 'Missing installed version in update details'}
+      if([CreeWindow]::Text($h,7) -notmatch 'V0\.43(?!\d)'){throw 'Missing installed version in update details'}
       if([CreeWindow]::Ready($h,5) -or [CreeWindow]::Ready($h,6)){throw 'Upgrade path must be locked'}
       SavePage $p $h 'upgrade-welcome'
       if($oldServer.HasExited -or $settings.HasExited){throw 'The old version exited before confirming upgrade'}
@@ -364,7 +402,7 @@ function RunInteractive([bool]$upgrade,[bool]$preview=$false){
       if([CreeWindow]::Ready($h,1)){throw 'Install button enabled without agreement'}
       SavePage $p $h ($prefix+'-welcome') -Inactive
       [CreeWindow]::Click($h,3,$p.Id)
-      $h=FindPage $p '^Cree IME V0\.43 Beta - 使用许可$'
+      $h=FindPage $p '^Cree IME V0\.44 Beta - 使用许可$'
       SavePage $p $h ($prefix+'-license')
       [CreeWindow]::Click($h,1,$p.Id)
       $h=FindPage $p $pattern 4
@@ -379,8 +417,8 @@ function RunInteractive([bool]$upgrade,[bool]$preview=$false){
     $seen=@{}
     $until=[DateTime]::UtcNow.AddMinutes(10)
     $finished=$false
-    $progressTitle=if($upgrade){'^Cree IME V0\.43 Beta - 正在更新$'}else{'^Cree IME V0\.43 Beta - 正在安装$'}
-    $finishTitle=if($upgrade){'^Cree IME V0\.43 Beta - 更新完成$'}else{'^Cree IME V0\.43 Beta - 安装完成$'}
+    $progressTitle=if($upgrade){'^Cree IME V0\.44 Beta - 正在更新$'}else{'^Cree IME V0\.44 Beta - 正在安装$'}
+    $finishTitle=if($upgrade){'^Cree IME V0\.44 Beta - 更新完成$'}else{'^Cree IME V0\.44 Beta - 安装完成$'}
     do{
       if($p.HasExited){throw "Interactive installer exited unexpectedly ($($p.ExitCode))"}
       $h=[CreeWindow]::Find($p.Id)
@@ -423,7 +461,7 @@ function RunInteractive([bool]$upgrade,[bool]$preview=$false){
     $p.Dispose()
   }
   if(!$preview){
-    Assert-Version 'V0.43'
+    Assert-Version 'V0.44'
     $running=Assert-ReadyService
     $running.Dispose()
   }
@@ -435,7 +473,7 @@ function Run-HeaderProbe {
   $probe=Join-Path $root 'cree/output/archives/CreeWizardProbe.exe'
   $cancel=Start-Process -FilePath $probe -PassThru
   try{
-    $h=FindPage $cancel '^Cree IME V0\.43 Beta - 安装$' 2
+    $h=FindPage $cancel '^Cree IME V0\.44 Beta - 安装$' 2
     [CreeWindow]::Click($h,2,$cancel.Id)
     if(!$cancel.WaitForExit(15000) -or $cancel.ExitCode -ne 1){throw 'Closing the wizard must cancel without starting installation'}
     Write-Host 'PASS: native preview cancel exited 1 before accepting license'
@@ -453,21 +491,21 @@ try{
     RunInteractive $false
     $p=Start-Process -FilePath $exe -PassThru
     try{
-      $h=FindPage $p '^Cree IME V0\.43 Beta - 无法安装$'
+      $h=FindPage $p '^Cree IME V0\.44 Beta - 无法安装$'
       if([CreeWindow]::Text($h,7) -notmatch '不支持升级的版本或安装残留'){throw 'Wrong refusal reason'}
       SavePage $p $h 'duplicate-install-refused'
       [CreeWindow]::Click($h,1,$p.Id)
       if(!$p.WaitForExit(60000) -or $p.ExitCode -ne 2){throw 'Duplicate refusal did not return expected error'}
     }finally{$p.Dispose()}
-    Assert-Version 'V0.43'
+    Assert-Version 'V0.44'
     Run-ActualUninstaller
     Write-Host 'PASS: actual fresh welcome, license, observed progress, finish, duplicate refusal and uninstall'
   }else{
     RunSilent $old
-    Assert-Version 'V0.42'
+    Assert-Version 'V0.43'
     $data=Join-Path $env:APPDATA 'CreeIME'
     $marker=Join-Path $data 'ci-ui-upgrade-marker.txt'
-    Set-Content -LiteralPath $marker -Value 'preserve V0.42 user data through upgrade' -Encoding UTF8
+    Set-Content -LiteralPath $marker -Value 'preserve V0.43 user data through upgrade' -Encoding UTF8
     $hash=(Get-CreeDigest $marker)
     $oldServer=Assert-ReadyService
     $settings=Start-Process -FilePath (Join-Path $dir 'CreeIMESettings.exe') -PassThru
@@ -489,9 +527,9 @@ try{
       $stages | Out-Host
       throw 'Verified old release was not retired'
     }
-    if(!(Test-Path -LiteralPath $marker -PathType Leaf) -or (Get-CreeDigest $marker) -ne $hash){throw 'Upgrade did not preserve V0.42 user marker'}
+    if(!(Test-Path -LiteralPath $marker -PathType Leaf) -or (Get-CreeDigest $marker) -ne $hash){throw 'Upgrade did not preserve V0.43 user marker'}
     Run-ActualUninstaller
-    if(!(Test-Path -LiteralPath $marker -PathType Leaf) -or (Get-CreeDigest $marker) -ne $hash){throw 'Uninstall did not preserve V0.42 user marker'}
+    if(!(Test-Path -LiteralPath $marker -PathType Leaf) -or (Get-CreeDigest $marker) -ne $hash){throw 'Uninstall did not preserve V0.43 user marker'}
     Write-Host 'PASS: actual upgrade welcome, observed progress, finish, user data preservation and uninstall'
   }
 }finally{

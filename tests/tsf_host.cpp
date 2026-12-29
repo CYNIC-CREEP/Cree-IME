@@ -709,6 +709,43 @@ static void wrapProbe(ITfKeystrokeMgr* keys,HWND edit,bool requireStable) {
   }
 }
 
+// A clean synthetic profile from --ci-personal. The old version must not
+// be able to pass merely by rendering initials in the settings list.
+static void nameInitials(ITfKeystrokeMgr* keys,HWND edit,bool restarted) {
+  check(std::getenv("GITHUB_ACTIONS") && std::getenv("RUNNER_ENVIRONMENT") &&
+        std::string(std::getenv("RUNNER_ENVIRONMENT"))=="github-hosted","hosted name rankings");
+  auto key=[&](UINT vk){
+    check(GetFocus()==edit,"name initials focus");
+    LPARAM lp=1|(MapVirtualKeyW(vk,MAPVK_VK_TO_VSC)<<16);BOOL eat=FALSE;
+    check(keys->TestKeyDown(vk,lp,&eat)==S_OK && eat && keys->KeyDown(vk,lp,&eat)==S_OK && eat,"initials key accepted");
+    lp|=0xc0000000u;
+    if(keys->TestKeyUp(vk,lp,&eat)==S_OK && eat)
+      check(keys->KeyUp(vk,lp,&eat)==S_OK,"initials key up");
+    pump(35);
+  };
+  std::wstring expected;
+  auto confirm=[&](const wchar_t* code,const wchar_t* output,const char* why){
+    for(wchar_t ch:std::wstring(code))key(ch);
+    expected+=output;
+    wchar_t value[256]{};
+    for(int i=0;i<50;++i){
+      GetWindowTextW(edit,value,256);
+      if(expected==value)return;
+      pump(20);
+    }
+    check(false,why);
+  };
+  if(!restarted){
+    key('Y');key('J');key(VK_ESCAPE);
+    check(!GetWindowTextLengthW(edit),"Escape does not commit or learn an initial");
+    confirm(L"YJ4",L"袁菁","choose fourth homophone");
+  }
+  confirm(L"YJ3",L"袁菁","initials retain two ordinary words and promote selected name");
+  confirm(L"YUANJING ",L"袁菁","full spelling shares preference");
+  confirm(L"HJF3",L"韩锦帆","three-letter initials");
+  std::puts(restarted?"PASS: personal initials persisted across server restart":"PASS: actual TSF initials selection and full spelling ranking");
+}
+
 static int host(const std::wstring& mode) {
   bool microsoft=mode==L"--pinyin";
   GUID cls=microsoft?guid(L"{81D4E9C9-1D3B-41BC-9E6C-4B40BF79E35E}"):cree;
@@ -786,6 +823,10 @@ static int host(const std::wstring& mode) {
   }
   if(mode==L"--wrap" || mode==L"--stable-wrap"){
     wrapProbe(keys.Get(),edits[0],mode==L"--stable-wrap");
+    DestroyWindow(root);manager->Deactivate();return 0;
+  }
+  if(mode==L"--name-initials" || mode==L"--learned-initials"){
+    nameInitials(keys.Get(),edits[0],mode==L"--learned-initials");
     DestroyWindow(root);manager->Deactivate();return 0;
   }
   if(mode==L"--name-menu"){
@@ -899,7 +940,7 @@ static int host(const std::wstring& mode) {
   if(!microsoft){
     check(h!=nullptr,"new TSF statistics");
     auto data=static_cast<const LONG64*>(MapViewOfFile(h,FILE_MAP_READ,0,0,704*8));
-    check(data && data[0]==43,"TSF revision");
+    check(data && data[0]==44,"TSF revision");
     std::printf("reconnects=%lld pending=%lld peak=%lld merged=%lld abandoned=%lld rejected=%lld commits=%lld frames=%lld queue_max_us=%lld latest_max_us=%lld\n",
        data[13],data[14],data[15],data[16],data[17],data[18],data[19],data[20],data[162],data[482]);
     check(data[14]==0 && !data[17] && !data[18] && data[19]==40,"write session balance");
@@ -921,7 +962,7 @@ int wmain(int argc,wchar_t** argv) {
   int result=0;
   if (mode==L"--factory" || mode==L"--baseline") factory(mode==L"--baseline");
   else if (mode==L"--wrap" || mode==L"--stable-wrap" || mode==L"--first-frame" || mode==L"--western" || mode==L"--chinese" || mode==L"--cree" || mode==L"--pinyin" || mode==L"--lock" ||
-           mode==L"--menu" || mode==L"--name-menu" || mode==L"--host-ui" || mode==L"--reconnect") result=host(mode);
+           mode==L"--menu" || mode==L"--name-initials" || mode==L"--learned-initials" || mode==L"--name-menu" || mode==L"--host-ui" || mode==L"--reconnect") result=host(mode);
   else result=3;
   CoUninitialize();
   return result;

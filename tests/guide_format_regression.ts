@@ -64,3 +64,15 @@ check(!wordMatches(original,'lu',plainCode('lu')),'respect u and v in dictionary
 check(!wordMatches(original,"'",plainCode("'")),'empty romanization is not a wildcard')
 check(original.code==='lǚ xíng','keep original tone marks')
 console.log('PASS: merged vocabulary, phrase and diagnostics destinations, personal search')
+
+// Keep discoverable help in sync with the interactive V0.44 routes.
+const topicText=(id:string)=>JSON.stringify(allTopics.find(t=>t.id===id)??{})
+check(finds('万象 Base','built-in')&&finds('文件名','built-in'),'dictionary browser route')
+check(!topicText('built-in').includes('查看词库文件'),'remove obsolete dictionary accordion')
+check(finds('搜索','manage')||finds('弹窗','manage'),'candidate dialog search')
+check(topicText('manage').includes('弹窗上方')&&!topicText('manage').includes('展开'),'candidate modal route')
+check(!topicText('app-rules').includes('更多设置')&&!topicText('preedit').includes('更多设置'),'always visible app options')
+check(topicText('common-keys').includes('直接查看'),'always visible shortcuts')
+check(finds('姓名简拼','name-input') && finds('/rmoyx','name-input') && finds('zxm','name-input'),'name initials')
+check(finds('同音姓名排序','name-manage')&&topicText('name-input').includes('全拼和简拼共用顺序'),'local name preference')
+console.log('PASS: V0.44 manual routes for candidate dialogs, Base browser, initials and visible controls')

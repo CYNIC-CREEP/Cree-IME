@@ -517,7 +517,7 @@ BOOL RimeWithCreeHandler::ProcessKeyEvent(KeyEvent keyEvent,
   RimeSessionId session_id = to_session_id(ipc_id);
   if (!session_id) return FALSE;
   auto& state = get_session_status(ipc_id);
-  cree_window_trace::record(cree_window_trace::ServerKeyPath,static_cast<LONG>(state.client_revision),43);
+  cree_window_trace::record(cree_window_trace::ServerKeyPath,static_cast<LONG>(state.client_revision),44);
   if (state.pending_ascii >= 0 && CreeIdle(session_id)) {
     CreeReconcileLanguage(state);
     // Do not consume a new Chinese key in the wrong schema if switching failed.
@@ -1317,7 +1317,7 @@ bool RimeWithCreeHandler::ResetLearning() {
   if (rootAttr==INVALID_FILE_ATTRIBUTES || !(rootAttr&FILE_ATTRIBUTE_DIRECTORY) ||
       (rootAttr&FILE_ATTRIBUTE_REPARSE_POINT)) return false;
   std::vector<fs::path> sources;
-  for(const wchar_t* name:{L"wanxiang.userdb",L"en.userdb",L"wanxiang_english.userdb",L"cree_expression.userdb"}) {
+  for(const wchar_t* name:{L"wanxiang.userdb",L"en.userdb",L"wanxiang_english.userdb",L"cree_expression.userdb",L"cree_name_frequency.userdb"}) {
     const auto path=user/name;
     const DWORD attr=GetFileAttributesW(path.c_str());
     if(attr==INVALID_FILE_ATTRIBUTES){

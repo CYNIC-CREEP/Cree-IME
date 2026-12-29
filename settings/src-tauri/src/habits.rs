@@ -112,7 +112,7 @@ fn service_page() -> Result<[i64; 704], String> {
         let load = |index: usize| (*view.cast::<AtomicI64>().add(index)).load(Ordering::Relaxed);
         let values: [i64; 704] = std::array::from_fn(load);
         UnmapViewOfFile(view);
-        if values[0] != 43
+        if values[0] != 44
             || values
                 .iter()
                 .any(|x| !(0..=10_000_000_000_000_000).contains(x))

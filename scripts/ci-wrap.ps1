@@ -36,12 +36,12 @@ function Test-CreeWrap([string]$installer,[string]$version){
   $failed=@()
   foreach($app in 'inline','external','notepad'){
     Write-Host "RICHEDIT $version $app"
-    $mode=if($version -eq 'V0.43' -and $app -eq 'notepad'){'--stable-wrap'}else{'--wrap'}
-    $env:CREE_WRAP_CAPTURE=if($app -ne 'external'){''}elseif($version -eq 'V0.42'){'prior'}else{'updated'}
+    $mode=if($version -eq 'V0.44' -and $app -eq 'notepad'){'--stable-wrap'}else{'--wrap'}
+    $env:CREE_WRAP_CAPTURE=if($app -ne 'external'){''}elseif($version -eq 'V0.43'){'prior'}else{'updated'}
     & ".\wrap-fixtures\$app.exe" $mode
     if($LASTEXITCODE){$failed+=$app}
   }
   if($failed.Count){throw "Host failures $failed"}
 }
-Test-CreeWrap $Baseline 'V0.42'
-if($Update){Test-CreeWrap $Update 'V0.43'}
+Test-CreeWrap $Baseline 'V0.43'
+if($Update){Test-CreeWrap $Update 'V0.44'}

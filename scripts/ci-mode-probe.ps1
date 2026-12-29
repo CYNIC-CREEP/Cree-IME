@@ -46,3 +46,33 @@ if(!$check.WaitForExit(420000) -or $check.ExitCode){
   throw 'Personal vocabulary, import, export or actual deployment failed'
 }
 Write-Host 'PASS: personal names, CSV import, TSV backup, conflict protection, add/remove, quick word and U/V toggle after deployment'
+& ".\tsf_host.exe" --name-initials
+if($LASTEXITCODE){throw 'Name initials did not update after explicit TSF selection'}
+. (Join-Path $PSScriptRoot 'ci-service.ps1')
+$service=Join-Path $env:ProgramFiles 'Cree IME\CreeIMEServer.exe'
+$previous=@(Get-Process -Name CreeIMEServer)
+if($previous.Count -ne 1 -or $previous[0].Path -ne $service){throw 'Wrong test service'}
+$quit=Start-CreeFixtureCommand -File $service -Mode '/quit'
+if(!$quit.WaitForExit(15000) -or $quit.ExitCode -or !$previous[0].WaitForExit(30000)){throw 'Service did not shut down'}
+$next=Start-CreeFixtureCommand -File $service -Mode '/ensure'
+$ready=Start-CreeFixtureCommand -File $service -Mode '/ready'
+if(!$ready.WaitForExit(60000) -or $ready.ExitCode -or $next.HasExited){throw 'Profile restart failed'}
+& ".\tsf_host.exe" --learned-initials
+if($LASTEXITCODE){throw 'Name initials ranking was lost on restart'}
+# Reset only this job's synthetic learning data. A personal name is not a
+# learning record. Its stored file must survive unchanged and the test's
+# initially lower-ranked homophone must be back in its original slot.
+$namesFile=Join-Path $data 'cree_names.yaml'
+$hashBefore=(Get-FileHash -LiteralPath $namesFile -Algorithm SHA256).Hash
+if(!(Test-Path -LiteralPath (Join-Path $data 'cree_name_frequency.userdb') -PathType Container)){
+    throw 'Missing name frequency database after confirmed selections'
+}
+$reset=Start-Process -FilePath $service -ArgumentList '/reset-learning' -PassThru -WindowStyle Hidden
+if(!$reset.WaitForExit(120000) -or $reset.ExitCode){throw 'Could not reset the isolated profile'}
+if((Get-FileHash -LiteralPath $namesFile -Algorithm SHA256).Hash -ne $hashBefore){throw 'Name directory changed during reset'}
+$backups=@(Get-ChildItem -LiteralPath $data -Directory -Filter 'cree-learning-backup-*' |
+    Where-Object {Test-Path -LiteralPath (Join-Path $_.FullName 'cree_name_frequency.userdb') -PathType Container})
+if(!$backups.Count){throw 'No backup for name frequency records'}
+& ".\tsf_host.exe" --name-initials
+if($LASTEXITCODE){throw 'Original order or ability to learn was not restored'}
+Write-Host 'PASS: name directory preserved, frequency backed up, original order restored and selection learned again'

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import {ref,onMounted} from 'vue'
-import {ChevronDown} from 'lucide-vue-next'
 import {invoke} from '@tauri-apps/api/core'
 import CreeSelect from '../components/CreeSelect.vue'
 import CreeSwitch from '../components/CreeSwitch.vue'
@@ -31,7 +30,6 @@ function clickSwitchRow(event: MouseEvent) {
  const toggle = row?.querySelector<HTMLButtonElement>(':scope > button.cree-switch:not(:disabled)')
  toggle?.click()
 }
-const showShortcuts=ref(false)
 const keys=[{name:'中英文标点',keys:['Ctrl','Shift','3']},{name:'候选翻页',keys:['-','=']},{name:'声调筛选',keys:['7','8','9','0']}]
 function save(key:string,value:string|boolean|number){void act('set_input_option',{key,value},'已保存，请应用部署')}
 </script><template><section class="page input-page"><div class="page-heading"><h1>输入</h1></div>
@@ -49,8 +47,12 @@ function save(key:string,value:string|boolean|number){void act('set_input_option
 <div class="setting"><span class="field-label">颜文字<HelpTip text="输入 /ywz 挑颜文字，也可以用 /ywzkaixin 搜索。"/></span><CreeSwitch label="颜文字" :model-value="status?.cree_kaomoji??true" :disabled="!isNative||busy||!status" @update:model-value="save('cree_kaomoji',$event)"/></div>
 <div class="setting"><span class="field-label">额外候选数量<HelpTip text="只限制平时打字时附带的表情和颜文字。使用快捷指令时可以翻页。"/></span><CreeSelect label="额外候选数量" :model-value="status?.cree_extra_count??2" :options="[{label:'1 个',value:1},{label:'2 个',value:2}]" :disabled="!isNative||busy||!status" @update:model-value="save('cree_extra_count',Number($event))"/></div>
 </div>
-<h2 class="section-label">快捷键</h2><div class="panel"><div class="setting"><span class="field-label">状态面板<HelpTip text="通过该快捷键打开输入状态与方案菜单，修改快捷键后需要应用部署。"/></span><CreeSelect :model-value="panelKey" :options="panelKeys" label="状态面板快捷键" :disabled="!isNative||busy" @update:model-value="savePanel(String($event))"/></div><div class="setting"><span class="field-label">恢复默认快捷键<HelpTip text="恢复左右 Shift 和状态面板的默认快捷键，保留其他自定义按键。"/></span><button class="primary" :disabled="!isNative||busy" @click="resetKeys">恢复</button></div><button type="button" class="setting section-toggle" :aria-expanded="showShortcuts" @click="showShortcuts=!showShortcuts">常用快捷键<ChevronDown :size="16" :class="{flipped:showShortcuts}"/></button>
-<template v-if="showShortcuts"><div v-for="item in keys" :key="item.name" class="setting"><span>{{item.name}}</span><span class="keycaps"><kbd v-for="key in item.keys" :key="key">{{key}}</kbd></span></div></template></div></section></template>
+<h2 class="section-label">快捷键</h2><div class="panel"><div class="setting"><span class="field-label">状态面板<HelpTip text="通过该快捷键打开输入状态与方案菜单，修改快捷键后需要应用部署。"/></span><CreeSelect :model-value="panelKey" :options="panelKeys" label="状态面板快捷键" :disabled="!isNative||busy" @update:model-value="savePanel(String($event))"/></div><div class="setting"><span class="field-label">恢复默认快捷键<HelpTip text="恢复左右 Shift 和状态面板的默认快捷键，保留其他自定义按键。"/></span><button class="primary" :disabled="!isNative||busy" @click="resetKeys">恢复</button></div>
+<div v-for="item in keys" :key="item.name" class="setting">
+  <span>{{item.name}}</span>
+  <span class="keycaps"><kbd v-for="key in item.keys" :key="key">{{key}}</kbd></span>
+</div>
+</div></section></template>
 <style scoped>
 .setting:has(> .cree-switch:not(:disabled)) { cursor: pointer; }
 </style>

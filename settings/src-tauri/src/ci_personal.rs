@@ -87,5 +87,20 @@ async fn probe() -> Result<(), String> {
     {
         return Err("Removal or U/V restoration did not take effect".into());
     }
+    // Only reached under run()'s disposable GitHub runner guard. Use a
+    // separate synthetic set, drawn from no existing profile.
+    let test_names =
+        names::preview_names("袁晶,yuan jing\n袁菁,yuan jing\n韩锦帆,han jin fan".to_owned())
+            .await?;
+    names::save_names(empty.revision, test_names.entries, vec![]).await?;
+    settings::deploy().await?;
+    let short = page("yj").await?;
+    if short.len() < 4
+        || short[..4] != ["已经", "意见", "袁晶", "袁菁"]
+        || page("yuanjing").await?[0] != "袁晶"
+        || page("hjf").await?.get(2).map(String::as_str) != Some("韩锦帆")
+    {
+        return Err("Personal initials must follow the first two ordinary candidates".into());
+    }
     Ok(())
 }
