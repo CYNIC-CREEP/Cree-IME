@@ -170,6 +170,9 @@ class Contracts(unittest.TestCase):
     self.assertNotIn('label="短语分类"',phrases)
     self.assertIn('visibleGroups',phrases)
     self.assertIn('更多分类',phrases)
+    disclosure=phrases.split('v-if="hasMore"',1)[1].split('</button>',1)[0]
+    self.assertIn("showMore?'收起':'更多'",disclosure)
+    self.assertNotIn('ChevronDown',disclosure)
     lex=read('settings/src/pages/Lexicon.vue')
     self.assertIn('conflict-dialog',lex)
     self.assertNotIn('个人词条及已启用分组',lex)

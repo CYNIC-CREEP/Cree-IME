@@ -31,8 +31,8 @@ let sizeObserver:ResizeObserver|undefined
 onMounted(()=>{
  if(!filters.value)return
  sizeObserver=new ResizeObserver(([entry])=>{
-  // Reserve 190px for scope and disclosure. Each label takes at most 90px plus a 4px gap.
-  groupSlots.value=Math.max(1,Math.floor((entry.contentRect.width-190)/94))
+  // Reserve 172px for scope and the text-only disclosure. Each label takes at most 90px plus a 4px gap.
+  groupSlots.value=Math.max(1,Math.floor((entry.contentRect.width-172)/94))
  })
  sizeObserver.observe(filters.value)
 })
@@ -116,7 +116,7 @@ async function copy(v:string){try{if(isNative)await invoke('copy_phrase',{value:
    </button>
    <button v-if="hasMore" type="button" :aria-expanded="showMore" :aria-label="showMore?'收起分类':'更多分类'"
      @click="showMore=!showMore">
-    {{showMore?'收起':'更多'}}<ChevronDown :size="15" :class="{rotated:showMore}" aria-hidden="true"/>
+    {{showMore?'收起':'更多'}}
    </button>
   </div>
   <div class="panel phrase-list">
@@ -152,7 +152,7 @@ async function copy(v:string){try{if(isNative)await invoke('copy_phrase',{value:
 .phrase-edit input,.phrase-edit textarea{font-size:14px;color:var(--ink);padding:10px 12px;border-radius:13px}
 .phrase-footer,.phrase-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .phrase-filters{margin:14px 0;flex-wrap:wrap;align-items:center}
-.phrase-filters button{white-space:nowrap;min-width:0;gap:3px;padding:8px}
+.phrase-filters button{white-space:nowrap;min-width:0;padding:8px}
 .phrase-filters .category{max-width:min(100%,90px)}
 .phrase-filters .category span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .phrase-filters .category:focus-visible{outline-offset:-2px}
