@@ -23,7 +23,8 @@ const rows=computed<GuideRow[]>(()=>{
  return [...templates,...reference].filter(unique)
 })
 const scoped=computed(()=>scope.value==='我的短语'?rows.value.filter(p=>p.personal):rows.value)
-const groups=computed(()=>[...new Set(scoped.value.map(p=>p.group))])
+// Scope filters the results only. Keep the same categories and editor suggestions.
+const groups=computed(()=>[...new Set(rows.value.map(p=>p.group))])
 const filters=ref<HTMLElement>()
 const showMore=ref(false)
 const groupSlots=ref(4)
@@ -51,7 +52,6 @@ watch(groups,list=>{
 function changeScope(filter:string){
  scope.value=filter
  group.value='全部'
- showMore.value=false
 }
 const filtered=computed(()=>scoped.value.filter(p=>(group.value==='全部'||p.group===group.value)&&[p.code,p.value,p.rime_text,p.group,p.tip??''].some(v=>v.toLowerCase().includes(query.value.trim().toLowerCase()))))
 

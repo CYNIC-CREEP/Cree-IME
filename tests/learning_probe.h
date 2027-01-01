@@ -3,9 +3,11 @@
 #pragma once
 #include <rime_levers_api.h>
 #include <algorithm>
+#include <chrono>
 #include <fstream>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace patch_test {
@@ -74,6 +76,7 @@ inline void exercise(RimeApi* api) {
   // Recreate an existing, learned split without importing user data.
   // An explicit delimiter must still request the alternate segmentation.
   check(query("duoshao").at(0)==u8"多少", "whole ao reading");
+  const auto sentence = query("wozhidaoduoshao").at(0);
   confirm("duosha",u8"多杀",false);
   confirm("o",u8"哦",false);
   confirm("duosha'o",u8"多杀哦",false);
@@ -83,6 +86,10 @@ inline void exercise(RimeApi* api) {
         "learned split precedes whole ao reading or disappeared");
   check(query("duosha'o").at(0)==u8"多杀哦", "explicit ao split");
   check(query("duoshaoqian").at(0)==u8"多少钱","longer spelling");
+  const auto learned = query("wozhidaoduoshao").at(0);
+  std::cout << "Synthetic sentence: intact before=" << (sentence==u8"我知道多少")
+            << " intact after=" << (learned==u8"我知道多少")
+            << " split after=" << (learned==u8"我知道多杀哦") << '\n';
   std::cout << "PASS: common ao reading, learned alternative and explicit split\n";
   // An explicit reverse lookup previously left a second writer subscribed.
   query("nihao" "\x60" "w");
@@ -105,6 +112,10 @@ inline void exercise(RimeApi* api) {
   api->set_property(id, "cree_recent_focus", "changed");
   check(!key(0xff08), "backspace after focus change");
   confirm("nihao", u8"你好", true);
+  // A delayed edit must not undo the preceding learning transaction.
+  confirm("tiaoshi", u8"调试", true);
+  std::this_thread::sleep_for(std::chrono::seconds(4));
+  check(!key(0xff08), "backspace after timeout");
   check(api->destroy_session(id) != 0, "destroy test session");
   api->finalize();
   std::cout << "PASS: vocabulary, spelling, and BackSpace passthrough\n";
@@ -125,13 +136,16 @@ inline void inspect(RimeApi* api, const std::filesystem::path& root) {
   auto count = [](const string& row, const string& word) {
     return row.rfind(word + "\t", 0)==0 ? std::stoi(row.substr(row.rfind('\t')+1)) : 0;
   };
-  int kept=0, repeated=0;
+  int kept=0, repeated=0, delayed=0;
   string line;
   while (std::getline(input, line)) {
     kept += count(line, u8"体教");
     repeated += count(line, u8"你好");
+    delayed += count(line, u8"调试");
   }
   check(kept==2 && repeated==6, "learning rollback or previous-frequency preservation");
+  check(delayed==1, "timed-out edit changed previous frequency");
+  std::cout << "PASS: delayed BackSpace passed through, retained one normal selection\n";
   std::cout << "PASS: four accidental selections undone, prior and focus-separated selections and six normal commits retained\n";
 }
 } // namespace patch_test

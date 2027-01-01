@@ -260,8 +260,8 @@ public static class CreeWindow {
 }
 '@
 [CreeWindow]::Init()
-$exe=Join-Path $root 'smoke-input/Cree-IME-V0.44.2-Setup.exe'
-$old=Join-Path $root 'upgrade-old/Cree-IME-V0.44.1-Setup.exe'
+$exe=Join-Path $root 'smoke-input/Cree-IME-V0.44.3-Setup.exe'
+$old=Join-Path $root 'upgrade-old/Cree-IME-V0.44.2-Setup.exe'
 $dir=Join-Path $env:ProgramFiles 'Cree IME'
 $meta=@()
 $uninstallKey='SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\CreeIME'
@@ -299,16 +299,16 @@ function Assert-Version([string]$expected){
   $version=Read-MachineValue $uninstallKey 'DisplayVersion' ([Microsoft.Win32.RegistryView]::Registry64)
   if($version -ne $expected){throw "Unexpected installed version: $version; expected $expected"}
   if(!(Test-Path -LiteralPath (Join-Path $dir 'CreeIMESetup.exe') -PathType Leaf)){throw 'Missing actual installed native setup'}
-  if($expected -eq 'V0.44.2'){
+  if($expected -eq 'V0.44.3'){
     $display=Read-MachineValue $uninstallKey 'DisplayName' ([Microsoft.Win32.RegistryView]::Registry64)
-    if($display -ne 'Cree IME V0.44.2'){throw "Wrong release label: $display"}
+    if($display -ne 'Cree IME V0.44.3'){throw "Wrong release label: $display"}
     $info=(Get-Item -LiteralPath $exe).VersionInfo
-    if($info.FileVersion -ne '0.44.2.0' -or $info.ProductVersion -ne '0.44.2.0'){throw 'Installer file version mismatch'}
+    if($info.FileVersion -ne '0.44.3.0' -or $info.ProductVersion -ne '0.44.3.0'){throw 'Installer file version mismatch'}
   }
   Write-Host "Verified installed version $version"
 }
 function Run-ActualUninstaller {
-  Assert-Version 'V0.44.2'
+  Assert-Version 'V0.44.3'
   $data=Join-Path $env:APPDATA 'CreeIME'
   $marker=Join-Path $data 'ci-ui-user-data-preservation.txt'
   if(!(Test-Path -LiteralPath $data -PathType Container)){throw 'Expected deployed user data'}
@@ -434,12 +434,12 @@ function RunInteractive([bool]$upgrade,[bool]$preview=$false){
   $file=if($preview){Join-Path $root 'cree/output/archives/CreeWizardProbe.exe'}else{$exe}
   $p=Start-Process -FilePath $file -PassThru
   try{
-    $pattern=if($upgrade){'^Cree IME V0\.44\.2 - 更新$'}else{'^Cree IME V0\.44\.2 - 安装$'}
+    $pattern=if($upgrade){'^Cree IME V0\.44\.3 - 更新$'}else{'^Cree IME V0\.44\.3 - 安装$'}
     $startButton=if($upgrade){1}else{3}
     $h=FindPage $p $pattern $startButton
     [CreeWindow]::AssertControl($h,2,$true)
     if($upgrade){
-      if([CreeWindow]::Text($h,7) -notmatch '^V0\.44\.1 → V0\.44\.2$'){throw 'Wrong installed or target version in update details'}
+      if([CreeWindow]::Text($h,7) -notmatch '^V0\.44\.2 → V0\.44\.3$'){throw 'Wrong installed or target version in update details'}
       if([CreeWindow]::Ready($h,5) -or [CreeWindow]::Ready($h,6)){throw 'Upgrade path must be locked'}
       SavePage $p $h 'upgrade-welcome'
       if($oldServer.HasExited -or $settings.HasExited){throw 'The old version exited before confirming upgrade'}
@@ -450,7 +450,7 @@ function RunInteractive([bool]$upgrade,[bool]$preview=$false){
       if([CreeWindow]::Ready($h,1)){throw 'Install button enabled without agreement'}
       SavePage $p $h ($prefix+'-welcome') -Inactive
       [CreeWindow]::Click($h,3,$p.Id)
-      $h=FindPage $p '^Cree IME V0\.44\.2 - 使用许可$'
+      $h=FindPage $p '^Cree IME V0\.44\.3 - 使用许可$'
       SavePage $p $h ($prefix+'-license')
       [CreeWindow]::Click($h,1,$p.Id)
       $h=FindPage $p $pattern 4
@@ -465,8 +465,8 @@ function RunInteractive([bool]$upgrade,[bool]$preview=$false){
     $seen=@{}
     $until=[DateTime]::UtcNow.AddMinutes(10)
     $finished=$false
-    $progressTitle=if($upgrade){'^Cree IME V0\.44\.2 - 正在更新$'}else{'^Cree IME V0\.44\.2 - 正在安装$'}
-    $finishTitle=if($upgrade){'^Cree IME V0\.44\.2 - 更新完成$'}else{'^Cree IME V0\.44\.2 - 安装完成$'}
+    $progressTitle=if($upgrade){'^Cree IME V0\.44\.3 - 正在更新$'}else{'^Cree IME V0\.44\.3 - 正在安装$'}
+    $finishTitle=if($upgrade){'^Cree IME V0\.44\.3 - 更新完成$'}else{'^Cree IME V0\.44\.3 - 安装完成$'}
     do{
       if($p.HasExited){throw "Interactive installer exited unexpectedly ($($p.ExitCode))"}
       $h=[CreeWindow]::Find($p.Id)
@@ -509,7 +509,7 @@ function RunInteractive([bool]$upgrade,[bool]$preview=$false){
     $p.Dispose()
   }
   if(!$preview){
-    Assert-Version 'V0.44.2'
+    Assert-Version 'V0.44.3'
     $running=Assert-ReadyService
     $running.Dispose()
   }
@@ -521,7 +521,7 @@ function Run-HeaderProbe {
   $probe=Join-Path $root 'cree/output/archives/CreeWizardProbe.exe'
   $cancel=Start-Process -FilePath $probe -PassThru
   try{
-    $h=FindPage $cancel '^Cree IME V0\.44\.2 - 安装$' 2
+    $h=FindPage $cancel '^Cree IME V0\.44\.3 - 安装$' 2
     [CreeWindow]::Click($h,2,$cancel.Id)
     if(!$cancel.WaitForExit(15000) -or $cancel.ExitCode -ne 1){throw 'Closing the wizard must cancel without starting installation'}
     Write-Host 'PASS: native preview cancel exited 1 before accepting license'
@@ -539,21 +539,21 @@ try{
     RunInteractive $false
     $p=Start-Process -FilePath $exe -PassThru
     try{
-      $h=FindPage $p '^Cree IME V0\.44\.2 - 无法安装$'
+      $h=FindPage $p '^Cree IME V0\.44\.3 - 无法安装$'
       if([CreeWindow]::Text($h,7) -notmatch '不支持升级的版本或安装残留'){throw 'Wrong refusal reason'}
       SavePage $p $h 'duplicate-install-refused'
       [CreeWindow]::Click($h,1,$p.Id)
       if(!$p.WaitForExit(60000) -or $p.ExitCode -ne 2){throw 'Duplicate refusal did not return expected error'}
     }finally{$p.Dispose()}
-    Assert-Version 'V0.44.2'
+    Assert-Version 'V0.44.3'
     Run-ActualUninstaller
     Write-Host 'PASS: actual fresh welcome, license, observed progress, finish, duplicate refusal and uninstall'
   }else{
     RunSilent $old
-    Assert-Version 'V0.44.1'
+    Assert-Version 'V0.44.2'
     $data=Join-Path $env:APPDATA 'CreeIME'
     $marker=Join-Path $data 'ci-ui-upgrade-marker.txt'
-    Set-Content -LiteralPath $marker -Value 'preserve V0.44.1 user data through upgrade' -Encoding UTF8
+    Set-Content -LiteralPath $marker -Value 'preserve V0.44.2 user data through upgrade' -Encoding UTF8
     $hash=(Get-CreeDigest $marker)
     $oldServer=Assert-ReadyService
     $settings=Start-Process -FilePath (Join-Path $dir 'CreeIMESettings.exe') -PassThru
@@ -575,9 +575,9 @@ try{
       $stages | Out-Host
       throw 'Verified old release was not retired'
     }
-    if(!(Test-Path -LiteralPath $marker -PathType Leaf) -or (Get-CreeDigest $marker) -ne $hash){throw 'Upgrade did not preserve V0.44.1 user marker'}
+    if(!(Test-Path -LiteralPath $marker -PathType Leaf) -or (Get-CreeDigest $marker) -ne $hash){throw 'Upgrade did not preserve V0.44.2 user marker'}
     Run-ActualUninstaller
-    if(!(Test-Path -LiteralPath $marker -PathType Leaf) -or (Get-CreeDigest $marker) -ne $hash){throw 'Uninstall did not preserve V0.44.1 user marker'}
+    if(!(Test-Path -LiteralPath $marker -PathType Leaf) -or (Get-CreeDigest $marker) -ne $hash){throw 'Uninstall did not preserve V0.44.2 user marker'}
     Write-Host 'PASS: actual upgrade welcome, observed progress, finish, user data preservation and uninstall'
   }
 }finally{
