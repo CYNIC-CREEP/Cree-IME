@@ -254,6 +254,20 @@ struct SettingsWindow {
     return TRUE;
   }
   bool visible(){EnumWindows(find,reinterpret_cast<LPARAM>(this));return hwnd!=nullptr;}
+  // The native window can precede the WebView. Its existing draft
+  // capability is published only after the listeners are registered.
+  void waitUntilReady(){
+    check(hwnd && process,"verified settings process");
+    const DWORD pid=GetProcessId(process);
+    const auto name=std::wstring(L"CreeIMESettingsAutoDraft-")+std::to_wstring(pid);
+    for(int i=0;i<300;++i){
+      check(WaitForSingleObject(process,0)==WAIT_TIMEOUT,"settings alive before close");
+      HANDLE ready=OpenMutexW(SYNCHRONIZE,FALSE,name.c_str());
+      if(ready){CloseHandle(ready);return;}
+      pump(100);
+    }
+    check(false,"settings never published readiness");
+  }
   ~SettingsWindow(){if(process)CloseHandle(process);}
 };
 
@@ -338,7 +352,7 @@ static void nameMenuProbe(HWND root,HWND edit,ITfKeystrokeMgr* keys){
   check(sent,"name popup selected");
   for(int i=0;i<400 && !settings.visible();++i)pump(100);
   check(settings.hwnd && settings.process,"installed name editor opened");
-  pump(800);
+  settings.waitUntilReady();
   DWORD pid=0;GetWindowThreadProcessId(settings.hwnd,&pid);
   check(pid && pid==GetProcessId(settings.process) && PostMessageW(settings.hwnd,WM_CLOSE,0,0),
         "close verified name editor");
@@ -396,6 +410,7 @@ static void checkLanguageBarMenu(ITfLangBarItemButton* button,ITfThreadMgr* mana
   check(button->OnMenuSelect(menu->commands.front())==S_OK,"TSF settings command");
   for(int i=0;i<400 && !settings.visible();++i)pump(100);
   check(settings.hwnd && settings.process,"installed settings window visible");
+  settings.waitUntilReady();
   DWORD pid=0;GetWindowThreadProcessId(settings.hwnd,&pid);
   check(pid && pid==GetProcessId(settings.process) && PostMessageW(settings.hwnd,WM_CLOSE,0,0),
         "close only the verified settings window");
