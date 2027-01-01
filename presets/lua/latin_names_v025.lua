@@ -91,9 +91,18 @@ function M.func(input,env)
  for c in input:iter() do
    -- A complete software phrase beats an accidental pinyin split. A
    -- native custom phrase and the user's original spelling stay selectable.
-   if count==0 and c.type~="custom_phrase" and c.text~=name and
-      (mixed or (c._end==#raw and c.text:lower():gsub(" ","")==raw:lower())) then
-     alias()
+   if count==0 and c.text~=name and c.type~="custom_phrase" and
+      c.type~="user_phrase" and c.type~="user_table" then
+     if mixed then
+       alias()
+     elseif c.start==0 and c._end==#raw then
+       local literal=c.text:lower():gsub(" ","")
+       local code=raw:lower()
+       -- Native English tables can return a longer variant (e.g. Vite+)
+       -- before the exact key. Never jump over a Chinese or learned result.
+       if literal==code or ((c.type=="table" or c.type=="completion") and
+          literal:match("^[%w%p]+$") and literal:sub(1,#code)==code) then alias() end
+     end
    end
    if not emitted and count>=2 then alias() end
    if c.start==0 and c._end==#raw and c.text==name then

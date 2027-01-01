@@ -86,3 +86,5 @@ for (const [color, dark] of Object.entries({
   '#00ff00': true, '#000000': false, '#ffffff': true,
 })) check(useDarkInk(color) === dark, 'swatch contrast ' + color)
 console.log('PASS: candidate theme color code contrast')
+check(finds('误选','learning') && topicText('learning').includes('撤销这一次学习') &&
+ topicText('learning').includes('Shift + Delete'),'immediate undo and explicit forget distinguished')

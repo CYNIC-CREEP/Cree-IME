@@ -277,7 +277,7 @@ zhiling 指令
 mingling 命令
 bianyi 编译
 yunxing 运行
-diaoshi 调试
+tiaoshi 调试
 xiufu 修复
 jiancha 检查
 chongxin 重新

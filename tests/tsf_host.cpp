@@ -746,6 +746,48 @@ static void nameInitials(ITfKeystrokeMgr* keys,HWND edit,bool restarted) {
   std::puts(restarted?"PASS: personal initials persisted across server restart":"PASS: actual TSF initials selection and full spelling ranking");
 }
 
+// Keep the host responsible for deletion. The IME may undo learning, but it
+// must not consume BackSpace or manufacture a document edit of its own.
+static void undoLearning(ITfKeystrokeMgr* keys, HWND edit) {
+  check(std::getenv("RUNNER_ENVIRONMENT") &&
+        std::string(std::getenv("RUNNER_ENVIRONMENT"))=="github-hosted",
+        "disposable correction fixture");
+  auto press=[&](UINT vk){
+    check(GetFocus()==edit,"correction focus");
+    LPARAM lp=1|(MapVirtualKeyW(vk,MAPVK_VK_TO_VSC)<<16);
+    BOOL eat=FALSE;
+    HRESULT hr=keys->TestKeyDown(vk,lp,&eat);
+    if(vk==VK_BACK){
+      check(SUCCEEDED(hr) && !eat,"BackSpace belongs to editor");
+      SendMessageW(edit,WM_CHAR,L'\b',lp);
+    }else{
+      check(hr==S_OK && eat && keys->KeyDown(vk,lp,&eat)==S_OK && eat,"correction key accepted");
+    }
+    lp|=0xc0000000u;
+    if(keys->TestKeyUp(vk,lp,&eat)==S_OK && eat)
+      check(keys->KeyUp(vk,lp,&eat)==S_OK,"correction key up");
+    pump(30);
+  };
+  auto expect=[&](const wchar_t* expected){
+    for(int i=0;i<50;++i){
+      wchar_t value[128]{};
+      GetWindowTextW(edit,value,128);
+      if(std::wstring(expected)==value)return;
+      pump(15);
+    }
+    check(false,"unexpected text after correction");
+  };
+  for(int i=0;i<3;++i) {
+    for(wchar_t k:std::wstring(L"TIJIAO2"))press(k);
+    expect(L"体教");
+    press(VK_BACK);expect(L"体");
+    press(VK_BACK);expect(L"");
+  }
+  for(wchar_t k:std::wstring(L"TIJIAO "))press(k);
+  expect(L"提交");
+  std::puts("PASS: real TSF three immediate corrections, six editor backspaces, normal first choice");
+}
+
 static int host(const std::wstring& mode) {
   bool microsoft=mode==L"--pinyin";
   GUID cls=microsoft?guid(L"{81D4E9C9-1D3B-41BC-9E6C-4B40BF79E35E}"):cree;
@@ -823,6 +865,10 @@ static int host(const std::wstring& mode) {
   }
   if(mode==L"--wrap" || mode==L"--stable-wrap"){
     wrapProbe(keys.Get(),edits[0],mode==L"--stable-wrap");
+    DestroyWindow(root);manager->Deactivate();return 0;
+  }
+  if(mode==L"--undo-learning"){
+    undoLearning(keys.Get(),edits[0]);
     DestroyWindow(root);manager->Deactivate();return 0;
   }
   if(mode==L"--name-initials" || mode==L"--learned-initials"){
@@ -962,7 +1008,7 @@ int wmain(int argc,wchar_t** argv) {
   int result=0;
   if (mode==L"--factory" || mode==L"--baseline") factory(mode==L"--baseline");
   else if (mode==L"--wrap" || mode==L"--stable-wrap" || mode==L"--first-frame" || mode==L"--western" || mode==L"--chinese" || mode==L"--cree" || mode==L"--pinyin" || mode==L"--lock" ||
-           mode==L"--menu" || mode==L"--name-initials" || mode==L"--learned-initials" || mode==L"--name-menu" || mode==L"--host-ui" || mode==L"--reconnect") result=host(mode);
+           mode==L"--menu" || mode==L"--undo-learning" || mode==L"--name-initials" || mode==L"--learned-initials" || mode==L"--name-menu" || mode==L"--host-ui" || mode==L"--reconnect") result=host(mode);
   else result=3;
   CoUninitialize();
   return result;

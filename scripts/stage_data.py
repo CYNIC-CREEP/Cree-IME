@@ -121,6 +121,12 @@ def stage():
         obj['cree_rank']={'chinese':True}
         obj['cree_extras']={'emoji':True,'kaomoji':True,'count':2}
         obj['engine']['translators'].append('lua_translator@*cree.extras')
+        # Preserve vendor assets and release auxiliary Memory writers when idle.
+        for source, key in [('auto_phrase','auto_phrase'), ('super_lookup','lookup')]:
+            prior='lua_filter@*wanxiang.' + source
+            if filters.count(prior)!=1:
+                raise ValueError(f'Unexpected learning hook: {source}')
+            filters[filters.index(prior)]='lua_filter@*cree.learning_v442*'+key
         # A new module name avoids stale user overrides of the previous rank.lua.
         # Keep the earlier module for custom configurations; do not edit user files.
         shutil.copy2(data/'lua/cree/rank.lua',data/'lua/cree/rank_v020.lua')

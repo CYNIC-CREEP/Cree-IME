@@ -100,7 +100,7 @@ try {
         if(!(Test-Path -LiteralPath (Join-Path $full $name) -PathType Leaf)){throw "Missing program identity file: $name"}
     }
     if($Mode -eq 'Retire'){
-        # Exact prior releases: 51348957189, 51498261021, 51881045824, 51895733669, 52036372936, 52099315111, 52345253233, 52359545485, 52424273368, 52435630279, 52444064369, 52450412028.
+        # Exact prior releases: 51348957189, 51498261021, 51881045824, 51895733669, 52036372936, 52099315111, 52345253233, 52359545485, 52424273368, 52435630279, 52444064369, 52450412028, 52468959798.
         # Never enumerate siblings. A custom build, extra file, or failed check
         # keeps the complete previous program directory for manual recovery.
         if([IO.Path]::GetFileName($full) -notmatch '^ns[a-z0-9]+\.tmp\.cree-previous$'){throw 'Not an upgrade staging directory'}
@@ -335,6 +335,25 @@ try {
             'WinSparkle.dll'='f3c86101e041db5476c4d491ab1175bfac22a26ce41046551b283ad74df27718'
             'data\cree-manifest.json'='40d56828ff53c8311f17af4fdc5200b7915952fb4d2dc2be64cf079e34251cb5'
         }
+        $v0441=@{
+            'cree.dll'='8cc419dd7fa30942cc040582560172333801795e48927342b5a23d193307372e'
+            'cree.ime'='382f8906bfbc670409d84e383f6b23c4b9259b9199824ce372a500ffcc9d27a5'
+            'CreeBrand-v005.ico'='a6b81dee7bf905fa56e4b8958ae679e9a88eae8c9f962c06bfb163f46a95d018'
+            'CreeIMEDeployer.exe'='24302afa0a81b19f8f2d486d1f81b9d2c55bb13a333def09cf941f36e212d3a5'
+            'CreeIMEServer.exe'='d48723754d82592f9814d453873349e64cac9e07e32b3fe9839e15115e3239c9'
+            'CreeIMESettings.exe'='255598295c6be64da3f62a127de00734bb385d9da68986067b8325b4825df506'
+            'CreeIMESetup.exe'='d86f696868295efc49e79a252b50e3f4c82e0007eb64398bf30d3305f87478f9'
+            'creex64.dll'='9b6497c8bbc1e5986f3ff200054cd94a60665372123afbacc4782de0a1dcd7ed'
+            'creex64.ime'='86020d02d3118d7686b2d198df99937207e4c1239a2e3411874729f536d880e7'
+            'LICENSE-librime.txt'='44c39955377bb15d825f8142de500ed832309178ce34624c5d1a1f00761bb1ee'
+            'LICENSE.txt'='0b383d5a63da644f628d99c33976ea6487ed89aaa59f0b3257992deac1171e6b'
+            'README.txt'='c7f39b8301ed62609f07244d6f7b08d5fe11636ecd28b192a07b262abbbceb62'
+            'rime.dll'='61f5793a3dffd532b06cd9aef4db0314c4abcbf75d007e4b4da813bd910c7e62'
+            'start_service.bat'='9346d5ef6f3d8ef69995924397b63dc46ff068b357069249cbe632407d4f7736'
+            'stop_service.bat'='3643790de46ec28ed17d3683b8b7e9a82f8ab6521f43907a467e83a903e755e8'
+            'WinSparkle.dll'='f3c86101e041db5476c4d491ab1175bfac22a26ce41046551b283ad74df27718'
+            'data\cree-manifest.json'='a2bc3ad25f1ff0968976aba73410999a30dbd72550c9c2f4752d9bf14e108f52'
+        }
         $data=Join-Path $full 'data'
         $manifest=Join-Path $data 'cree-manifest.json'
         $sha=[Security.Cryptography.SHA256]::Create()
@@ -356,6 +375,7 @@ try {
         if($manifestDigest -eq $v0440['data\cree-manifest.json']){$expected=$v0440;$release='V0.44.0'}
         if($manifestDigest -eq $v0441b1['data\cree-manifest.json']){$expected=$v0441b1;$release='V0.44.1 Beta 1'}
         if($manifestDigest -eq $v0441b2['data\cree-manifest.json']){$expected=$v0441b2;$release='V0.44.1 Beta 2'}
+        if($manifestDigest -eq $v0441['data\cree-manifest.json']){$expected=$v0441;$release='V0.44.1'}
         if($manifestDigest -ne $expected['data\cree-manifest.json']){throw 'Changed release manifest'}
         $m=Get-Content -LiteralPath $manifest -Raw -Encoding UTF8|ConvertFrom-Json
         if($m.product -ne $release){throw 'Unverified previous build'}

@@ -64,6 +64,24 @@ end
 return setmetatable({},{__index=lookup,__pairs=all})
 '''
 
+def priority_readings(data, cn):
+    """Require a verified whole-word reading for each curated pinyin key."""
+    wanted={w for ws in cn.values() for w in ws if len(w)>1}
+    found={}
+    for f in (data/'dicts').glob('*.dict.yaml'):
+        if f.name in ('en.dict.yaml','zi.dict.yaml'): continue
+        for r in rows(f):
+            if len(r)<3 or r[0] not in wanted: continue
+            word,code=r[:2]
+            key=plain(code).replace(' ','')
+            if len(code.split())==len(word) and word in cn.get(key,()):
+                found.setdefault((key,word),code)
+    for key,words in cn.items():
+        for word in words:
+            if len(word)>1 and (key,word) not in found:
+                raise ValueError(f'No upstream reading for Chinese priority {key}: {word}')
+    return found
+
 def build(data,presets):
     raw=list(rows(data/'dicts/en.dict.yaml'))
     canonical={}
@@ -105,21 +123,14 @@ def build(data,presets):
                     code=max(match,key=lambda x:x[1])[0]
                     patch.append((word,code,1000-rank))
                 accepted.append(word)
+            if key in cn:
+                raise ValueError(f'Duplicate Chinese priority key in {file}: {key}')
             if accepted: cn[key]=accepted
     # Full-word patches are validated against existing tonal entries; no new guessed readings.
-    wanted={w for k,ws in cn.items() for w in ws if len(w)>1}
-    found={}
-    for f in (data/'dicts').glob('*.dict.yaml'):
-        if f.name in ('en.dict.yaml','zi.dict.yaml'): continue
-        for r in rows(f):
-            if len(r)<3 or r[0] not in wanted: continue
-            code=r[1]
-            if len(code.split())==len(r[0]) and plain(code).replace(' ','') in cn and r[0] in cn[plain(code).replace(' ','')]:
-                found.setdefault((plain(code).replace(' ',''),r[0]),code)
-    for k,ws in list(cn.items()):
+    found=priority_readings(data,cn)
+    for k,ws in cn.items():
         if len(k)>1:
-            cn[k]=[w for w in ws if len(w)==1 or (k,w) in found]
-            for rank,w in enumerate(cn[k]):
+            for rank,w in enumerate(ws):
                 if len(w)>1: patch.append((w,found[(k,w)],1000-rank))
     # Common transpositions already supported by upstream algebra.
     # Only rank a genuine candidate with a verified reading; never fabricate a typo word.

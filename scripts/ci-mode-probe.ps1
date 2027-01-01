@@ -27,6 +27,8 @@ Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments "-ar
 cl.exe /nologo /utf-8 /EHsc /std:c++17 /MT tests\tsf_host.cpp
 if($LASTEXITCODE){throw 'Host compilation failed'}
 $env:CREE_DISPOSABLE_TSF_TEST='1'
+& ".\tsf_host.exe" --undo-learning
+if($LASTEXITCODE){throw 'Undo-learning TSF verification failed'}
 $failed=@()
 foreach($mode in 'chinese','western_plain','western','chinese_assist'){
  $punctuation=$mode.Split('_')[0]

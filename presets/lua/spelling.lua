@@ -185,27 +185,37 @@ function M.func(input,env)
   if not fix and (not word or freq<10000) then pass();return end
   local it,state,var=input:iter()
   local pool={}
-  local real
+  local real,alias_at
   for i=1,(fix and 6 or 8) do
     local c=it(state,var)
     if not c then break end
     var=c;pool[i]=c
-    if c.start==0 and c._end==#s and c.text==fix then real=c end
+    if fix and c.start==0 and c._end==#s then
+      if c.text==fix then real=c end
+      if c.type=="cree_latin_name" then alias_at=i end
+    end
     if i==1 and word and c.text~=word then break end
   end
   local first=pool[1]
   if fix then
-    local keep=first and (not strong or protected(first) or first.text==fix)
-    if keep then yield(first) end
-    if not first or first.text~=fix then
+    -- Exact technology aliases and the native entries ahead of them
+    -- outrank typo guesses. Only use the existing six-entry lookahead.
+    local keep=alias_at or (first and (not strong or protected(first) or first.text==fix) and 1 or 0)
+    local shown=false
+    for i=1,keep do
+      local c=pool[i]
+      if c==real or (i==1 and c.text==fix) then shown=true end
+      yield(c)
+    end
+    if not shown then
       if not real then
         real=Candidate("cree_correction",0,#s,fix,"")
         real.preedit=s
       end
       yield(real)
     end
-    for i,c in ipairs(pool) do
-      if not (i==1 and keep) and c~=real then yield(c) end
+    for i=keep+1,#pool do
+      if pool[i]~=real then yield(pool[i]) end
     end
   else
     -- Only demote over-segmented alternatives under a strong exact winner.

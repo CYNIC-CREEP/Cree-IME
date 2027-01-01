@@ -168,7 +168,7 @@
 迭代器协议	dié dài qì xié yì
 依赖解析	yī lài jiě xī
 包管理器	bāo guǎn lǐ qì
-断点调试	duàn diǎn diào shì
+断点调试	duàn diǎn tiáo shì
 异步迭代器	yì bù dié dài qì
 自回归模型	zì huí guī mó xíng
 扩散模型	kuò sàn mó xíng
@@ -238,3 +238,197 @@
 初值问题	chū zhí wèn tí
 有限差分法	yǒu xiàn chā fēn fǎ
 有限元方法	yǒu xiàn yuán fāng fǎ
+# V0.44.2: editing, software, office, travel and everyday phrases
+保存草稿	bǎo cún cǎo gǎo
+本地备份	běn dì bèi fèn
+撤销修改	chè xiāo xiū gǎi
+稳定版本	wěn dìng bǎn běn
+更新记录	gēng xīn jì lù
+回退版本	huí tuì bǎn běn
+覆盖升级	fù gài shēng jí
+原地升级	yuán dì shēng jí
+静默安装	jìng mò ān zhuāng
+执行脚本	zhí xíng jiǎo běn
+终端窗口	zhōng duān chuāng kǒu
+命令行参数	mìng lìng háng cān shù
+重置配置	chóng zhì pèi zhì
+应用配置	yìng yòng pèi zhì
+加载配置	jiā zài pèi zhì
+配置目录	pèi zhì mù lù
+服务重启	fú wù chóng qǐ
+输入服务	shū rù fú wù
+输入法设置	shū rù fǎ shè zhì
+候选窗口	hòu xuǎn chuāng kǒu
+选词习惯	xuǎn cí xí guàn
+候选排序	hòu xuǎn pái xù
+输入习惯	shū rù xí guàn
+内置词库	nèi zhì cí kù
+词库管理	cí kù guǎn lǐ
+词库导出	cí kù dǎo chū
+词库更新	cí kù gēng xīn
+词条冲突	cí tiáo chōng tū
+自定义短语	zì dìng yì duǎn yǔ
+拼音纠错	pīn yīn jiū cuò
+拼音简写	pīn yīn jiǎn xiě
+首字母缩写	shǒu zì mǔ suō xiě
+中英文混输	zhōng yīng wén hùn shū
+半角符号	bàn jiǎo fú hào
+非法字符	fēi fǎ zì fú
+英文输入	yīng wén shū rù
+搜索记录	sōu suǒ jì lù
+截图工具	jié tú gōng jù
+截屏快捷键	jié píng kuài jié jiàn
+界面布局	jiè miàn bù jú
+界面优化	jiè miàn yōu huà
+选中色	xuǎn zhòng sè
+模糊效果	mó hú xiào guǒ
+操作按钮	cāo zuò àn niǔ
+边框颜色	biān kuàng yán sè
+窗口最小化	chuāng kǒu zuì xiǎo huà
+拖动窗口	tuō dòng chuāng kǒu
+跨屏幕	kuà píng mù
+屏幕缩放	píng mù suō fàng
+适配问题	shì pèi wèn tí
+界面卡顿	jiè miàn kǎ dùn
+输入延迟	shū rù yán chí
+提交记录	tí jiāo jì lù
+代码提交	dài mǎ tí jiāo
+合并请求	hé bìng qǐng qiú
+代码审核	dài mǎ shěn hé
+代码审查	dài mǎ shěn chá
+代码评审	dài mǎ píng shěn
+代码重构	dài mǎ chóng gòu
+源码审计	yuán mǎ shěn jì
+代码片段	dài mǎ piàn duàn
+回归验证	huí guī yàn zhèng
+异常日志	yì cháng rì zhì
+问题排查	wèn tí pái chá
+问题复现	wèn tí fù xiàn
+复现步骤	fù xiàn bù zhòu
+修复问题	xiū fù wèn tí
+编译失败	biān yì shī bài
+编译错误	biān yì cuò wù
+构建失败	gòu jiàn shī bài
+构建成功	gòu jiàn chéng gōng
+构建日志	gòu jiàn rì zhì
+构建产物	gòu jiàn chǎn wù
+持续部署	chí xù bù shǔ
+云端构建	yún duān gòu jiàn
+远程仓库	yuǎn chéng cāng kù
+本地仓库	běn dì cāng kù
+工作目录	gōng zuò mù lù
+项目文件	xiàng mù wén jiàn
+路径不存在	lù jìng bù cún zài
+远程调试	yuǎn chéng tiáo shì
+资源泄漏	zī yuán xiè lòu
+等待超时	děng dài chāo shí
+并发请求	bìng fā qǐng qiú
+开发文档	kāi fā wén dàng
+交接文档	jiāo jiē wén dàng
+阶段总结	jiē duàn zǒng jié
+后续安排	hòu xù ān pái
+参考图片	cān kǎo tú piàn
+会议链接	huì yì liàn jiē
+线上会议	xiàn shàng huì yì
+在线会议	zài xiàn huì yì
+表格文件	biǎo gé wén jiàn
+合并单元格	hé bìng dān yuán gé
+段落间距	duàn luò jiān jù
+导出报告	dǎo chū bào gào
+开票信息	kāi piào xìn xī
+发票抬头	fā piào tái tóu
+报销流程	bào xiāo liú chéng
+发票报销	fā piào bào xiāo
+异地办公	yì dì bàn gōng
+后天上午	hòu tiān shàng wǔ
+订单详情	dìng dān xiáng qíng
+配送地址	pèi sòng dì zhǐ
+停车场入口	tíng chē chǎng rù kǒu
+地下停车场	dì xià tíng chē chǎng
+地铁站口	dì tiě zhàn kǒu
+退票手续费	tuì piào shǒu xù fèi
+体检报告	tǐ jiǎn bào gào
+恢复草稿	huī fù cǎo gǎo
+暂存草稿	zàn cún cǎo gǎo
+草稿恢复	cǎo gǎo huī fù
+修改时间	xiū gǎi shí jiān
+覆盖安装	fù gài ān zhuāng
+更新失败	gēng xīn shī bài
+安装失败	ān zhuāng shī bài
+补丁版本	bǔ dīng bǎn běn
+下载进度	xià zài jìn dù
+下载完成	xià zài wán chéng
+文件夹路径	wén jiàn jiā lù jìng
+文件预览	wén jiàn yù lǎn
+复制路径	fù zhì lù jìng
+打开目录	dǎ kāi mù lù
+保存路径	bǎo cún lù jìng
+输入速度	shū rù sù dù
+按键响应	àn jiàn xiǎng yìng
+中英文切换	zhōng yīng wén qiē huàn
+中英文标点	zhōng yīng wén biāo diǎn
+输入法切换	shū rù fǎ qiē huàn
+短语管理	duǎn yǔ guǎn lǐ
+添加词条	tiān jiā cí tiáo
+删除词条	shān chú cí tiáo
+习惯报告	xí guàn bào gào
+跟随系统	gēn suí xì tǒng
+圆角半径	yuán jiǎo bàn jìng
+左右对齐	zuǒ yòu duì qí
+默认展开	mò rèn zhǎn kāi
+重启服务	chóng qǐ fú wù
+交接清单	jiāo jiē qīng dān
+代码仓库	dài mǎ cāng kù
+提交代码	tí jiāo dài mǎ
+上传代码	shàng chuán dài mǎ
+分支合并	fēn zhī hé bìng
+版本回退	bǎn běn huí tuì
+版本回滚	bǎn běn huí gǔn
+自动部署	zì dòng bù shǔ
+云端编译	yún duān biān yì
+本地编译	běn dì biān yì
+本地调试	běn dì tiáo shì
+本地开发	běn dì kāi fā
+本地模型	běn dì mó xíng
+离线模型	lí xiàn mó xíng
+模型推理	mó xíng tuī lǐ
+上下文长度	shàng xià wén cháng dù
+性能回归	xìng néng huí guī
+性能退化	xìng néng tuì huà
+报错信息	bào cuò xìn xī
+排查问题	pái chá wèn tí
+配置错误	pèi zhì cuò wù
+路径错误	lù jìng cuò wù
+服务进程	fú wù jìn chéng
+依赖冲突	yī lài chōng tū
+文件编码	wén jiàn biān mǎ
+共享屏幕	gòng xiǎng píng mù
+屏幕共享	píng mù gòng xiǎng
+共享文件夹	gòng xiǎng wén jiàn jiā
+文件命名	wén jiàn mìng míng
+数据透视表	shù jù tòu shì biǎo
+表格数据	biǎo gé shù jù
+单元格格式	dān yuán gé gé shì
+冻结首行	dòng jié shǒu háng
+报销申请	bào xiāo shēn qǐng
+请假申请	qǐng jià shēn qǐng
+付款记录	fù kuǎn jì lù
+预计到达	yù jì dào dá
+预计送达	yù jì sòng dá
+订单编号	dìng dān biān hào
+订单状态	dìng dān zhuàng tài
+换乘路线	huàn chéng lù xiàn
+停车缴费	tíng chē jiǎo fèi
+停车场出口	tíng chē chǎng chū kǒu
+到家了吗	dào jiā le ma
+我出发了	wǒ chū fā le
+我先回去	wǒ xiān huí qù
+你先忙吧	nǐ xiān máng ba
+收到请回复	shōu dào qǐng huí fù
+麻烦看一下	má fán kàn yí xià
+晚点联系	wǎn diǎn lián xì
+下班了吗	xià bān le ma
+路上小心	lù shàng xiǎo xīn
+# Retain meaningful homophones on the same page. Optional third column: initial weight.
+问题浮现	wèn tí fú xiàn	40
+资源泄露	zī yuán xiè lòu	40

@@ -59,3 +59,49 @@ for _,s in ipairs({"(╥﹏╥)","❤️❤️","《》《》","A/B","提交✅"
 end
 assert(order("tijiao","提交","提价哦")=="体教")
 print("PASS: exact readings protected",count,"typo and context cases passed")
+
+-- Run the real adjacent software and correction filters. Their shared
+-- six-entry scan must keep exact aliases ahead of speculative typo fixes.
+local latin=dofile("presets/lua/latin_names_v025.lua")
+local display=dofile("presets/lua/candidate_rules.lua")
+local function chain(key,rows,rule)
+ local ctx={input=key,caret_pos=#key,get_option=function()return false end,
+    composition={empty=function()return false end,back=function()return {start=0,_end=#key}end}}
+ local env={enabled=true,pinyin=true,suppress=true,rules={[key]=rule},
+            engine={context=ctx,schema={schema_id="wanxiang"}}}
+ local function apply(filter,input)
+   local n,firstRead,out=0,nil,{}
+   yield=function(c)firstRead=firstRead or n;out[#out+1]=c end
+   filter.func({iter=function()return function()n=n+1;return input[n] end end},env)
+   if filter==f then assert(firstRead<=6,"correction read beyond its window") end
+   return out
+ end
+ local out=apply(display,apply(f,apply(latin,rows)))
+ local text={}
+ for i,c in ipairs(out) do text[i]=c.text end
+ return table.concat(text,"|"),out
+end
+local function row(key,text,kind)
+ return Candidate(kind or "table",0,#key,text)
+end
+local go={row("golang","golang"),row("golang","工具","phrase")}
+assert(chain("golang",go)=="Go|波浪|工具")
+local vite={row("vite","Vite+"),row("vite","vite"),row("vite","Vitest","completion")}
+assert(chain("vite",vite)=="Vite|比特|Vite+|Vitest")
+assert(chain("vite",vite,{Vite="hide"})=="比特|Vite+|Vitest")
+assert(chain("vite",vite,{Vitest="top"})=="Vitest|Vite|比特|Vite+")
+for _,kind in ipairs({"custom_phrase","user_table","user_phrase","phrase"}) do
+ local items={row("vite","Vite+",kind),row("vite","vite")}
+ local text,out=chain("vite",items)
+ assert(out[1]==items[1],"must not displace a protected or non-table hit")
+end
+local edge={row("edge","额滴个","phrase"),row("edge","edge")}
+assert(chain("edge",edge)=="额滴个|Edge|的歌")
+-- Keep a genuine correction already present ahead of the alias exactly once.
+local actual={row("edge","前项","phrase"),row("edge","的歌","phrase")}
+local text,out=chain("edge",actual)
+assert(text=="前项|的歌|Edge" and out[2]==actual[2])
+for i=1,70 do vite[#vite+1]=row("vite","Vite"..i,"completion") end
+local _,tail=chain("vite",vite)
+assert(tail[1].text=="Vite" and tail[#tail]==vite[#vite] and #tail==#vite+1)
+print("PASS: exact technology aliases, full candidate tail, native preferences and manual rules")

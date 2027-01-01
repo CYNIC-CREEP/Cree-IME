@@ -54,6 +54,11 @@ cl /nologo /EHsc /MT /std:c++17 /utf-8 /I"$cree\include" /Fo"$build\probe.obj" /
   try{
     & (Join-Path $fixture 'probe.exe') $fixture
     if($LASTEXITCODE -ne 0){throw "Real Unicode deployment failed: $arch ($LASTEXITCODE)"}
+    New-Item -ItemType File -Path (Join-Path $fixture 'isolated-v442.flag') | Out-Null
+    foreach($phase in '--exercise','--inspect'){
+      & (Join-Path $fixture 'probe.exe') $fixture $phase
+      if($LASTEXITCODE -ne 0){throw "Real learning test failed $arch $phase ($LASTEXITCODE)"}
+    }
   }finally{
     $logs=Join-Path $fixture 'logs'
     if(Test-Path -LiteralPath $logs){

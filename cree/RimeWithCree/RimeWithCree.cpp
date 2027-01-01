@@ -796,7 +796,16 @@ void RimeWithCreeHandler::FocusOut(DWORD param, CreeSessionId ipc_id) {
   DLOG(INFO) << "Focus out: ipc_id = " << ipc_id;
   if (m_spare_owner==ipc_id) DropSpare();
   const auto lost=m_session_status_map.find(ipc_id);
-  if (lost!=m_session_status_map.end()) {lost->second.choice = {};lost->second.shift_closer=0;}
+  if (lost!=m_session_status_map.end()) {
+    lost->second.choice = {};
+    lost->second.shift_closer = 0;
+    // Fence off just the last undo, without discarding earlier preferences.
+    if (!m_disabled && lost->second.session_id) {
+      static std::atomic<unsigned long long> focus_epoch{0};
+      rime_api->set_property(lost->second.session_id, "cree_recent_focus",
+                             std::to_string(++focus_epoch).c_str());
+    }
+  }
   if (m_active_session != ipc_id) return;
   auto it=m_session_status_map.find(ipc_id);
   if (it!=m_session_status_map.end()) {

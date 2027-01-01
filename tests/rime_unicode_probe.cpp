@@ -4,10 +4,11 @@
 #include <filesystem>
 #include <iostream>
 #include <exception>
+#include "learning_probe.h"
 namespace fs=std::filesystem;
 int wmain(int argc,wchar_t** argv){
   try{
-    if(argc!=2 || GetACP()!=CP_UTF8){
+    if((argc!=2 && argc!=3) || GetACP()!=CP_UTF8){
       std::cerr<<"Expected UTF-8 process ACP; actual="<<GetACP()<<"\n";
       return 2;
     }
@@ -24,12 +25,20 @@ int wmain(int argc,wchar_t** argv){
     traits.prebuilt_data_dir=traits.shared_data_dir;
     traits.distribution_name="Cree IME CI Unicode";
     traits.distribution_code_name="cree-ime-ci";
-    traits.distribution_version="0.44.1";
+    traits.distribution_version="0.44.2";
     traits.app_name="rime.cree-unicode-ci";
     traits.log_dir=log_utf8.c_str();
     auto* api=rime_get_api();
     if(!api)return 3;
     api->setup(&traits);
+    if(argc==3) {
+      if(!fs::is_regular_file(root/L"isolated-v442.flag"))return 7;
+      const std::wstring flag(argv[2]);
+      if(flag==L"--exercise")patch_test::exercise(api);
+      else if(flag==L"--inspect")patch_test::inspect(api, root);
+      else return 7;
+      return 0;
+    }
     api->deployer_initialize(nullptr);
     if(!api->deploy() || !api->deploy_config_file("cree.yaml","config_version"))return 4;
     if(!fs::is_regular_file(user/L"build"/L"wanxiang.schema.yaml") ||

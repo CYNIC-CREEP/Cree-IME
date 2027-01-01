@@ -17,9 +17,9 @@ class Stage(unittest.TestCase):
   from sync_version import sync,release_labels
   release=sync()
   manifest=json.loads((OUT/'cree-manifest.json').read_text(encoding='utf8'))
-  self.assertEqual(release,'0.44.1')
+  self.assertEqual(release,'0.44.2')
   display,stem,pe=release_labels(release)
-  self.assertEqual((display,stem,pe),('V0.44.1','V0.44.1','0.44.1.0'))
+  self.assertEqual((display,stem,pe),('V0.44.2','V0.44.2','0.44.2.0'))
   self.assertEqual(release_labels('0.44.0'),('V0.44.0','V0.44.0','0.44.0.0'))
   self.assertEqual(release_labels('1.0.0-rc.2')[0],'V1.0.0 RC 2')
   for invalid in ('0.44.1-beta.0','0.44.1-beta','1.0.0-rc.65536'):
@@ -123,6 +123,16 @@ class Stage(unittest.TestCase):
   self.assertEqual(read(OUT/'wanxiang.schema.yaml')['cree_extras'],{'emoji':True,'kaomoji':True,'count':2})
   self.assertGreaterEqual(m['chinese_patch_rows'],180)
   print('Actual ranking data:',m)
+ def test_v0442_word_learning_hooks(self):
+  filters=read(OUT/'wanxiang.schema.yaml')['engine']['filters']
+  for original,wrapped in [('auto_phrase','auto_phrase'),('super_lookup','lookup')]:
+   self.assertNotIn('lua_filter@*wanxiang.'+original,filters)
+   self.assertEqual(filters.count('lua_filter@*cree.learning_v442*'+wrapped),1)
+   rel='lua/wanxiang/'+original+'.lua'
+   self.assertEqual((OUT/rel).read_bytes(),(BASE/rel).read_bytes())
+  self.assertEqual((OUT/'lua/cree/learning_v442.lua').read_bytes(),(PRESETS/'lua/learning_v442.lua').read_bytes())
+  self.assertIn('cree_recent_focus',(R/'cree/RimeWithCree/RimeWithCree.cpp').read_text(encoding='utf8'))
+  self.assertIn('--undo-learning',(R/'scripts/ci-mode-probe.ps1').read_text(encoding='utf-8-sig'))
  def test_professional(self):
   obj=json.loads((OUT/'cree-professional.json').read_text(encoding='utf-8'))
   self.assertGreaterEqual(obj['curated'],230)
@@ -242,7 +252,7 @@ class Stage(unittest.TestCase):
   self.assertIn('CreeIMENamedPipe',(root/'include/CreeIPC.h').read_text(encoding='utf-8-sig'))
   n=(root/'output/install-cree.nsi').read_text(encoding='utf-8-sig')
   self.assertNotIn('/CREE-TEST',n)
-  self.assertIn('Cree-IME-V0.44.1-Setup.exe',n)
+  self.assertIn('Cree-IME-V0.44.2-Setup.exe',n)
   self.assertIn('File "CreeIMESettings.exe"',n)
   self.assertIn('IfFileExists "$INSTDIR" existing',n)
   self.assertIn('Function un.onInit',n)
