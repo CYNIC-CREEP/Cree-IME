@@ -759,6 +759,9 @@ static void undoLearning(ITfKeystrokeMgr* keys, HWND edit) {
     HRESULT hr=keys->TestKeyDown(vk,lp,&eat);
     if(vk==VK_BACK){
       check(SUCCEEDED(hr) && !eat,"BackSpace belongs to editor");
+      // RichEdit handles BackSpace on WM_KEYDOWN. WM_CHAR alone leaves
+      // the document intact. Dispatch the same unconsumed key as a host.
+      SendMessageW(edit,WM_KEYDOWN,vk,lp);
       SendMessageW(edit,WM_CHAR,L'\b',lp);
     }else{
       check(hr==S_OK && eat && keys->KeyDown(vk,lp,&eat)==S_OK && eat,"correction key accepted");
@@ -766,15 +769,20 @@ static void undoLearning(ITfKeystrokeMgr* keys, HWND edit) {
     lp|=0xc0000000u;
     if(keys->TestKeyUp(vk,lp,&eat)==S_OK && eat)
       check(keys->KeyUp(vk,lp,&eat)==S_OK,"correction key up");
+    if(vk==VK_BACK && !eat)SendMessageW(edit,WM_KEYUP,vk,lp);
     pump(30);
   };
+  int step=0;
   auto expect=[&](const wchar_t* expected){
+    ++step;
+    wchar_t value[128]{};
     for(int i=0;i<50;++i){
-      wchar_t value[128]{};
       GetWindowTextW(edit,value,128);
       if(std::wstring(expected)==value)return;
       pump(15);
     }
+    std::printf("correction fixture step=%d expected=%zu actual=%zu\n",
+                step,std::wstring(expected).size(),std::wstring(value).size());
     check(false,"unexpected text after correction");
   };
   for(int i=0;i<3;++i) {
