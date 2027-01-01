@@ -159,6 +159,18 @@ local function protected(c)
   return c.type=="custom_phrase" or c.type=="user_phrase" or c.type=="user_table" or
     c.type=="table" or c.type=="completion" or c.type=="punct"
 end
+-- A learned final "a o" can outrank a common whole "ao" reading,
+-- e.g. duo sha o over duo shao. Never rewrite a reading, invent a
+-- candidate or erase learning. An explicit separator bypasses this filter.
+local function split_ao(c,s,word,freq)
+  if freq<30000 or s:sub(-2)~="ao" or c.start~=0 or c._end~=#s then return end
+  if c.type~="user_phrase" and c.type~="sentence" and c.type~="phrase" then return end
+  local text,pre=c.text,c.preedit or ""
+  if #text~=#word+3 or text:sub(1,-7)~=word:sub(1,-4) or
+     not (text:sub(-3)=="哦" or text:sub(-3)=="噢" or text:sub(-3)=="喔") or
+     pre:sub(-3)~="a o" or pre:gsub(" ","")~=s then return end
+  return pre:sub(1,-3).."o"
+end
 -- Skip creating a pass-through coroutine when the input cannot match.
 function M.tags_match(seg,env)
   local s=env.engine.context.input or ""
@@ -185,7 +197,7 @@ function M.func(input,env)
   if not fix and (not word or freq<10000) then pass();return end
   local it,state,var=input:iter()
   local pool={}
-  local real,alias_at
+  local real,alias_at,joined
   for i=1,(fix and 6 or 8) do
     local c=it(state,var)
     if not c then break end
@@ -194,7 +206,20 @@ function M.func(input,env)
       if c.text==fix then real=c end
       if c.type=="cree_latin_name" then alias_at=i end
     end
-    if i==1 and word and c.text~=word then break end
+    if i==1 and word and c.text~=word then
+      joined=split_ao(c,s,word,freq)
+      if not joined then break end
+    elseif joined then
+      -- Only re-rank a genuine, already available full-span candidate.
+      if c.type=="custom_phrase" or c.type=="user_table" then break end
+      if c.text==word and c.start==0 and c._end==#s and c.preedit==joined and
+         (c.type=="phrase" or c.type=="user_phrase") then
+        pool[i]=nil
+        yield(c)
+        break
+      end
+      if i==6 then break end
+    end
   end
   local first=pool[1]
   if fix then

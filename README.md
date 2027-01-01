@@ -1,6 +1,6 @@
 ## V0.44.2 补丁版
 
-[更新说明](docs/V0442.md) · [本地开发与 GitHub 构建交接](docs/DEVELOPMENT_HANDOFF.md)。本补丁优化普通词库、精确软件词、误选退格回滚和候选遍历。
+[更新说明](docs/V0442.md) · [本地开发与 GitHub 构建交接](docs/DEVELOPMENT_HANDOFF.md)。本补丁优化普通词库、完整拼音排序、精确软件词、误选退格回滚和候选遍历。
 
 ## V0.44.1
 

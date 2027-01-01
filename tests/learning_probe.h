@@ -71,6 +71,19 @@ inline void exercise(RimeApi* api) {
     auto menu = query(term.first);
     check(std::find(menu.begin(), menu.end(), term.second) != menu.end(), "missing alternate");
   }
+  // Recreate an existing, learned split without importing user data.
+  // An explicit delimiter must still request the alternate segmentation.
+  check(query("duoshao").at(0)==u8"多少", "whole ao reading");
+  confirm("duosha",u8"多杀",false);
+  confirm("o",u8"哦",false);
+  confirm("duosha'o",u8"多杀哦",false);
+  auto joined=query("duoshao");
+  check(!joined.empty() && joined.front()==u8"多少" &&
+        std::find(joined.begin()+1,joined.end(),u8"多杀哦")!=joined.end(),
+        "learned split precedes whole ao reading or disappeared");
+  check(query("duosha'o").at(0)==u8"多杀哦", "explicit ao split");
+  check(query("duoshaoqian").at(0)==u8"多少钱","longer spelling");
+  std::cout << "PASS: common ao reading, learned alternative and explicit split\n";
   // An explicit reverse lookup previously left a second writer subscribed.
   query("nihao" "\x60" "w");
   api->clear_composition(id);

@@ -105,3 +105,40 @@ for i=1,70 do vite[#vite+1]=row("vite","Vite"..i,"completion") end
 local _,tail=chain("vite",vite)
 assert(tail[1].text=="Vite" and tail[#tail]==vite[#vite] and #tail==#vite+1)
 print("PASS: exact technology aliases, full candidate tail, native preferences and manual rules")
+
+-- A stored split must not suppress a common intact reading. Preserve
+-- candidate identity, manual preferences, deliberate splits and tails.
+local function segment(code,kind,bad,split,good,whole)
+ local a,b=row(code,bad,kind),row(code,good,"phrase")
+ a.preedit,b.preedit=split,whole
+ local items={a,b}
+ local _,out=chain(code,items)
+ return items,out
+end
+for _,kind in ipairs({"user_phrase","sentence","phrase"}) do
+ local items,out=segment("duoshao",kind,"多杀哦","duo sha o","多少","duo shao")
+ assert(out[1]==items[2] and out[2]==items[1] and #out==2)
+ assert(chain("duoshao",items,{["多杀哦"]="top"})=="多杀哦|多少")
+ assert(chain("duoshao",items,{["多少"]="hide"})=="多杀哦")
+end
+for _,kind in ipairs({"custom_phrase","user_table","table","completion","cree_name"}) do
+ local items,out=segment("duoshao",kind,"多杀哦","duo sha o","多少","duo shao")
+ assert(out[1]==items[1])
+end
+for _,case in ipairs({
+ {"duosha'o","user_phrase","多杀哦","duo sha'o","多少","duo shao"},
+ {"duoshao","user_phrase","多烧","duo shao","多少","duo shao"},
+ {"duoshao","user_phrase","多沙哦","duo sha o","多少","duo sha o"},
+ {"duoshao","user_phrase","多杀哦","duo sha o","多烧","duo shao"},
+ {"duoshao","user_phrase","多杀哦","duo sha o","多少","duo shao x"},
+ {"duoshao","user_phrase","多少个","duo sha o","多少","duo shao"},
+ {"duoshao","user_phrase","躲沙哦","duo sha o","多少","duo shao"}
+}) do
+ local items,out=segment(table.unpack(case))
+ assert(out[1]==items[1] and out[2]==items[2] and #out==2)
+end
+local split=segment("duoshao","user_phrase","多杀哦","duo sha o","多少","duo shao")
+for i=1,70 do table.insert(split,2,row("duoshao","备选"..i,"phrase")) end
+local _,long=chain("duoshao",split)
+assert(#long==#split and long[1]==split[1] and long[#split]==split[#split])
+print("PASS: joined ao reading with learned splits, explicit punctuation and manual overrides")
