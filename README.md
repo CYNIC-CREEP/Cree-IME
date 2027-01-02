@@ -1,3 +1,7 @@
+## V0.44.4 补丁版
+
+中文模式输入含大写的字母串时，首项保留原样。输入 quereng 和 daiquereng 时提供「确认」「待确认」。[补丁说明](docs/V0444.md) 和 [开发交接](docs/DEVELOPMENT_HANDOFF.md)
+
 ## V0.44.3 补丁版
 
 打开「词库 → 短语」，点「我的短语」后右侧分类和「更多」继续可用。已展开的分类也会保持展开。[更新说明](docs/V0443.md) · [开发交接](docs/DEVELOPMENT_HANDOFF.md)

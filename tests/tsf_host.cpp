@@ -513,6 +513,22 @@ static void punctuationProbe(ITfThreadMgr* manager,ITfKeystrokeMgr* keys,HWND ed
   for(auto k:std::wstring(L"NIHAO "))tap(k);
   checkText(englishPunct?L"nihao_func()你好":L"nihao_func()——你好");
   std::puts("PASS: real TSF raw word + Shift punctuation, paired parentheses and normal Chinese commit");
+  // This inline RichEdit fixture used to hide the panel as soon as the
+  // English dictionary ran out of completions. Check every prefix.
+  auto pending=[&](){
+    HWND panel=nullptr;
+    EnumThreadWindows(GetCurrentThreadId(),findPanel,reinterpret_cast<LPARAM>(&panel));
+    check(panel && GetFocus()==edit && icon()==cn,"capital composition remains visible in Chinese");
+  };
+  SetWindowTextW(edit,L"");pump(50);
+  chord({'M','A'});pending();tap(VK_SPACE);checkText(L"MA");
+  chord({'M'});pending();
+  for(auto k:std::wstring(L"ABCXZ")){tap(k);pending();}
+  tap(VK_BACK);pending();tap(VK_SPACE);checkText(L"MAMabcx");
+  chord({'M'});tap('Z');pending();tap(VK_ESCAPE);checkText(L"MAMabcx");
+  for(auto k:std::wstring(L"QUERENG DAIQUERENG "))tap(k);
+  checkText(L"MAMabcx确认待确认");
+  std::puts("PASS: real TSF uppercase literal, visible mixed-case prefixes, cancel and corrected pinyin");
   if(!englishPunct)checkLanguageBarMenu(button.Get(),manager,edit);
 }
 

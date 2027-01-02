@@ -9,20 +9,21 @@ class Installer(unittest.TestCase):
     probe=(root/'scripts/ci-installer-ui.ps1').read_text(encoding='utf-8-sig')
     current=re.search(r'Name "Cree IME (V\d+\.\d+\.\d+)"',N)[1]
     previous=re.search(r"upgrade-old/Cree-IME-(V\d+\.\d+\.\d+)-Setup\.exe",probe)[1]
-    self.assertEqual((previous,current),('V0.44.2','V0.44.3'))
+    self.assertEqual((previous,current),('V0.44.3','V0.44.4'))
     self.assertIn('smoke-input/Cree-IME-'+current+'-Setup.exe',probe)
     self.assertIn('StrCmp $R0 "'+previous+'" upgrade_check',N)
     self.assertNotIn('StrCmp $R0 "'+current+'" upgrade_check',N)
     self.assertIn("'^"+re.escape(previous)+" → "+re.escape(current)+"$'",probe)
-    for label in ('V0.44.1 Beta 1','V0.44.1 Beta 2','V0.44.1',previous):
+    for label in ('V0.44.1 Beta 1','V0.44.1 Beta 2','V0.44.1','V0.44.2',previous):
       self.assertIn('StrCmp $R0 "'+label+'" upgrade_check',N)
       for branch in ('restore_checked','inplace_eligible','retire_checked'):
         self.assertIn('StrCmp $UpgradeFrom "'+label+'" '+branch,N)
     upgrade_script=(root/'scripts/ci-upgrade-smoke.ps1').read_text(encoding='utf-8-sig')
-    self.assertIn("$sharesClient=$Baseline -in @('V0.44.1 Beta 1','V0.44.1 Beta 2','V0.44.1','V0.44.2')",upgrade_script)
+    self.assertIn("$sharesClient=$Baseline -in @('V0.44.1 Beta 1','V0.44.1 Beta 2','V0.44.1','V0.44.2','V0.44.3')",upgrade_script)
     guard=(root/'scripts/validate-install-path.ps1').read_text(encoding='utf-8-sig')
     self.assertIn(r"if($manifestDigest -eq $v0441['data\cree-manifest.json']){$expected=$v0441;$release='V0.44.1'}",guard)
     self.assertIn(r"if($manifestDigest -eq $v0442['data\cree-manifest.json']){$expected=$v0442;$release='V0.44.2'}",guard)
+    self.assertIn(r"if($manifestDigest -eq $v0443['data\cree-manifest.json']){$expected=$v0443;$release='V0.44.3'}",guard)
     wizard=(root/'cree/wizard/CreeWizard.cpp').read_text(encoding='utf8')
     self.assertIn('Version[]=L"'+current+'"',wizard)
     self.assertIn('CreeWizard::Open /NOUNLOAD "update" "$UpgradeFrom" "$INSTDIR"',N)

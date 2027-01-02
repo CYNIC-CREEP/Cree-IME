@@ -144,6 +144,8 @@ def stage():
         # Explicit display rules run after manual upstream sequencing, before deduplication.
         obj['cree_candidate_rules']=['mor\tmor\thide']
         filters.insert(filters.index('uniquifier'),'lua_filter@*cree.candidate_rules')
+        # Keep the typed spelling ahead of the existing ordered suggestions.
+        filters.insert(filters.index('uniquifier'),'lua_filter@*cree.literal_case')
         install_aliases(obj)
         write(zh,obj)
         count=build_professional(data,PRESETS/'professional.tsv')

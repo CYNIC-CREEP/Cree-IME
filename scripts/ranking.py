@@ -150,6 +150,10 @@ def build(data,presets):
     # Keep one frequent, verified reading per full code for the correction
     # search. The original dictionaries and the translators remain intact.
     correction={}
+    # Keep complete readings of 确认 phrases separately. Many (including
+    # 待确认) are below the general index threshold. Do not make ren/reng
+    # interchangeable for arbitrary words or extend the one-edit search.
+    confirm={}
     single={}
     for char, entries in zi.items():
         for reading,weight in entries:
@@ -172,6 +176,12 @@ def build(data,presets):
         if len(full)<=5: full_codes.add(full)
         mixed_full.add(full)
         weight=int(row[2])
+        if '确认' in row[0] and weight>0:
+            pos=row[0].index('确认')
+            if spelling[pos:pos+2]==['que','ren']:
+                typo=''.join(spelling[:pos+2])+'g'+''.join(spelling[pos+2:])
+                if typo not in confirm or weight>confirm[typo][0]:
+                    confirm[typo]=(weight,row[0])
         if weight>=1500 and 4<=len(full)<=20:
             best=correction.get(full)
             if best is None or weight>best[0]:
@@ -282,6 +292,14 @@ return {mask=mask,words=setmetatable({},{__index=lookup,__pairs=entries}),syllab
         for key in sorted(syllables):
             char=single.get(key,(0,''))[1]
             stream.write(f'["{key}"]="{char}",\n')
+        stream.write('},confirm={\n')
+        if confirm.get('quereng', (0,''))[1]!='确认':
+            raise ValueError('Missing verified que ren reading')
+        for key,(_,word) in sorted(confirm.items()):
+            # 却仍 is a legitimate alternative. For longer competing
+            # readings like 我却仍, retain the native first choice.
+            prefer = key=='quereng' or key not in mixed_full
+            stream.write(f'["{key}"]={{{lua_string(word)},{str(prefer).lower()}}},\n')
         stream.write('}}\n')
     (lua/'english_prefix.lua').write_text(compact_table(prefix),encoding='utf-8')
     # Exact common words are protected in mixed Chinese mode; retain all rare
@@ -295,6 +313,7 @@ return {mask=mask,words=setmetatable({},{__index=lookup,__pairs=entries}),syllab
         (lua/f.name).write_bytes(f.read_bytes())
     summary={'english_core_rows':len(first),'english_extension_rows':len(rest),'english_core_words':len(core),'chinese_codes':len(cn),'chinese_patch_rows':len(patch),'abbreviation_codes':len(abbr),'abbreviation_words':sum(map(len,abbr.values())),'mixed_codes':len(mixed),'mixed_words':sum(map(len,mixed.values())),'extras_codes':len(extras)}
     summary['correction_codes']=len(correction)
+    summary['confirm_codes']=len(confirm)
     (data/'cree-ranking.json').write_text(json.dumps(summary,ensure_ascii=False),encoding='utf-8')
     assert cn['t'][:3]==['他','她','它']
     assert prefix['det'][:3]==['detail','detect','determine']

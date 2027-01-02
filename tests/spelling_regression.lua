@@ -27,7 +27,7 @@ for k,v in pairs({jintain="今天",gognzuo="工作",weixni="微信",xitnog="系�
     wojintianyaotijaiaoshenqing="我今天要提交申请"}) do eq(k,v) end
 for _,key in ipairs({"nihao","tijiao","tijia","nh","mor","hello","help","ni'hao","GitHub","a1bc","/wx","shurufa","xiexie"}) do eq(key,nil) end
 
-function Candidate(kind,start,finish,text) return {type=kind,start=start,_end=finish,text=text} end
+function Candidate(kind,start,finish,text,comment) return {type=kind,start=start,_end=finish,text=text,comment=comment} end
 local function page(raw,kind,first,enabled)
   local arr={Candidate(kind,0,#raw,first)}
   local ctx={input=raw,caret_pos=#raw,get_option=function()return false end,
@@ -142,3 +142,28 @@ for i=1,70 do table.insert(split,2,row("duoshao","备选"..i,"phrase")) end
 local _,long=chain("duoshao",split)
 assert(#long==#split and long[1]==split[1] and long[#split]==split[#split])
 print("PASS: joined ao reading with learned splits, explicit punctuation and manual overrides")
+
+-- A valid competing final should remain available. A full correction must
+-- consume every letter and show the intended pronunciation only on a hit.
+for key,expected in pairs({quereng="确认",daiquereng="待确认",yiquereng="已确认",
+    zaiciquereng="再次确认",querengxinxi="确认信息",querengyixia="确认一下",
+    querengqueren="确认确认",querenquereng="确认确认",querengquereng="确认确认"}) do
+  local original=row(key,"原候选","phrase")
+  local text,items=chain(key,{original})
+  assert(text==expected.."|原候选" and items[2]==original,key)
+  assert(items[1].start==0 and items[1]._end==#key and items[1].preedit==key)
+  assert(items[1].comment=="que ren")
+end
+assert(chain("quereng",{row("quereng","却仍","phrase")},{["却仍"]="top"})=="却仍|确认")
+assert(chain("quereng",{row("quereng","却仍","phrase")},{["确认"]="hide"})=="却仍")
+assert(chain("woquereng",{row("woquereng","我却仍","phrase")})=="我却仍|我确认")
+assert(chain("qingniquereng",{row("qingniquereng","原候选","sentence")})=="原候选|请你确认")
+for _,kind in ipairs({"user_phrase","custom_phrase","user_table","table"}) do
+  assert(page("quereng",kind,"个人词",true)=="个人词")
+end
+assert(page("quereng","phrase","却仍",false)=="却仍")
+for _,key in ipairs({"reng","rengran","rengjiu","rengxia","que'reng","querengran","queren","daiqueren","querenguo"}) do
+  local _,_,hint=f.suggest(key)
+  assert(not hint,key)
+end
+print("PASS: bounded confirmation corrections, genuine finals and manual ordering")

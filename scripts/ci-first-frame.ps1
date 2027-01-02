@@ -32,5 +32,5 @@ function Measure-CreeFirstFrame([string]$installer,[string]$release){
     }
   }
 }
-Measure-CreeFirstFrame $Baseline 'V0.44.2'
-if($Update){Measure-CreeFirstFrame $Update 'V0.44.3'}
+Measure-CreeFirstFrame $Baseline 'V0.44.3'
+if($Update){Measure-CreeFirstFrame $Update 'V0.44.4'}

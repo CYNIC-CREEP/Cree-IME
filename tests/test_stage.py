@@ -17,9 +17,9 @@ class Stage(unittest.TestCase):
   from sync_version import sync,release_labels
   release=sync()
   manifest=json.loads((OUT/'cree-manifest.json').read_text(encoding='utf8'))
-  self.assertEqual(release,'0.44.3')
+  self.assertEqual(release,'0.44.4')
   display,stem,pe=release_labels(release)
-  self.assertEqual((display,stem,pe),('V0.44.3','V0.44.3','0.44.3.0'))
+  self.assertEqual((display,stem,pe),('V0.44.4','V0.44.4','0.44.4.0'))
   self.assertEqual(release_labels('0.44.0'),('V0.44.0','V0.44.0','0.44.0.0'))
   self.assertEqual(release_labels('1.0.0-rc.2')[0],'V1.0.0 RC 2')
   for invalid in ('0.44.1-beta.0','0.44.1-beta','1.0.0-rc.65536'):
@@ -123,6 +123,13 @@ class Stage(unittest.TestCase):
   self.assertEqual(read(OUT/'wanxiang.schema.yaml')['cree_extras'],{'emoji':True,'kaomoji':True,'count':2})
   self.assertGreaterEqual(m['chinese_patch_rows'],180)
   print('Actual ranking data:',m)
+ def test_literal_case_before_deduplication(self):
+  hook='lua_filter@*cree.literal_case'
+  filters=read(OUT/'wanxiang.schema.yaml')['engine']['filters']
+  self.assertEqual(filters.count(hook),1)
+  self.assertEqual(filters[-3:],['lua_filter@*cree.candidate_rules',hook,'uniquifier'])
+  self.assertNotIn(hook,read(OUT/'wanxiang_english.schema.yaml')['engine']['filters'])
+  self.assertEqual((OUT/'lua/cree/literal_case.lua').read_bytes(),(PRESETS/'lua/literal_case.lua').read_bytes())
  def test_v0442_word_learning_hooks(self):
   filters=read(OUT/'wanxiang.schema.yaml')['engine']['filters']
   for original,wrapped in [('auto_phrase','auto_phrase'),('super_lookup','lookup')]:
@@ -252,7 +259,7 @@ class Stage(unittest.TestCase):
   self.assertIn('CreeIMENamedPipe',(root/'include/CreeIPC.h').read_text(encoding='utf-8-sig'))
   n=(root/'output/install-cree.nsi').read_text(encoding='utf-8-sig')
   self.assertNotIn('/CREE-TEST',n)
-  self.assertIn('Cree-IME-V0.44.3-Setup.exe',n)
+  self.assertIn('Cree-IME-V0.44.4-Setup.exe',n)
   self.assertIn('File "CreeIMESettings.exe"',n)
   self.assertIn('IfFileExists "$INSTDIR" existing',n)
   self.assertIn('Function un.onInit',n)

@@ -373,6 +373,25 @@ try {
             'WinSparkle.dll'='f3c86101e041db5476c4d491ab1175bfac22a26ce41046551b283ad74df27718'
             'data\cree-manifest.json'='e5759375844e3fce8878d1622ab7c87d533a90d41b31922b24000a0a531091f1'
         }
+        $v0443=@{
+            'cree.dll'='8cc419dd7fa30942cc040582560172333801795e48927342b5a23d193307372e'
+            'cree.ime'='382f8906bfbc670409d84e383f6b23c4b9259b9199824ce372a500ffcc9d27a5'
+            'CreeBrand-v005.ico'='a6b81dee7bf905fa56e4b8958ae679e9a88eae8c9f962c06bfb163f46a95d018'
+            'CreeIMEDeployer.exe'='f2c4ffb6ada3e41af71fe19e94a040c7a4280bb6ba9f7beecb679eb4b4c3c3f2'
+            'CreeIMEServer.exe'='d74a060b5c68048ea2a0c8975e92230da36c7ba6d3f5c9a9ebca6699b45329f9'
+            'CreeIMESettings.exe'='40f671d43512b3dfcf086cc9a037b5872553d585bfa2481c2d1a6e0ccab325a8'
+            'CreeIMESetup.exe'='6a5de6fe62c1c86d29fb9638432e60cad1dea8a2a786f2e7f8388b9a42131f45'
+            'creex64.dll'='9b6497c8bbc1e5986f3ff200054cd94a60665372123afbacc4782de0a1dcd7ed'
+            'creex64.ime'='86020d02d3118d7686b2d198df99937207e4c1239a2e3411874729f536d880e7'
+            'LICENSE-librime.txt'='44c39955377bb15d825f8142de500ed832309178ce34624c5d1a1f00761bb1ee'
+            'LICENSE.txt'='0b383d5a63da644f628d99c33976ea6487ed89aaa59f0b3257992deac1171e6b'
+            'README.txt'='9f7eece8c6afa2e0b7ee01684a2c417085a843460c9d04aaeec9f50d47b8fd14'
+            'rime.dll'='61f5793a3dffd532b06cd9aef4db0314c4abcbf75d007e4b4da813bd910c7e62'
+            'start_service.bat'='9346d5ef6f3d8ef69995924397b63dc46ff068b357069249cbe632407d4f7736'
+            'stop_service.bat'='3643790de46ec28ed17d3683b8b7e9a82f8ab6521f43907a467e83a903e755e8'
+            'WinSparkle.dll'='f3c86101e041db5476c4d491ab1175bfac22a26ce41046551b283ad74df27718'
+            'data\cree-manifest.json'='198470d024147f2830d905e7ad7f7fc5b75167b3be757c8edc13cbcaa5fe87d1'
+        }
         $data=Join-Path $full 'data'
         $manifest=Join-Path $data 'cree-manifest.json'
         $sha=[Security.Cryptography.SHA256]::Create()
@@ -396,6 +415,7 @@ try {
         if($manifestDigest -eq $v0441b2['data\cree-manifest.json']){$expected=$v0441b2;$release='V0.44.1 Beta 2'}
         if($manifestDigest -eq $v0441['data\cree-manifest.json']){$expected=$v0441;$release='V0.44.1'}
         if($manifestDigest -eq $v0442['data\cree-manifest.json']){$expected=$v0442;$release='V0.44.2'}
+        if($manifestDigest -eq $v0443['data\cree-manifest.json']){$expected=$v0443;$release='V0.44.3'}
         if($manifestDigest -ne $expected['data\cree-manifest.json']){throw 'Changed release manifest'}
         $m=Get-Content -LiteralPath $manifest -Raw -Encoding UTF8|ConvertFrom-Json
         if($m.product -ne $release){throw 'Unverified previous build'}

@@ -1,4 +1,4 @@
-param([ValidateSet('V0.20','V0.21','V0.22','V0.23','V0.24','V0.25','V0.26','V0.27','V0.28','V0.29','V0.30','V0.31','V0.32','V0.33','V0.34','V0.35','V0.36','V0.37','V0.38','V0.39','V0.40','V0.41','V0.42','V0.43','V0.44','V0.44.0','V0.44.1 Beta 1','V0.44.1 Beta 2','V0.44.1','V0.44.2')][string]$Baseline='V0.44.2')
+param([ValidateSet('V0.20','V0.21','V0.22','V0.23','V0.24','V0.25','V0.26','V0.27','V0.28','V0.29','V0.30','V0.31','V0.32','V0.33','V0.34','V0.35','V0.36','V0.37','V0.38','V0.39','V0.40','V0.41','V0.42','V0.43','V0.44','V0.44.0','V0.44.1 Beta 1','V0.44.1 Beta 2','V0.44.1','V0.44.2','V0.44.3')][string]$Baseline='V0.44.3')
 $ErrorActionPreference='Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows') {throw 'Disposable hosted runner required'}
 $root=Split-Path -Parent $PSScriptRoot
@@ -21,6 +21,7 @@ try {
 $baselineFile=$Baseline.Replace(' Beta ','-Beta.')
 $previousInstaller=Join-Path $root "upgrade-old/Cree-IME-$baselineFile-Setup.exe"
 if($Baseline -eq 'V0.44.2' -and (Get-FileHash -LiteralPath $previousInstaller).Hash -ne 'E2204894FC749841C5BDB29420352EABFEDA4A4D5B8E892FD56E06A6500AD458'){throw 'Unexpected V0.44.2 installer'}
+if($Baseline -eq 'V0.44.3' -and (Get-FileHash -LiteralPath $previousInstaller).Hash -ne '582A9CE3DF55AD17D63FDF27FCCDE743780132B874658C4B4FDA46AD1797EE5B'){throw 'Unexpected V0.44.3 installer'}
 Run $previousInstaller
 if((Get-ItemProperty $key).DisplayVersion -ne $Baseline){throw 'Wrong old version'}
 
@@ -72,7 +73,7 @@ Write-Host 'Verified old official model and partial preservation fixture'
 
 $marker=Join-Path $data 'upgrade-test-marker.txt'
 Set-Content -LiteralPath $marker 'preserve original user data'
-$legacy=$Baseline -notin @('V0.37','V0.38','V0.39','V0.40','V0.41','V0.42','V0.43','V0.44','V0.44.0','V0.44.1 Beta 1','V0.44.1 Beta 2','V0.44.1','V0.44.2')
+$legacy=$Baseline -notin @('V0.37','V0.38','V0.39','V0.40','V0.41','V0.42','V0.43','V0.44','V0.44.0','V0.44.1 Beta 1','V0.44.1 Beta 2','V0.44.1','V0.44.2','V0.44.3')
 $custom=Join-Path $data $(if($legacy){'weasel.custom.yaml'}else{'cree.custom.yaml'})
 Set-Content -LiteralPath $custom -Encoding utf8 -Value @'
 patch:
@@ -103,7 +104,7 @@ function ComSnapshot {
 }
 $oldProfile=ProfileSnapshot
 $oldCom=ComSnapshot
-$sharesClient=$Baseline -in @('V0.44.1 Beta 1','V0.44.1 Beta 2','V0.44.1','V0.44.2')
+$sharesClient=$Baseline -in @('V0.44.1 Beta 1','V0.44.1 Beta 2','V0.44.1','V0.44.2','V0.44.3')
 $dllPairs=@(@('System32','creex64.dll'),@('SysWOW64','cree.dll'))
 $originalImages=@{}
 if($sharesClient){
@@ -207,16 +208,16 @@ if($LASTEXITCODE -ne 0){throw 'Installed-directory safety validation rejected re
 $clash=Join-Path $data $(if($legacy){'cree.custom.yaml'}else{'weasel.custom.yaml'})
 [IO.File]::WriteAllText($clash,'# conflict fixture')
 $beforeClash=(Get-Process -Name CreeIMEServer).Id
-Run (Join-Path $root 'upgrade-new/Cree-IME-V0.44.3-Setup.exe') 22
+Run (Join-Path $root 'upgrade-new/Cree-IME-V0.44.4-Setup.exe') 22
 if((Get-Process -Name CreeIMEServer).Id -ne $beforeClash -or (Get-FileHash $custom).Hash -ne $customHash -or [IO.File]::ReadAllText($clash) -ne '# conflict fixture'){throw 'Conflict disturbed running installation'}
 Remove-Item -LiteralPath $clash
 # Start the settings UI immediately before upgrade; no manual window close.
 $openSettings=Start-Process -FilePath (Join-Path $dir 'CreeIMESettings.exe') -PassThru
 if($openSettings.HasExited){throw 'Settings startup fixture missing'}
-Run (Join-Path $root 'upgrade-new/Cree-IME-V0.44.3-Setup.exe')
+Run (Join-Path $root 'upgrade-new/Cree-IME-V0.44.4-Setup.exe')
 if(!$openSettings.HasExited){throw 'Original settings app remained open'}
 Write-Host 'PASS: upgrading during settings startup without a forced exit'
-if((Get-ItemProperty $key).DisplayVersion -ne 'V0.44.3'){throw 'Upgrade version mismatch'}
+if((Get-ItemProperty $key).DisplayVersion -ne 'V0.44.4'){throw 'Upgrade version mismatch'}
 Assert-ProtectedModel
 Write-Host 'PASS: actual installed model, official receipt, contextual config and partial fixture preserved through upgrade'
 $stageLog=Join-Path $dir 'cree-install-stage.log'
@@ -392,16 +393,16 @@ try{
 $activation=Start-Process -FilePath (Join-Path $dir 'CreeIMESetup.exe') -ArgumentList '/ci-activate-profile' -PassThru
 if(!$activation.WaitForExit(30000) -or $activation.ExitCode -ne 0){throw 'TSF activation API failed in isolated process'}
 Write-Host 'PASS: registration unchanged, both DLL hashes, idempotent service startup, actual IPC readiness and TSF activation API'
-Write-Host 'V0.44.3 synthetic IPC comparison'
+Write-Host 'V0.44.4 synthetic IPC comparison'
 & $bench --abbreviation-quality
 if($LASTEXITCODE -ne 0){throw 'New abbreviation quality gate failed'}
 & $bench --mixed-quality
 if($LASTEXITCODE -ne 0){throw 'New mixed/long sentence quality gate failed'}
 & $bench --benchmark
 if($LASTEXITCODE -ne 0){throw 'New IPC benchmark failed'}
-& $bench --stress | Tee-Object -FilePath (Join-Path $log 'perf-V0.44.3.txt')
+& $bench --stress | Tee-Object -FilePath (Join-Path $log 'perf-V0.44.4.txt')
 if($LASTEXITCODE -ne 0){throw 'New IPC stress failed'}
-& $bench --quality | Tee-Object -FilePath (Join-Path $log 'quality-V0.44.3.txt')
+& $bench --quality | Tee-Object -FilePath (Join-Path $log 'quality-V0.44.4.txt')
 if($LASTEXITCODE -ne 0){throw 'New candidate quality probe failed'}
 & $bench --mor-upgrade
 if($LASTEXITCODE -ne 0){throw 'Upgraded profile mor probe failed'}
@@ -428,10 +429,10 @@ $diagPath=Join-Path $log 'ranking-deployed.txt'
 $diagnostic=Start-Process -FilePath (Join-Path $dir 'CreeIMESettings.exe') -ArgumentList @('--diagnose-ranking', ('"{0}"' -f $diagPath)) -PassThru
 if(!$diagnostic.WaitForExit(30000) -or $diagnostic.ExitCode -ne 0){throw 'Read-only ranking diagnostic failed'}
 $diag=Get-Content -LiteralPath $diagPath -Raw -Encoding utf8
-if($diag -notmatch '(?m)^deployed_revision=v020\r?$' -or $diag -notmatch 'lua_filter@\*cree\.rank_v020' -or $diag -notmatch 'lua_filter@\*cree\.candidate_rules' -or $diag -notmatch 'lua_filter@\*cree\.punctuation_v022' -or $diag -notmatch 'lua_filter@\*cree\.abbreviation_v023' -or $diag -notmatch 'lua_filter@\*cree\.adaptive_v024' -or $diag -notmatch 'lua_filter@\*cree\.latin_names_v025'){throw 'V0.44.3 rank module not deployed'}
+if($diag -notmatch '(?m)^deployed_revision=v020\r?$' -or $diag -notmatch 'lua_filter@\*cree\.rank_v020' -or $diag -notmatch 'lua_filter@\*cree\.candidate_rules' -or $diag -notmatch 'lua_filter@\*cree\.punctuation_v022' -or $diag -notmatch 'lua_filter@\*cree\.abbreviation_v023' -or $diag -notmatch 'lua_filter@\*cree\.adaptive_v024' -or $diag -notmatch 'lua_filter@\*cree\.latin_names_v025'){throw 'V0.44.4 rank module not deployed'}
 Assert-ProtectedModel
-Run (Join-Path $root 'upgrade-new/Cree-IME-V0.44.3-Setup.exe') 2
-Write-Host "PASS: $Baseline to V0.44.3 upgrade, data and backup marker preserved, duplicate install refused"
+Run (Join-Path $root 'upgrade-new/Cree-IME-V0.44.4-Setup.exe') 2
+Write-Host "PASS: $Baseline to V0.44.4 upgrade, data and backup marker preserved, duplicate install refused"
 
 } finally {
   $stage=Join-Path $dir 'cree-install-stage.log'

@@ -7,6 +7,7 @@ local abbr=require("cree.chinese_abbreviations")
 local extras=require("cree.pinyin_extras")
 local mixed=require("cree.chinese_mixed_v024")
 local words,syllables=index.words,index.syllables
+local confirm=index.confirm or {}
 local M={}
 local neighbours={}
 local rows={"qwertyuiop","asdfghjkl","zxcvbnm"}
@@ -106,9 +107,27 @@ local function one_edit(raw)
   end
   return best,score
 end
+-- "reng" is itself valid. Only correct this ambiguous final within a
+-- verified 确认 reading, never by replacing it across the whole schema.
+local function confirmation(s)
+  local match=confirm[s]
+  if match then return match[1],match[2] end
+  local start,stop=s:find("quereng",1,true)
+  if not start or not confirm.quereng then return end
+  local word=confirm.quereng[1]
+  local before,after=s:sub(1,start-1),s:sub(stop+1)
+  -- Preserve both words when a user continues typing without a space.
+  if before=="" and (after=="queren" or after=="quereng") then return word..word,true end
+  if after=="" then
+    local prefix=decode(words[before])
+    if prefix then return prefix..word,prefix==word end
+  end
+end
 local function suggest(s)
   if #s<4 or #s>40 or words[s] or syllables[s] or english[s] or abbr[s]
       or not s:match("^[a-z]+$") then return end
+  local corrected,prefer=confirmation(s)
+  if corrected then return corrected,prefer and not mixed[s],"que ren" end
   local valid=spellable(s)
   local word,score
   if #s<=21 then word,score=one_edit(s) end
@@ -190,7 +209,7 @@ function M.func(input,env)
   if not word then
     if env.last~=s then
       env.last=s
-      env.fix,env.strong=suggest(s)
+      env.fix,env.strong,env.hint=suggest(s)
     end
     fix,strong=env.fix,env.strong
   end
@@ -234,7 +253,7 @@ function M.func(input,env)
     end
     if not shown then
       if not real then
-        real=Candidate("cree_correction",0,#s,fix,"")
+        real=Candidate("cree_correction",0,#s,fix,env.hint or "")
         real.preedit=s
       end
       yield(real)

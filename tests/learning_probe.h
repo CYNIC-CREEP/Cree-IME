@@ -26,13 +26,12 @@ inline void exercise(RimeApi* api) {
   api->set_property(id, "client_app", "synthetic.exe");
   api->set_option(id, "ascii_mode", False);
   auto key = [&](int ch) {
-    bool taken = api->process_key(id, ch, 0) != 0;
-    api->process_key(id, ch, 1 << 30);
+    const int mask = ch >= 'A' && ch <= 'Z' ? 1 : 0;
+    bool taken = api->process_key(id, ch, mask) != 0;
+    api->process_key(id, ch, mask | (1 << 30));
     return taken;
   };
-  auto query = [&](const string& spelling) {
-    api->clear_composition(id);
-    for (unsigned char ch : spelling) key(ch);
+  auto page = [&]() {
     RIME_STRUCT(RimeContext, ctx);
     check(api->get_context(id, &ctx) != 0, "read test menu");
     Page menu;
@@ -41,18 +40,75 @@ inline void exercise(RimeApi* api) {
     api->free_context(&ctx);
     return menu;
   };
-  auto confirm = [&](const string& code, const string& text, bool space) {
-    auto menu = query(code);
-    auto pos = std::find(menu.begin(), menu.end(), text);
-    check(pos != menu.end() && (!space || pos == menu.begin()), "missing test candidate");
-    check(key(space ? ' ' : '1' + static_cast<int>(pos - menu.begin())), "confirm");
+  auto query = [&](const string& spelling) {
+    api->clear_composition(id);
+    for (unsigned char ch : spelling) key(ch);
+    return page();
+  };
+  auto accept = [&](int ch, const string& text) {
+    check(key(ch), "confirm");
     RIME_STRUCT(RimeCommit, commit);
     check(api->get_commit(id, &commit) != 0, "read commit");
     bool correct = commit.text && text == commit.text;
     api->free_commit(&commit);
     check(correct, "incorrect commit");
   };
+  auto confirm = [&](const string& code, const string& text, bool space) {
+    auto menu = query(code);
+    auto pos = std::find(menu.begin(), menu.end(), text);
+    check(pos != menu.end() && (!space || pos == menu.begin()), "missing test candidate");
+    accept(space ? ' ' : '1' + static_cast<int>(pos - menu.begin()), text);
+  };
+  auto pending = [&](const string& raw) {
+    RIME_STRUCT(RimeCommit, early);
+    check(!api->get_commit(id, &early), "premature capital commit");
+    const auto input = api->get_input(id);
+    check(input && raw == input, "case or composition lost");
+    const auto menu = page();
+    check(!menu.empty() && menu.front() == raw &&
+          std::count(menu.begin(), menu.end(), raw) == 1, "missing or duplicate literal");
+  };
+  const auto ma = query("MA");
+  check(ma.size() >= 5 && ma[0]=="MA" && ma[1]=="MAC" && ma[2]=="MAN" &&
+        ma[3]=="MAP" && ma[4]=="MAD", "capital prefix or ordered suggestions");
+  accept(' ', "MA");
+  for (const string raw : {"Mabc","Aqzxq","Qwer","MyTest","GitHub","Abc","Uabc","HELLO"}) {
+    string prefix;
+    for (unsigned char ch : raw) {
+      check(key(ch), "capital composition key");
+      prefix += ch;
+      pending(prefix);
+    }
+    accept(' ', raw);
+  }
+  confirm("aBc","aBc",true);
+  query("Mabc");
+  check(key(0xff08), "composition backspace");
+  pending("Mab");
+  check(key(0xff1b), "cancel capital input");
+  RIME_STRUCT(RimeCommit, cancelled);
+  check(!api->get_commit(id, &cancelled) && page().empty(), "escape must cancel");
+  query("MA");
+  accept('2', "MAC");
+  confirm("MA","MA",true);
+  api->set_option(id,"english",False);
+  confirm("Mabc","Mabc",true);
+  api->set_option(id,"english",True);
+  check(query("U4E2D").at(0)==u8"中" && query("R123").at(0)==u8"一百二十三",
+        "Unicode or number command changed");
+  std::cout << "PASS: capital literal first, completion choice, no early commit, backspace, escape and commands\n";
+  const auto alternate = query("quereng");
+  check(alternate.size() >= 2 && alternate[0]==u8"确认" && alternate[1]==u8"却仍",
+        "confirmation or genuine reng alternative missing");
+  confirm("quereng", u8"确认", true);
+  confirm("daiquereng", u8"待确认", true);
+  confirm("querengqueren", u8"确认确认", true);
+  check(page().empty(), "confirmation left unconsumed letters");
+  std::cout << "PASS: complete confirmation words, repeated input and original alternative\n";
   const struct { const char* code; const char* expected; } terms[] = {
+      {"queren", u8"确认"}, {"daiqueren", u8"待确认"}, {"qingquereng", u8"请确认"},
+      {"querengma", u8"确认吗"}, {"rengran", u8"仍然"}, {"rengjiu", u8"仍旧"},
+      {"que'reng", u8"却仍"}, {"querengran", u8"却仍然"}, {"querenguo", u8"确认过"},
       {"daochubaogao", u8"导出报告"}, {"huanchengluxian", u8"换乘路线"},
       {"chongzhipeizhi", u8"重置配置"}, {"cikudaochu", u8"词库导出"},
       {"pinyinjianxie", u8"拼音简写"}, {"zhongyingwenhunshu", u8"中英文混输"},
